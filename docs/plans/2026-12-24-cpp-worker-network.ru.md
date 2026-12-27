@@ -15,7 +15,10 @@ slots, RPC, MoE/MTP и полный model lifecycle ещё не реализов
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
 Go-воркера + C ABI-моста. **2026-12-27:** проведена сверка с последними
-изменениями Go-воркера; native parity-требования — §0.1.
+изменениями Go-воркера; native parity-требования — §0.1. Добавлен минимальный
+standalone composition root `ol_cppworker` (CLI/env host/port/token, model
+catalog, engine options); default CTest 3/3 MinGW, opt-in engine build не
+перезапускался.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в
@@ -298,6 +301,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Stage 2b: один NDJSON streaming-путь для `/api/generate` на одном
   worker-е, pre-header reservation, admin gate; opt-in CTest 6/6 по README
   (в этой проверке native-тесты не перезапускались).
+- [x] Standalone `ol_cppworker` (CLI/env: host/port/token, `--model`/
+  `--models-dir`, default model, engine options); выборочно собран MinGW,
+  default CTest 3/3 (adapter/CLI/registration), smoke `/health`/`/api/version`
+  и 503 для `/api/tags`/load проверены. Полный Go config/identity/logs не
+  реализован; opt-in engine build не перезапускался.
 - [ ] Streaming chat/OpenAI/SSE, cancel по disconnect, таймауты, usage и
   OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.

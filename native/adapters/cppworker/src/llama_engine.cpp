@@ -1,0 +1,516 @@
+#include "llama_engine.hpp"
+
+#include "llama.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <exception>
+#include <limits>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ol::adapters::cppworker {
+
+namespace {
+
+static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::auto_detect) ==
+                  static_cast<std::int32_t>(LLAMA_LOAD_MODE_AUTO),
+              "LlamaModelLoadMode::auto_detect must match llama_load_mode");
+static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::none) ==
+                  static_cast<std::int32_t>(LLAMA_LOAD_MODE_NONE),
+              "LlamaModelLoadMode::none must match llama_load_mode");
+static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::mmap) ==
+                  static_cast<std::int32_t>(LLAMA_LOAD_MODE_MMAP),
+              "LlamaModelLoadMode::mmap must match llama_load_mode");
+static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::mlock) ==
+                  static_cast<std::int32_t>(LLAMA_LOAD_MODE_MLOCK),
+              "LlamaModelLoadMode::mlock must match llama_load_mode");
+static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::mmap_mlock) ==
+                  static_cast<std::int32_t>(LLAMA_LOAD_MODE_MMAP_MLOCK),
+              "LlamaModelLoadMode::mmap_mlock must match llama_load_mode");
+static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::direct_io) ==
+                  static_cast<std::int32_t>(LLAMA_LOAD_MODE_DIRECT_IO),
+              "LlamaModelLoadMode::direct_io must match llama_load_mode");
+
+using BatchPtr = std::unique_ptr<llama_batch_ext, void (*)(llama_batch_ext*)>;
+
+BatchPtr make_batch(llama_context* context) {
+    return BatchPtr(llama_batch_ext_init(context), &llama_batch_ext_free);
+}
+
+bool append_token_piece(const llama_vocab* vocab,
+                        llama_token token,
+                        std::string& output,
+                        std::string& error) {
+    char buffer[64];
+    int32_t length =
+        llama_token_to_piece(vocab, token, buffer, sizeof(buffer), 0, false);
+    if (length >= 0) {
+        output.append(buffer, static_cast<std::size_t>(length));
+        return true;
+    }
+
+    if (length == std::numeric_limits<int32_t>::min()) {
+        error = "llama_token_to_piece returned an invalid required length";
+        return false;
+    }
+    const std::size_t required = static_cast<std::size_t>(-length);
+    std::string piece(required, '\0');
+    length = llama_token_to_piece(
+        vocab, token, piece.data(), static_cast<int32_t>(piece.size()), 0, false);
+    if (length < 0) {
+        error = "failed to convert a generated token to text";
+        return false;
+    }
+    piece.resize(static_cast<std::size_t>(length));
+    output += piece;
+    return true;
+}
+
+llama_token greedy_token(const float* logits, std::int32_t n_vocab) {
+    std::int32_t best = 0;
+    float best_value = logits[0];
+    for (std::int32_t i = 1; i < n_vocab; ++i) {
+        if (logits[i] > best_value) {
+            best = i;
+            best_value = logits[i];
+        }
+    }
+    return best;
+}
+
+// Uses explicit positions and the current llama_batch_ext API. Prompt tokens
+// are chunked by n_batch; only the last token of the final chunk requests
+// logits, which are then read with llama_get_logits_ith(ctx, -1).
+bool decode_prompt(llama_context* context,
+                   const std::vector<std::int32_t>& tokens,
+                   std::uint32_t n_batch,
+                   std::string& error) {
+    if (n_batch == 0) {
+        error = "context batch size is zero";
+        return false;
+    }
+
+    std::size_t offset = 0;
+    std::uint32_t position = 0;
+    while (offset < tokens.size()) {
+        const std::size_t chunk = std::min<std::size_t>(
+            static_cast<std::size_t>(n_batch), tokens.size() - offset);
+        BatchPtr batch = make_batch(context);
+        if (!batch) {
+            error = "llama_batch_ext_init failed";
+            return false;
+        }
+
+        for (std::size_t i = 0; i < chunk; ++i) {
+            const std::int32_t index = llama_batch_ext_add_token(
+                batch.get(), 0, tokens[offset + i]);
+            if (index < 0) {
+                error = "llama_batch_ext_add_token failed while decoding the prompt";
+                return false;
+            }
+            llama_pos token_position =
+                static_cast<llama_pos>(position + static_cast<std::uint32_t>(i));
+            if (!llama_batch_ext_set_pos(batch.get(), index, &token_position)) {
+                error = "llama_batch_ext_set_pos failed while decoding the prompt";
+                return false;
+            }
+            if (offset + i + 1 == tokens.size() &&
+                !llama_batch_ext_set_output_logits(batch.get(), index, true)) {
+                error = "llama_batch_ext_set_output_logits failed";
+                return false;
+            }
+        }
+
+        const std::int32_t result =
+            llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+        if (result != 0) {
+            error = "llama_process failed while decoding the prompt (code " +
+                    std::to_string(result) + ")";
+            return false;
+        }
+
+        offset += chunk;
+        position += static_cast<std::uint32_t>(chunk);
+    }
+    return true;
+}
+
+bool decode_token(llama_context* context,
+                  llama_token token,
+                  llama_pos position,
+                  std::string& error) {
+    BatchPtr batch = make_batch(context);
+    if (!batch) {
+        error = "llama_batch_ext_init failed";
+        return false;
+    }
+
+    const std::int32_t index =
+        llama_batch_ext_add_token(batch.get(), 0, token);
+    if (index < 0) {
+        error = "llama_batch_ext_add_token failed while decoding generated text";
+        return false;
+    }
+    if (!llama_batch_ext_set_pos(batch.get(), index, &position)) {
+        error = "llama_batch_ext_set_pos failed while decoding generated text";
+        return false;
+    }
+    if (!llama_batch_ext_set_output_logits(batch.get(), index, true)) {
+        error = "llama_batch_ext_set_output_logits failed";
+        return false;
+    }
+
+    const std::int32_t result =
+        llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+    if (result != 0) {
+        error = "llama_process failed while decoding generated text (code " +
+                std::to_string(result) + ")";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+std::string llama_engine_version() {
+    const char* version = llama_version();
+    return version != nullptr ? std::string(version) : std::string{};
+}
+
+LlamaEngine::LlamaEngine(LlamaEngineConfig config)
+    : config_(std::move(config)) {}
+
+LlamaEngine::~LlamaEngine() {
+    unload();
+}
+
+bool LlamaEngine::load(std::string& error) {
+    error.clear();
+    if (model_ != nullptr || context_ != nullptr || vocab_ != nullptr) {
+        error = "engine is already loaded";
+        return false;
+    }
+    if (config_.model_path.empty()) {
+        error = "model_path is empty";
+        return false;
+    }
+    if (config_.n_batch == 0) {
+        error = "n_batch must be greater than zero";
+        return false;
+    }
+    if (config_.n_ubatch == 0) {
+        error = "n_ubatch must be greater than zero";
+        return false;
+    }
+    if (config_.n_ubatch > config_.n_batch) {
+        error = "n_ubatch must not exceed n_batch";
+        return false;
+    }
+    if (config_.n_seq_max == 0) {
+        error = "n_seq_max must be greater than zero";
+        return false;
+    }
+    if (config_.n_threads < 0 || config_.n_threads_batch < 0) {
+        error = "thread counts must not be negative";
+        return false;
+    }
+    const auto load_mode = static_cast<std::int32_t>(config_.load_mode);
+    if (load_mode < static_cast<std::int32_t>(LLAMA_LOAD_MODE_AUTO) ||
+        load_mode > static_cast<std::int32_t>(LLAMA_LOAD_MODE_DIRECT_IO)) {
+        error = "invalid model load mode";
+        return false;
+    }
+
+    llama_model_params model_params = llama_model_default_params();
+    model_params.n_gpu_layers = config_.n_gpu_layers;
+    model_params.load_mode =
+        static_cast<llama_load_mode>(config_.load_mode);
+    model_params.check_tensors = config_.check_tensors;
+
+    llama_context_params context_params = llama_context_default_params();
+    context_params.n_ctx = config_.n_ctx;
+    context_params.n_batch = config_.n_batch;
+    context_params.n_ubatch = config_.n_ubatch;
+    context_params.n_seq_max = config_.n_seq_max;
+    if (config_.n_threads > 0) {
+        context_params.n_threads = config_.n_threads;
+    }
+    if (config_.n_threads_batch > 0) {
+        context_params.n_threads_batch = config_.n_threads_batch;
+    }
+
+    // Loads the CPU backend registry and initializes global llama.cpp state.
+    // Backend registration is process-wide; unload() intentionally does not
+    // call llama_backend_free(), so other engines/tests are unaffected.
+    llama_backend_init();
+
+    llama_model* model =
+        llama_model_load_from_file(config_.model_path.c_str(), model_params);
+    if (model == nullptr) {
+        error = "failed to load model from '" + config_.model_path + "'";
+        return false;
+    }
+
+    llama_context* context = llama_init_from_model(model, context_params);
+    if (context == nullptr) {
+        llama_model_free(model);
+        error = "failed to create llama context for '" + config_.model_path + "'";
+        return false;
+    }
+
+    const llama_vocab* vocab = llama_model_get_vocab(model);
+    if (vocab == nullptr) {
+        llama_free(context);
+        llama_model_free(model);
+        error = "model has no vocabulary";
+        return false;
+    }
+
+    const std::int32_t n_vocab = llama_vocab_n_tokens(vocab);
+    const std::int32_t n_ctx_train = llama_model_n_ctx_train(model);
+    const std::int32_t n_embd = llama_model_n_embd(model);
+    const std::int32_t n_layer = llama_model_n_layer(model);
+    const std::uint32_t n_ctx = llama_n_ctx(context);
+    const std::uint32_t n_batch = llama_n_batch(context);
+    const std::uint32_t n_ubatch = llama_n_ubatch(context);
+    const std::uint32_t n_seq_max = llama_n_seq_max(context);
+    if (n_vocab <= 0 || n_ctx == 0 || n_batch == 0 || n_ubatch == 0) {
+        llama_free(context);
+        llama_model_free(model);
+        error = "loaded model/context has invalid metadata";
+        return false;
+    }
+
+    LlamaEngineMetadata metadata;
+    metadata.n_vocab = static_cast<std::uint32_t>(n_vocab);
+    metadata.n_ctx_train =
+        n_ctx_train > 0 ? static_cast<std::uint32_t>(n_ctx_train) : 0;
+    metadata.n_embd =
+        n_embd > 0 ? static_cast<std::uint32_t>(n_embd) : 0;
+    metadata.n_layer =
+        n_layer > 0 ? static_cast<std::uint32_t>(n_layer) : 0;
+    metadata.n_ctx = n_ctx;
+    metadata.n_batch = n_batch;
+    metadata.n_ubatch = n_ubatch;
+    metadata.n_seq_max = n_seq_max;
+
+    char description[512] = {};
+    const std::int32_t desc_size =
+        llama_model_desc(model, description, sizeof(description));
+    if (desc_size > 0) {
+        metadata.model_description = description;
+    }
+
+    model_ = model;
+    context_ = context;
+    vocab_ = vocab;
+    metadata_ = std::move(metadata);
+    return true;
+}
+
+void LlamaEngine::unload() noexcept {
+    if (context_ != nullptr) {
+        llama_free(context_);
+        context_ = nullptr;
+    }
+    if (model_ != nullptr) {
+        llama_model_free(model_);
+        model_ = nullptr;
+    }
+    vocab_ = nullptr;
+    metadata_ = {};
+}
+
+bool LlamaEngine::is_loaded() const noexcept {
+    return model_ != nullptr && context_ != nullptr && vocab_ != nullptr;
+}
+
+const LlamaEngineConfig& LlamaEngine::config() const noexcept {
+    return config_;
+}
+
+LlamaEngineMetadata LlamaEngine::metadata() const {
+    return metadata_;
+}
+
+bool LlamaEngine::tokenize(std::string_view text,
+                           std::vector<std::int32_t>& tokens,
+                           std::string& error,
+                           LlamaTokenizeOptions options) const {
+    error.clear();
+    tokens.clear();
+    if (!is_loaded()) {
+        error = "engine is not loaded";
+        return false;
+    }
+    if (text.size() > static_cast<std::size_t>(
+                          std::numeric_limits<std::int32_t>::max())) {
+        error = "prompt is too large to tokenize";
+        return false;
+    }
+
+    const int32_t text_length = static_cast<int32_t>(text.size());
+    const int32_t probe = llama_tokenize(
+        vocab_, text.data(), text_length, nullptr, 0, options.add_special,
+        options.parse_special);
+    if (probe == 0) {
+        return true;
+    }
+    if (probe == std::numeric_limits<std::int32_t>::min()) {
+        error = "prompt tokenization result is too large";
+        return false;
+    }
+    // With no output buffer, llama_tokenize returns the negated required
+    // token count. A positive value (if ever returned) is already the count.
+    const int32_t required = probe < 0 ? -probe : probe;
+
+    std::vector<llama_token> buffer(static_cast<std::size_t>(required));
+    const int32_t count = llama_tokenize(
+        vocab_, text.data(), text_length, buffer.data(), required,
+        options.add_special, options.parse_special);
+    if (count < 0) {
+        error = "failed to tokenize prompt";
+        return false;
+    }
+    tokens.assign(buffer.begin(), buffer.begin() + count);
+    return true;
+}
+
+LlamaGenerationResult LlamaEngine::generate(
+    std::string_view prompt,
+    const LlamaGenerationOptions& options) {
+    return generate(prompt, options, LlamaTokenCallback{});
+}
+
+LlamaGenerationResult LlamaEngine::generate(
+    std::string_view prompt,
+    const LlamaGenerationOptions& options,
+    const LlamaTokenCallback& on_token) {
+    LlamaGenerationResult result;
+
+    if (!is_loaded()) {
+        result.error = "engine is not loaded";
+        return result;
+    }
+
+    std::string tokenize_error;
+    if (!tokenize(prompt, result.prompt_tokens, tokenize_error,
+                  LlamaTokenizeOptions{options.add_special,
+                                       options.parse_special})) {
+        result.error = tokenize_error;
+        return result;
+    }
+    result.prompt_token_count =
+        static_cast<std::uint32_t>(result.prompt_tokens.size());
+
+    if (result.prompt_tokens.empty()) {
+        result.error = "prompt tokenized to zero tokens";
+        return result;
+    }
+
+    const std::uint32_t n_ctx = metadata_.n_ctx;
+    if (n_ctx == 0) {
+        result.error = "context has zero size";
+        return result;
+    }
+    if (result.prompt_tokens.size() > static_cast<std::size_t>(n_ctx)) {
+        result.error = "prompt exceeds the configured context size";
+        return result;
+    }
+    if (options.max_tokens == 0) {
+        result.ok = true;
+        result.stop_reason = LlamaStopReason::max_tokens;
+        return result;
+    }
+    if (result.prompt_tokens.size() == static_cast<std::size_t>(n_ctx)) {
+        result.ok = true;
+        result.stop_reason = LlamaStopReason::context_limit;
+        return result;
+    }
+
+    const std::uint32_t available =
+        n_ctx - static_cast<std::uint32_t>(result.prompt_tokens.size());
+    const std::uint32_t generation_limit =
+        std::min(options.max_tokens, available);
+
+    llama_memory_t memory = llama_get_memory(context_);
+    if (memory == nullptr) {
+        result.error = "llama context has no memory";
+        return result;
+    }
+    llama_memory_clear(memory, true);
+
+    std::string decode_error;
+    if (!decode_prompt(context_, result.prompt_tokens, metadata_.n_batch,
+                       decode_error)) {
+        result.error = decode_error;
+        return result;
+    }
+
+    std::uint32_t generated = 0;
+    llama_pos position =
+        static_cast<llama_pos>(result.prompt_tokens.size());
+    while (generated < generation_limit) {
+        const float* logits = llama_get_logits_ith(context_, -1);
+        if (logits == nullptr) {
+            result.error = "llama_get_logits_ith returned null";
+            break;
+        }
+
+        const llama_token next =
+            greedy_token(logits, static_cast<std::int32_t>(metadata_.n_vocab));
+        if (llama_vocab_is_eog(vocab_, next)) {
+            result.stop_reason = LlamaStopReason::eos;
+            break;
+        }
+
+        const std::size_t piece_begin = result.text.size();
+        std::string piece_error;
+        if (!append_token_piece(vocab_, next, result.text, piece_error)) {
+            result.error = piece_error;
+            break;
+        }
+        result.generated_tokens.push_back(static_cast<std::int32_t>(next));
+        ++generated;
+        if (on_token) {
+            try {
+                on_token(std::string_view(result.text).substr(piece_begin));
+            } catch (const std::exception& error) {
+                result.error =
+                    std::string("generated-token callback failed: ") +
+                    error.what();
+                break;
+            } catch (...) {
+                result.error = "generated-token callback failed";
+                break;
+            }
+        }
+
+        if (generated >= options.max_tokens) {
+            result.stop_reason = LlamaStopReason::max_tokens;
+            break;
+        }
+        if (generated >= available) {
+            result.stop_reason = LlamaStopReason::context_limit;
+            break;
+        }
+        if (!decode_token(context_, next, position, decode_error)) {
+            result.error = decode_error;
+            break;
+        }
+        ++position;
+    }
+
+    result.generated_token_count = generated;
+    result.prompt_token_count =
+        static_cast<std::uint32_t>(result.prompt_tokens.size());
+    if (result.error.empty()) {
+        result.ok = true;
+    }
+    return result;
+}
+
+}  // namespace ol::adapters::cppworker

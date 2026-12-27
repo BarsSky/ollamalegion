@@ -1,0 +1,144 @@
+#pragma once
+
+#include "ol/adapters/cppworker/engine_config.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ol::adapters::cppworker {
+
+enum class EngineServiceStatus {
+    ok,
+    unavailable,
+    invalid_argument,
+    not_found,
+    conflict,
+    failed,
+};
+
+struct EngineServiceHealth {
+    bool available = false;
+    bool loaded = false;
+    // "unavailable", "unloaded" or "loaded".
+    std::string state = "unavailable";
+    // llama.cpp version when the service is available; empty otherwise.
+    std::string version;
+    std::string loaded_model;
+    // Internal reason used for 503 responses; not serialized by /health.
+    std::string error;
+};
+
+struct EngineModelInfo {
+    std::string name;
+    bool loaded = false;
+    bool is_default = false;
+    bool has_size = false;
+    std::uint64_t size_bytes = 0;
+};
+
+struct EngineModelListResult {
+    EngineServiceStatus status = EngineServiceStatus::failed;
+    std::string error;
+    std::vector<EngineModelInfo> models;
+};
+
+struct EngineModelMetadata {
+    std::uint32_t n_vocab = 0;
+    std::uint32_t n_ctx_train = 0;
+    std::uint32_t n_embd = 0;
+    std::uint32_t n_layer = 0;
+    std::uint32_t n_ctx = 0;
+    std::uint32_t n_batch = 0;
+    std::uint32_t n_ubatch = 0;
+    std::uint32_t n_seq_max = 0;
+    std::string model_description;
+};
+
+struct EngineShowResult {
+    EngineServiceStatus status = EngineServiceStatus::failed;
+    std::string error;
+    std::string name;
+    bool loaded = false;
+    bool is_default = false;
+    bool has_size = false;
+    std::uint64_t size_bytes = 0;
+    bool has_metadata = false;
+    EngineModelMetadata metadata;
+};
+
+struct EngineOperationResult {
+    EngineServiceStatus status = EngineServiceStatus::failed;
+    std::string error;
+    std::string name;
+    bool already_loaded = false;
+};
+
+struct EngineGenerateRequest {
+    // Empty uses CppWorkerEngineConfig::default_model.
+    std::string model;
+    std::string prompt;
+    std::optional<std::uint32_t> max_tokens;
+};
+
+// Optional synchronous token sink for streaming generation. The view is valid
+// only during the callback and is forwarded from LlamaEngine.
+using EngineTokenCallback = std::function<void(std::string_view)>;
+
+struct EngineGenerateResult {
+    EngineServiceStatus status = EngineServiceStatus::failed;
+    std::string error;
+    std::string model;
+    std::string text;
+    std::string done_reason;
+    std::uint32_t prompt_token_count = 0;
+    std::uint32_t generated_token_count = 0;
+    std::vector<std::int32_t> prompt_tokens;
+    std::vector<std::int32_t> generated_tokens;
+};
+
+// Module-owned single-model engine service. At most one model is loaded.
+// Engine operations are serialized with one operation mutex; a small state
+// mutex lets /health and the read-only model surfaces observe loaded state
+// without waiting for a long generation. Loads are explicit; there is no lazy
+// load and no automatic model replacement. shutdown() unloads the current
+// model. The adapter's GenerationScheduler runs generate() on one worker thread
+// and rejects load/unload while generation work is outstanding; generate() is
+// still the synchronous engine call and must not be invoked on the HTTP
+// io_context thread.
+class EngineService {
+public:
+    explicit EngineService(CppWorkerEngineConfig config);
+    ~EngineService();
+
+    EngineService(const EngineService&) = delete;
+    EngineService& operator=(const EngineService&) = delete;
+    EngineService(EngineService&&) = delete;
+    EngineService& operator=(EngineService&&) = delete;
+
+    EngineServiceHealth health() const;
+    EngineModelListResult list_models() const;
+    EngineShowResult show(const std::string& requested_name) const;
+    EngineOperationResult load(const std::string& requested_name,
+                               const std::string& requested_path);
+    EngineOperationResult unload(const std::string& requested_name);
+    // Nonblocking preflight used by the async route before enqueueing. It
+    // mirrors generate()'s availability/prompt/model/max-token/loaded-state
+    // checks but does not take the operation mutex or run the engine.
+    EngineGenerateResult validate_generate(
+        const EngineGenerateRequest& request) const;
+    EngineGenerateResult generate(const EngineGenerateRequest& request);
+    EngineGenerateResult generate(const EngineGenerateRequest& request,
+                                  const EngineTokenCallback& on_token);
+    void shutdown() noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace ol::adapters::cppworker

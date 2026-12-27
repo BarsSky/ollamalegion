@@ -1,0 +1,179 @@
+#pragma once
+
+#include "engine_service.hpp"
+#include "ol/worker_runtime/http_server.hpp"
+
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+namespace ol::adapters::cppworker {
+
+enum class GenerationSubmitStatus {
+    accepted,
+    stopping,
+    admin_busy,
+    queue_full,
+};
+
+enum class GenerationAdminStatus {
+    acquired,
+    busy,
+    stopping,
+};
+
+// Finish-once wrapper around the common StreamWriter. Copies share the finish
+// state, so the adapter worker and the scheduler's failure/stop paths can all
+// request completion without double-finishing the transport stream.
+class StreamSink {
+public:
+    StreamSink() = default;
+    explicit StreamSink(ol::worker_runtime::StreamWriter writer);
+
+    StreamSink(const StreamSink&) = default;
+    StreamSink(StreamSink&&) noexcept = default;
+    StreamSink& operator=(const StreamSink&) = default;
+    StreamSink& operator=(StreamSink&&) noexcept = default;
+
+    explicit operator bool() const noexcept;
+
+    // No-op after finish(). May throw only if the transport write function
+    // throws; the adapter's token callback converts that into generation error.
+    void write(std::string chunk);
+    // Idempotent and noexcept at the sink level.
+    void finish() noexcept;
+
+private:
+    ol::worker_runtime::StreamWriter writer_;
+    std::shared_ptr<std::atomic<bool>> finished_;
+};
+
+// One worker thread owns all engine generation. The queue is bounded by the
+// configured waiting limit plus the one active request. Load/unload model
+// operations and generation are mutually exclusive: the handlers use
+// try_begin_admin(), and submissions are rejected with admin_busy while an
+// admin operation is in progress.
+//
+// Streaming admission reserves a bounded queue slot before HTTP headers are
+// sent; StreamReservation::enqueue() commits the actual stream job when the
+// transport supplies its StreamWriter. A reservation that is never started
+// releases its slot when its StreamResponse/start closure is destroyed.
+class GenerationScheduler : public std::enable_shared_from_this<GenerationScheduler> {
+public:
+    using GenerateFunction = std::function<ol::worker_runtime::Response(
+        const EngineGenerateRequest&)>;
+    using StreamFunction = std::function<void(const EngineGenerateRequest&,
+                                              StreamSink)>;
+
+    class StreamReservation {
+    public:
+        ~StreamReservation();
+
+        StreamReservation(const StreamReservation&) = delete;
+        StreamReservation& operator=(const StreamReservation&) = delete;
+
+        // Called from StreamResponse::start. On rejection the writer is
+        // finished with an explicit NDJSON error frame; on success the job is
+        // enqueued on the reserved slot.
+        GenerationSubmitStatus enqueue(
+            EngineGenerateRequest request,
+            ol::worker_runtime::StreamWriter writer);
+
+    private:
+        friend class GenerationScheduler;
+        explicit StreamReservation(
+            std::weak_ptr<GenerationScheduler> scheduler);
+        std::weak_ptr<GenerationScheduler> scheduler_;
+        bool committed_ = false;
+    };
+
+    struct StreamReservationResult {
+        GenerationSubmitStatus status = GenerationSubmitStatus::stopping;
+        std::shared_ptr<StreamReservation> reservation;
+    };
+
+    GenerationScheduler(std::uint32_t queue_limit, GenerateFunction generate,
+                        StreamFunction stream);
+    ~GenerationScheduler();
+
+    GenerationScheduler(const GenerationScheduler&) = delete;
+    GenerationScheduler& operator=(const GenerationScheduler&) = delete;
+    GenerationScheduler(GenerationScheduler&&) = delete;
+    GenerationScheduler& operator=(GenerationScheduler&&) = delete;
+
+    // Accepts the job and takes ownership of done only on accepted. For a
+    // rejection the caller still owns done and must complete the AsyncResponse.
+    GenerationSubmitStatus submit(
+        EngineGenerateRequest request,
+        ol::worker_runtime::ResponseCompletion& done);
+
+    // Reserves a bounded queue slot for a streaming response before headers.
+    // The returned reservation must be attached to StreamResponse::start; if
+    // that start closure is destroyed without enqueueing, the reservation is
+    // released automatically.
+    StreamReservationResult reserve_stream();
+
+    // Succeeds only when no generation is active, queued or reserved. The
+    // caller must call end_admin() for an acquired result.
+    GenerationAdminStatus try_begin_admin();
+    void end_admin() noexcept;
+
+    // Stop accepting work, cancel queued jobs (finishing streams honestly),
+    // wait for the running job, and join the worker thread. Idempotent.
+    void stop() noexcept;
+
+private:
+    enum class JobKind {
+        response,
+        stream,
+    };
+
+    struct Job {
+        JobKind kind = JobKind::response;
+        EngineGenerateRequest request;
+        ol::worker_runtime::ResponseCompletion done;
+        StreamSink sink;
+    };
+
+    GenerationSubmitStatus enqueue_reserved_stream(
+        StreamReservation& reservation, EngineGenerateRequest request,
+        ol::worker_runtime::StreamWriter writer);
+    void release_reservation(StreamReservation& reservation) noexcept;
+    void run();
+
+    GenerateFunction generate_;
+    StreamFunction stream_;
+    std::size_t max_outstanding_ = 1;
+    std::thread worker_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::condition_variable stop_cv_;
+    std::deque<Job> queue_;
+    std::size_t outstanding_ = 0;
+    std::size_t reserved_ = 0;
+    bool stopping_ = false;
+    bool admin_busy_ = false;
+    bool stop_started_ = false;
+    bool stop_finished_ = false;
+};
+
+#if defined(OL_CPPWORKER_TEST_HOOKS)
+// Test-only deterministic hooks, compiled only for the opt-in adapter test
+// build. before_generate runs on the generation worker; on_enqueued runs after
+// a job has been accepted. Production and non-test builds do not contain them.
+struct GenerationTestHooks {
+    std::function<void()> before_generate;
+    std::function<void()> on_enqueued;
+};
+
+void set_generation_test_hooks(GenerationTestHooks hooks);
+#endif
+
+}  // namespace ol::adapters::cppworker

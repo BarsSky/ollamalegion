@@ -1,0 +1,339 @@
+#include "llama_engine.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using ol::adapters::cppworker::LlamaEngine;
+using ol::adapters::cppworker::LlamaEngineConfig;
+using ol::adapters::cppworker::LlamaGenerationOptions;
+using ol::adapters::cppworker::LlamaGenerationResult;
+using ol::adapters::cppworker::LlamaStopReason;
+using ol::adapters::cppworker::LlamaTokenizeOptions;
+
+[[noreturn]] void fail(const std::string& why) {
+    std::cerr << "FAIL: " << why << '\n';
+    std::exit(1);
+}
+
+void check(bool condition, const std::string& why) {
+    if (!condition) {
+        fail(why);
+    }
+}
+
+LlamaEngineConfig test_config(const std::string& model_path) {
+    LlamaEngineConfig config;
+    config.model_path = model_path;
+    config.n_gpu_layers = 0;
+    config.n_ctx = 256;
+    config.n_batch = 16;
+    config.n_ubatch = 8;
+    config.n_seq_max = 1;
+    config.n_threads = 1;
+    config.n_threads_batch = 1;
+    return config;
+}
+
+std::string joined(const std::vector<std::int32_t>& tokens) {
+    std::string result;
+    for (std::int32_t token : tokens) {
+        if (!result.empty()) {
+            result += ",";
+        }
+        result += std::to_string(token);
+    }
+    return result;
+}
+
+void test_missing_and_invalid_models(const std::string& model_path) {
+    {
+        LlamaEngine engine(test_config(model_path + ".does-not-exist"));
+        std::string error;
+        check(!engine.load(error), "missing model should fail to load");
+        check(!error.empty(), "missing model should report an error");
+        check(!engine.is_loaded(), "missing model must leave the engine unloaded");
+    }
+
+    {
+        LlamaEngine engine(test_config(""));
+        std::string error;
+        check(!engine.load(error), "empty model path should fail");
+        check(error.find("model_path") != std::string::npos,
+              "empty model path error should name model_path");
+    }
+
+    const std::string invalid_path = model_path + ".invalid";
+    {
+        std::ofstream invalid(invalid_path, std::ios::binary | std::ios::trunc);
+        invalid << "this is not a GGUF file\n";
+    }
+    {
+        LlamaEngine engine(test_config(invalid_path));
+        std::string error;
+        check(!engine.load(error), "invalid model should fail to load");
+        check(error.find("failed to load model") != std::string::npos,
+              "invalid model error should report the model load failure");
+        check(!engine.is_loaded(), "invalid model must leave the engine unloaded");
+    }
+    std::remove(invalid_path.c_str());
+}
+
+void test_invalid_context_configuration(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.n_batch = 0;
+    LlamaEngine engine(config);
+    std::string error;
+    check(!engine.load(error), "zero n_batch should be rejected");
+    check(error.find("n_batch") != std::string::npos,
+          "zero n_batch error should name n_batch");
+    check(!engine.is_loaded(), "invalid configuration must leave the engine unloaded");
+}
+
+void test_context_creation_failure(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    // 256 context cells divided by 1000 sequences rounds to zero, which
+    // llama.cpp rejects during llama_init_from_model().
+    config.n_seq_max = 1000;
+    LlamaEngine engine(config);
+    std::string error;
+    const bool loaded = engine.load(error);
+    check(!loaded, "context creation should fail with too many sequences");
+    check(error.find("failed to create llama context") != std::string::npos,
+          "context creation error should be reported, got: " + error);
+    check(!engine.is_loaded(),
+          "context creation failure must leave the engine unloaded");
+}
+
+void test_eog_stop(const std::string& eos_model_path) {
+    LlamaEngine engine(test_config(eos_model_path));
+    std::string error;
+    const bool loaded = engine.load(error);
+    check(loaded, "EOG fixture failed to load: " + error);
+
+    LlamaGenerationOptions options;
+    options.max_tokens = 4;
+    const LlamaGenerationResult generated = engine.generate("", options);
+    check(generated.ok, "EOG generation failed: " + generated.error);
+    check(generated.stop_reason == LlamaStopReason::eos,
+          "token 0 configured as EOS should stop generation with eos");
+    check(generated.prompt_token_count == 1 && generated.prompt_tokens[0] == 29,
+          "empty prompt with add_special should tokenize to BOS only");
+    check(generated.generated_token_count == 0 &&
+              generated.generated_tokens.empty() && generated.text.empty(),
+          "EOG stop should not emit the EOS token");
+}
+
+void test_prompt_chunking(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.n_batch = 2;
+    config.n_ubatch = 1;
+    LlamaEngine engine(config);
+    std::string error;
+    const bool loaded = engine.load(error);
+    check(loaded, "load for chunking test failed: " + error);
+
+    LlamaGenerationOptions options;
+    options.max_tokens = 3;
+    const LlamaGenerationResult generated = engine.generate("aaaa", options);
+    check(generated.ok, "chunked generation failed: " + generated.error);
+    check(generated.prompt_token_count == 5,
+          "prompt 'aaaa' should tokenize to BOS plus four tokens");
+    check(generated.text == "aaa" && generated.generated_token_count == 3,
+          "chunked generation should produce three tokens of 'a'");
+    check(generated.stop_reason == LlamaStopReason::max_tokens,
+          "chunked generation should stop at max_tokens");
+}
+
+void test_load_tokenize_generate_unload(const std::string& model_path) {
+    LlamaEngine engine(test_config(model_path));
+    std::string error;
+    const bool loaded = engine.load(error);
+    check(loaded, "tiny model failed to load: " + error);
+    check(engine.is_loaded(), "engine should report loaded after load()");
+
+    const auto metadata = engine.metadata();
+    check(metadata.n_vocab == 32, "expected tiny model vocabulary of 32 tokens");
+    check(metadata.n_ctx_train == 256, "expected tiny model train context 256");
+    check(metadata.n_embd == 32, "expected tiny model embedding width 32");
+    check(metadata.n_layer == 1, "expected tiny model layer count 1");
+    check(metadata.n_ctx == 256, "expected configured context 256");
+    check(metadata.n_batch == 16, "expected configured batch 16");
+    check(metadata.n_ubatch == 8, "expected configured ubatch 8");
+    check(metadata.n_seq_max == 1, "expected one sequence");
+    check(!metadata.model_description.empty(), "model description should be set");
+
+    {
+        std::string already_loaded_error;
+        check(!engine.load(already_loaded_error),
+              "load() on an already loaded engine should be rejected");
+        check(already_loaded_error.find("already loaded") != std::string::npos,
+              "already-loaded error should be explicit");
+        check(engine.is_loaded(), "rejected load() must not unload the engine");
+    }
+
+    std::vector<std::int32_t> tokens;
+    bool tokenized = engine.tokenize("a", tokens, error,
+                                     LlamaTokenizeOptions{false, false});
+    check(tokenized, "tokenize('a') failed: " + error);
+    check(tokens.size() == 1 && tokens[0] == 0,
+          "tokenize('a') should produce token 0, got [" + joined(tokens) + "]");
+
+    tokenized = engine.tokenize("a", tokens, error,
+                                LlamaTokenizeOptions{true, false});
+    check(tokenized, "tokenize('a', add_special) failed: " + error);
+    check(tokens.size() == 2 && tokens[0] == 29 && tokens[1] == 0,
+          "tokenize('a', add_special) should produce [29,0], got [" +
+              joined(tokens) + "]");
+
+    tokenized = engine.tokenize("ab", tokens, error,
+                                LlamaTokenizeOptions{false, false});
+    check(tokenized, "tokenize('ab') failed: " + error);
+    check(tokens.size() == 2 && tokens[0] == 0 && tokens[1] == 1,
+          "tokenize('ab') should produce [0,1], got [" + joined(tokens) + "]");
+
+    LlamaGenerationOptions options;
+    options.max_tokens = 6;
+    const LlamaGenerationResult generated = engine.generate("a", options);
+    check(generated.ok, "generation failed: " + generated.error);
+    check(generated.stop_reason == LlamaStopReason::max_tokens,
+          "generation should stop at max_tokens");
+    check(generated.text == "aaaaaa",
+          "zero-logit tiny model should greedily generate 'aaaaaa', got '" +
+              generated.text + "'");
+    check(generated.generated_tokens.size() == 6,
+          "generation should return six generated tokens");
+    check(std::all_of(generated.generated_tokens.begin(),
+                      generated.generated_tokens.end(),
+                      [](std::int32_t token) { return token == 0; }),
+          "all generated tokens should be token 0");
+    check(generated.prompt_token_count == 2,
+          "prompt should contain BOS plus token 0");
+    check(generated.prompt_tokens.size() == 2 && generated.prompt_tokens[0] == 29 &&
+              generated.prompt_tokens[1] == 0,
+          "prompt tokens should be [29,0]");
+    check(generated.generated_token_count == 6,
+          "generated token count should be 6");
+
+    const LlamaGenerationResult repeated = engine.generate("a", options);
+    check(repeated.ok, "repeated generation failed: " + repeated.error);
+    check(repeated.text == generated.text,
+          "repeated generation should be deterministic");
+    check(repeated.generated_tokens == generated.generated_tokens,
+          "repeated generation tokens should be identical");
+
+    LlamaGenerationOptions no_tokens;
+    no_tokens.max_tokens = 0;
+    const LlamaGenerationResult empty = engine.generate("a", no_tokens);
+    check(empty.ok, "zero-token generation should be accepted");
+    check(empty.stop_reason == LlamaStopReason::max_tokens,
+          "zero-token generation should stop at max_tokens");
+    check(empty.generated_tokens.empty() && empty.text.empty(),
+          "zero-token generation should produce no tokens/text");
+
+    LlamaGenerationOptions many_tokens;
+    many_tokens.max_tokens = 1000;
+    const LlamaGenerationResult limited = engine.generate("a", many_tokens);
+    check(limited.ok, "context-limited generation failed: " + limited.error);
+    check(limited.stop_reason == LlamaStopReason::context_limit,
+          "generation should stop at context capacity");
+    check(limited.generated_token_count == 254,
+          "256-token context with a 2-token prompt should allow 254 tokens, got " +
+              std::to_string(limited.generated_token_count));
+
+    engine.unload();
+    check(!engine.is_loaded(), "engine should report unloaded after unload()");
+    check(engine.metadata().n_vocab == 0,
+          "metadata should be cleared after unload()");
+
+    const bool reloaded = engine.load(error);
+    check(reloaded, "engine should reload cleanly: " + error);
+    check(engine.is_loaded(), "engine should be loaded after reload");
+    const LlamaGenerationResult after_reload = engine.generate("a", options);
+    check(after_reload.ok && after_reload.text == generated.text,
+          "reloaded engine should generate identically");
+    engine.unload();
+}
+
+void test_token_callback(const std::string& model_path,
+                         const std::string& eos_model_path) {
+    LlamaEngine engine(test_config(model_path));
+    std::string error;
+    check(engine.load(error), "callback test failed to load: " + error);
+
+    LlamaGenerationOptions options;
+    options.max_tokens = 6;
+    std::string concatenated;
+    std::size_t callbacks = 0;
+    const LlamaGenerationResult streamed =
+        engine.generate("a", options, [&](std::string_view piece) {
+            concatenated.append(piece);
+            ++callbacks;
+        });
+    check(streamed.ok, "callback generation failed: " + streamed.error);
+    check(streamed.text == "aaaaaa",
+          "callback generation must still accumulate the full result");
+    check(concatenated == streamed.text,
+          "callback pieces must concatenate to the non-stream text");
+    check(callbacks == 6,
+          "callback must see exactly the six generated non-EOG tokens");
+
+    bool callback_ran = false;
+    const LlamaGenerationResult failed =
+        engine.generate("a", options, [&](std::string_view) {
+            callback_ran = true;
+            throw std::runtime_error("callback stop");
+        });
+    check(callback_ran, "failing callback was never invoked");
+    check(!failed.ok, "a throwing token callback must fail generation");
+    check(failed.error.find("callback") != std::string::npos,
+          "callback failure must be reported honestly");
+    check(failed.generated_token_count == 1,
+          "callback failure should stop after the first emitted token");
+
+    const LlamaGenerationResult after_failure = engine.generate("a", options);
+    check(after_failure.ok && after_failure.text == "aaaaaa",
+          "engine must remain usable after a callback failure");
+
+    LlamaEngine eos_engine(test_config(eos_model_path));
+    check(eos_engine.load(error), "callback EOS model failed to load: " + error);
+    std::size_t eos_callbacks = 0;
+    const LlamaGenerationResult eos_generation =
+        eos_engine.generate("", options, [&](std::string_view) {
+            ++eos_callbacks;
+        });
+    check(eos_generation.ok &&
+              eos_generation.stop_reason == LlamaStopReason::eos,
+          "callback EOS generation should stop with eos");
+    check(eos_callbacks == 0 && eos_generation.text.empty(),
+          "EOG must not emit a token callback");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
+                  << " <tiny-gguf-path> <tiny-eos-gguf-path>\n";
+        return 2;
+    }
+
+    const std::string model_path = argv[1];
+    const std::string eos_model_path = argv[2];
+    test_missing_and_invalid_models(model_path);
+    test_invalid_context_configuration(model_path);
+    test_context_creation_failure(model_path);
+    test_eog_stop(eos_model_path);
+    test_prompt_chunking(model_path);
+    test_load_tokenize_generate_unload(model_path);
+    test_token_callback(model_path, eos_model_path);
+    std::cout << "llama engine tests passed\n";
+    return 0;
+}

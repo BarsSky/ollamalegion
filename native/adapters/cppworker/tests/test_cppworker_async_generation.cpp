@@ -1,0 +1,768 @@
+#include "ol/adapters/cppworker/cppworker_adapter.hpp"
+
+#include "generation_scheduler.hpp"
+#include "ol/worker_runtime/http_client.hpp"
+#include "ol/worker_runtime/worker_runtime.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <boost/asio/io_context.hpp>
+#include <boost/beast/http/verb.hpp>
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <future>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using json = nlohmann::json;
+using ol::adapters::cppworker::CppWorkerAdapter;
+using ol::adapters::cppworker::CppWorkerConfig;
+using ol::adapters::cppworker::CppWorkerState;
+using ol::adapters::cppworker::GenerationTestHooks;
+using ol::adapters::cppworker::make_api_auth;
+using ol::adapters::cppworker::set_generation_test_hooks;
+using ol::worker_runtime::HttpClient;
+using ol::worker_runtime::HttpRequest;
+using ol::worker_runtime::HttpResponse;
+using ol::worker_runtime::HttpServerOptions;
+using ol::worker_runtime::WorkerRuntime;
+namespace http = boost::beast::http;
+
+constexpr char kToken[] = "async-generation-secret";
+using Headers = std::vector<std::pair<std::string, std::string>>;
+
+[[noreturn]] void fail(const std::string& why) {
+    std::cerr << "FAIL: " << why << '\n';
+    std::exit(1);
+}
+
+void check(bool condition, const std::string& why) {
+    if (!condition) {
+        fail(why);
+    }
+}
+
+Headers bearer_headers() {
+    return {{"Authorization", std::string("Bearer ") + kToken}};
+}
+
+bool ascii_iequals(const std::string& lhs, const std::string& rhs) {
+    if (lhs.size() != rhs.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < lhs.size(); ++i) {
+        auto a = static_cast<unsigned char>(lhs[i]);
+        auto b = static_cast<unsigned char>(rhs[i]);
+        if (a >= 'A' && a <= 'Z') {
+            a = static_cast<unsigned char>(a + ('a' - 'A'));
+        }
+        if (b >= 'A' && b <= 'Z') {
+            b = static_cast<unsigned char>(b + ('a' - 'A'));
+        }
+        if (a != b) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string header_value(const HttpResponse& response, const std::string& name) {
+    for (const auto& field : response.headers) {
+        if (ascii_iequals(field.first, name)) {
+            return field.second;
+        }
+    }
+    return {};
+}
+
+HttpRequest make_request(http::verb method, std::uint16_t port,
+                         const std::string& target, const std::string& body,
+                         const Headers& headers, int timeout_ms) {
+    HttpRequest request;
+    request.method = method;
+    request.url = "http://127.0.0.1:" + std::to_string(port) + target;
+    request.headers = headers;
+    if (!body.empty()) {
+        request.headers.emplace_back("Content-Type", "application/json");
+        request.body = body;
+    }
+    request.timeout = std::chrono::milliseconds{timeout_ms};
+    return request;
+}
+
+HttpResponse post_json(std::uint16_t port, const std::string& target,
+                       const json& body, const Headers& headers = {},
+                       int timeout_ms = 10000) {
+    return HttpClient::send(make_request(http::verb::post, port, target,
+                                         body.dump(), headers, timeout_ms));
+}
+
+HttpResponse post(std::uint16_t port, const std::string& target,
+                  const Headers& headers = {}, int timeout_ms = 10000) {
+    return HttpClient::send(make_request(http::verb::post, port, target, {},
+                                         headers, timeout_ms));
+}
+
+HttpResponse get(std::uint16_t port, const std::string& target,
+                 const Headers& headers = {}, int timeout_ms = 2000) {
+    return HttpClient::send(make_request(http::verb::get, port, target, {},
+                                         headers, timeout_ms));
+}
+
+json parse_json(const HttpResponse& response, const std::string& what) {
+    try {
+        return json::parse(response.body);
+    } catch (const std::exception& error) {
+        fail(what + ": response is not valid JSON: " + error.what() +
+             "; status=" + std::to_string(response.status) +
+             " error='" + response.error + "' body='" + response.body + "'");
+    }
+}
+
+json expect_json(const HttpResponse& response, int expected_status,
+                 const std::string& what) {
+    check(response.ok, what + ": HTTP request failed: " + response.error);
+    check(response.status == expected_status,
+          what + ": expected HTTP " + std::to_string(expected_status) +
+              ", got " + std::to_string(response.status));
+    check(header_value(response, "Content-Type") == "application/json",
+          what + ": Content-Type must be application/json");
+    return parse_json(response, what);
+}
+
+void expect_error(const HttpResponse& response, int expected_status,
+                  const std::string& what, const std::string& contains) {
+    const json body = expect_json(response, expected_status, what);
+    check(body.contains("error") && body.at("error").is_string(),
+          what + ": error body must carry an error string");
+    check(body.at("error").get<std::string>().find(contains) !=
+              std::string::npos,
+          what + ": error should contain '" + contains + "', got: " +
+              body.at("error").get<std::string>());
+}
+
+std::vector<json> expect_stream_frames(const HttpResponse& response,
+                                       const std::string& what) {
+    check(response.ok, what + ": HTTP request failed: " + response.error);
+    check(response.status == 200,
+          what + ": expected HTTP 200, got " +
+              std::to_string(response.status));
+    check(header_value(response, "Content-Type") == "application/x-ndjson",
+          what + ": Content-Type must be application/x-ndjson");
+    check(header_value(response, "Transfer-Encoding").find("chunked") !=
+              std::string::npos,
+          what + ": streaming response must be chunked");
+    check(header_value(response, "Content-Length").empty(),
+          what + ": streaming response must not carry Content-Length");
+
+    std::vector<json> frames;
+    std::size_t start = 0;
+    while (start < response.body.size()) {
+        const std::size_t newline = response.body.find('\n', start);
+        if (newline == std::string::npos) {
+            fail(what + ": NDJSON frame is not newline-terminated");
+        }
+        if (newline == start) {
+            fail(what + ": NDJSON response contains an empty line");
+        }
+        try {
+            frames.push_back(json::parse(
+                response.body.substr(start, newline - start)));
+        } catch (const std::exception& error) {
+            fail(what + ": invalid NDJSON frame: " + error.what() +
+                 " body='" + response.body + "'");
+        }
+        start = newline + 1;
+    }
+    check(!frames.empty(), what + ": NDJSON stream had no frames");
+    return frames;
+}
+
+void check_stream_frames(const std::vector<json>& frames,
+                         int expected_tokens, const std::string& what) {
+    check(frames.size() == static_cast<std::size_t>(expected_tokens + 1),
+          what + ": expected one frame per token plus the final done frame");
+    std::string concatenated;
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+        const json& frame = frames[i];
+        check(frame.at("model") == "tiny", what + ": model");
+        check(frame.contains("created_at") &&
+                  frame.at("created_at").is_string() &&
+                  !frame.at("created_at").get<std::string>().empty(),
+              what + ": created_at");
+        if (i + 1 == frames.size()) {
+            check(frame.at("done") == true, what + ": final done");
+            check(frame.at("response") == "", what + ": final response");
+            check(frame.at("done_reason") == "length", what + ": done_reason");
+            check(frame.at("prompt_eval_count") == 2,
+                  what + ": prompt_eval_count");
+            check(frame.at("eval_count") == expected_tokens,
+                  what + ": eval_count");
+        } else {
+            check(frame.at("done") == false, what + ": token done flag");
+            check(frame.at("response").is_string(),
+                  what + ": token response must be a string");
+            concatenated += frame.at("response").get<std::string>();
+        }
+    }
+    check(concatenated == std::string(expected_tokens, 'a'),
+          what + ": concatenated token response differs from the final text");
+}
+
+void check_no_token_leak(const HttpResponse& response, const std::string& what) {
+    check(response.body.find(kToken) == std::string::npos,
+          what + ": response body leaked the API token");
+    for (const auto& field : response.headers) {
+        check(field.first.find(kToken) == std::string::npos &&
+                  field.second.find(kToken) == std::string::npos,
+              what + ": response header leaked the API token");
+    }
+}
+
+class RunningRuntime {
+public:
+    explicit RunningRuntime(const CppWorkerConfig& config)
+        : adapter_(std::make_unique<CppWorkerAdapter>(config, CppWorkerState{})),
+          runtime_(io_,
+                   HttpServerOptions{"127.0.0.1", 0, 8 * 1024 * 1024},
+                   make_api_auth(config), std::move(adapter_)) {
+        runtime_.start();
+        port_ = runtime_.port();
+        thread_ = std::thread([this] { io_.run(); });
+    }
+
+    ~RunningRuntime() {
+        runtime_.stop();
+        io_.stop();
+        if (thread_.joinable()) {
+            thread_.join();
+        }
+    }
+
+    RunningRuntime(const RunningRuntime&) = delete;
+    RunningRuntime& operator=(const RunningRuntime&) = delete;
+
+    std::uint16_t port() const noexcept {
+        return port_;
+    }
+
+    WorkerRuntime& runtime() noexcept {
+        return runtime_;
+    }
+
+private:
+    boost::asio::io_context io_;
+    std::unique_ptr<CppWorkerAdapter> adapter_;
+    WorkerRuntime runtime_;
+    std::thread thread_;
+    std::uint16_t port_ = 0;
+};
+
+class PendingHttpRequest {
+public:
+    PendingHttpRequest(std::uint16_t port, const std::string& target,
+                       const json& body, const Headers& headers = {},
+                       int timeout_ms = 10000) {
+        HttpRequest request = make_request(
+            http::verb::post, port, target, body.dump(), headers, timeout_ms);
+        future_ = promise_.get_future();
+        thread_ = std::thread([this, request = std::move(request)]() mutable {
+            promise_.set_value(HttpClient::send(request));
+        });
+    }
+
+    ~PendingHttpRequest() {
+        if (thread_.joinable()) {
+            thread_.join();
+        }
+    }
+
+    PendingHttpRequest(const PendingHttpRequest&) = delete;
+    PendingHttpRequest& operator=(const PendingHttpRequest&) = delete;
+
+    HttpResponse wait_for(std::chrono::milliseconds timeout,
+                          const std::string& what) {
+        if (future_.wait_for(timeout) != std::future_status::ready) {
+            fail(what + ": timed out waiting for the HTTP response");
+        }
+        return future_.get();
+    }
+
+private:
+    std::promise<HttpResponse> promise_;
+    std::future<HttpResponse> future_;
+    std::thread thread_;
+};
+
+CppWorkerConfig make_config(const std::string& model_path,
+                            const std::string& eos_path,
+                            std::uint32_t queue_limit) {
+    CppWorkerConfig config;
+    config.build_identity.service = "cppworker";
+    config.api_token = kToken;
+    config.engine.enabled = true;
+    config.engine.models = {
+        {"tiny", model_path},
+        {"tiny-eos", eos_path},
+    };
+    config.engine.default_model = "tiny";
+    config.engine.n_ctx = 256;
+    config.engine.n_batch = 16;
+    config.engine.n_ubatch = 8;
+    config.engine.n_seq_max = 1;
+    config.engine.n_threads = 1;
+    config.engine.n_threads_batch = 1;
+    config.engine.default_max_tokens = 8;
+    config.engine.generation_queue_limit = queue_limit;
+    return config;
+}
+
+json load_tiny(std::uint16_t port) {
+    const HttpResponse response = post_json(
+        port, "/api/models/load", json{{"name", "tiny"}}, bearer_headers());
+    return expect_json(response, 200, "load tiny");
+}
+
+json generate_json(const std::string& model, int max_tokens,
+                   bool include_model = true) {
+    json body{{"prompt", "a"}, {"max_tokens", max_tokens}};
+    if (include_model) {
+        body["model"] = model;
+    }
+    return body;
+}
+
+json stream_generate_json(int max_tokens) {
+    return json{
+        {"model", "tiny"},
+        {"prompt", "a"},
+        {"stream", true},
+        {"max_tokens", max_tokens},
+    };
+}
+
+void check_generate_body(const json& generated, int expected_tokens,
+                         const std::string& what) {
+    check(generated.at("model") == "tiny", what + ": model");
+    check(generated.at("response") == std::string(expected_tokens, 'a'),
+          what + ": response text");
+    check(generated.at("done") == true, what + ": done");
+    check(generated.at("done_reason") == "length", what + ": done_reason");
+    check(generated.at("prompt_eval_count") == 2,
+          what + ": prompt_eval_count");
+    check(generated.at("eval_count") == expected_tokens,
+          what + ": eval_count");
+    check(generated.contains("created_at") && generated.at("created_at").is_string() &&
+              !generated.at("created_at").get<std::string>().empty(),
+          what + ": created_at");
+}
+
+struct GenerationGate {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::size_t enqueued = 0;
+    std::size_t started = 0;
+    bool release = false;
+};
+
+void install_generation_gate(GenerationGate& gate) {
+    set_generation_test_hooks(GenerationTestHooks{
+        [&gate] {
+            std::unique_lock<std::mutex> lock(gate.mutex);
+            ++gate.started;
+            gate.cv.notify_all();
+            gate.cv.wait(lock, [&gate] { return gate.release; });
+        },
+        [&gate] {
+            std::lock_guard<std::mutex> lock(gate.mutex);
+            ++gate.enqueued;
+            gate.cv.notify_all();
+        }});
+}
+
+void release_generation_gate(GenerationGate& gate) {
+    {
+        std::lock_guard<std::mutex> lock(gate.mutex);
+        gate.release = true;
+    }
+    gate.cv.notify_all();
+}
+
+void wait_for_gate(GenerationGate& gate, std::size_t enqueued,
+                   std::size_t started, const std::string& what) {
+    std::unique_lock<std::mutex> lock(gate.mutex);
+    if (!gate.cv.wait_for(lock, std::chrono::seconds(10), [&] {
+            return gate.enqueued >= enqueued && gate.started >= started;
+        })) {
+        fail(what + ": timed out waiting for scheduler gate");
+    }
+}
+
+std::size_t gate_started(GenerationGate& gate) {
+    std::lock_guard<std::mutex> lock(gate.mutex);
+    return gate.started;
+}
+
+void clear_generation_gate() {
+    set_generation_test_hooks(GenerationTestHooks{});
+}
+
+void test_async_generation_response(const std::string& model_path,
+                                    const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    const HttpResponse response = post_json(
+        port, "/api/generate", generate_json("tiny", 3),
+        {}, 5000);
+    const json generated =
+        expect_json(response, 200, "async POST /api/generate");
+    check_generate_body(generated, 3, "async POST /api/generate");
+    check_no_token_leak(response, "async POST /api/generate");
+    check(header_value(response, "Content-Length") ==
+              std::to_string(response.body.size()),
+          "non-stream response must carry a matching Content-Length");
+    check(header_value(response, "Transfer-Encoding").empty(),
+          "non-stream response must not be chunked");
+
+    const HttpResponse invalid_stream = post_json(
+        port, "/api/generate",
+        json{{"model", "tiny"}, {"prompt", "a"}, {"stream", "yes"}},
+        {}, 3000);
+    expect_error(invalid_stream, 400, "async invalid stream type", "stream");
+}
+
+void test_bounded_queue_and_busy_admin(const std::string& model_path,
+                                       const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 2));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+
+    // The first request becomes the active (gated) generation.
+    PendingHttpRequest first(port, "/api/generate", generate_json("tiny", 2));
+    wait_for_gate(gate, 1, 1, "first generation did not start");
+
+    // Two more requests fit the configured waiting queue (limit 2).
+    PendingHttpRequest second(port, "/api/generate", generate_json("tiny", 2));
+    PendingHttpRequest third(port, "/api/generate", generate_json("tiny", 2));
+    wait_for_gate(gate, 3, 1, "queued generations were not accepted");
+    check(gate_started(gate) == 1,
+          "more than one generation reached the engine worker");
+
+    // The io_context must stay responsive while generation is gated.
+    const auto health_begin = std::chrono::steady_clock::now();
+    const HttpResponse health = get(port, "/health", {}, 2000);
+    const auto health_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               std::chrono::steady_clock::now() - health_begin)
+                               .count();
+    const json health_body = expect_json(health, 200, "health while gated");
+    check(health_body.at("engine").at("loaded") == true &&
+              health_body.at("engine").at("state") == "loaded" &&
+              health_body.at("engine").at("loaded_model") == "tiny",
+          "health while gated must report the loaded engine");
+    check(health_ms < 1500,
+          "health waited for the gated generation (took " +
+              std::to_string(health_ms) + " ms)");
+
+    const auto tags_begin = std::chrono::steady_clock::now();
+    const HttpResponse tags = get(port, "/api/tags", {}, 2000);
+    const auto tags_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             std::chrono::steady_clock::now() - tags_begin)
+                             .count();
+    const json tags_body =
+        expect_json(tags, 200, "tags while gated");
+    check(tags_body.at("models").size() == 2,
+          "tags while gated must list configured models");
+    check(tags_ms < 1500,
+          "tags waited for the gated generation (took " +
+              std::to_string(tags_ms) + " ms)");
+
+    // Load/unload must reject with 409 instead of blocking on the active/queued
+    // generation.
+    const HttpResponse busy_unload = post(
+        port, "/api/models/unload?name=tiny", bearer_headers(), 2000);
+    expect_error(busy_unload, 409, "unload while generation is queued/running",
+                 "busy");
+    const HttpResponse busy_load = post_json(
+        port, "/api/models/load", json{{"name", "tiny"}},
+        bearer_headers(), 2000);
+    expect_error(busy_load, 409, "load while generation is queued/running",
+                 "busy");
+
+    // Active + two waiting = the configured limit plus one active request.
+    const HttpResponse full = post_json(
+        port, "/api/generate", generate_json("tiny", 2), {}, 2000);
+    expect_error(full, 429, "generation queue full", "queue is full");
+
+    check(gate_started(gate) == 1,
+          "generation workers overlapped while the first was gated");
+
+    release_generation_gate(gate);
+
+    for (PendingHttpRequest* request : {&first, &second, &third}) {
+        const HttpResponse completed =
+            request->wait_for(std::chrono::seconds(10),
+                              "accepted generation completion");
+        const json generated = expect_json(
+            completed, 200, "accepted generation completion");
+        check_generate_body(generated, 2, "accepted generation completion");
+    }
+
+    clear_generation_gate();
+
+    // The admin paths work again once generation is idle.
+    const json unloaded = expect_json(
+        post(port, "/api/models/unload?name=tiny", bearer_headers(), 3000),
+        200, "unload after generation");
+    check(unloaded.at("status") == "unloaded", "idle unload status");
+    const json loaded = expect_json(
+        post_json(port, "/api/models/load", json{{"name", "tiny"}},
+                  bearer_headers(), 3000),
+        200, "load after generation");
+    check(loaded.at("status") == "loaded", "idle reload status");
+}
+
+void test_streaming_generation(const std::string& model_path,
+                               const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    const HttpResponse response = post_json(
+        port, "/api/generate", stream_generate_json(3), {}, 5000);
+    const std::vector<json> frames =
+        expect_stream_frames(response, "streaming POST /api/generate");
+    check_stream_frames(frames, 3, "streaming POST /api/generate");
+    check_no_token_leak(response, "streaming POST /api/generate");
+
+    // Default model resolution and options.num_predict must also work in the
+    // streaming path; token frames carry the resolved model name.
+    const HttpResponse default_response = post_json(
+        port, "/api/generate",
+        json{{"prompt", "a"},
+             {"stream", true},
+             {"options", json{{"num_predict", 2}}}},
+        {}, 5000);
+    const std::vector<json> default_frames =
+        expect_stream_frames(default_response,
+                             "streaming default model/options");
+    check_stream_frames(default_frames, 2,
+                        "streaming default model/options");
+}
+
+void test_streaming_queue_and_busy_admin(const std::string& model_path,
+                                         const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 1));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+
+    PendingHttpRequest first(port, "/api/generate", stream_generate_json(2));
+    wait_for_gate(gate, 1, 1, "first stream did not start");
+
+    PendingHttpRequest second(port, "/api/generate", stream_generate_json(2));
+    wait_for_gate(gate, 2, 1, "queued stream was not accepted");
+    check(gate_started(gate) == 1,
+          "more than one stream reached the engine worker");
+
+    const json health_body = expect_json(
+        get(port, "/health", {}, 2000), 200, "health while streaming");
+    check(health_body.at("engine").at("loaded") == true &&
+              health_body.at("engine").at("loaded_model") == "tiny",
+          "health while streaming must report the loaded engine");
+    const json tags_body = expect_json(
+        get(port, "/api/tags", {}, 2000), 200, "tags while streaming");
+    check(tags_body.at("models").size() == 2,
+          "tags while streaming must list configured models");
+
+    expect_error(post(port, "/api/models/unload?name=tiny",
+                      bearer_headers(), 2000),
+                 409, "unload while streaming", "busy");
+    expect_error(post_json(port, "/api/models/load", json{{"name", "tiny"}},
+                           bearer_headers(), 2000),
+                 409, "load while streaming", "busy");
+
+    const HttpResponse full = post_json(
+        port, "/api/generate", stream_generate_json(2), {}, 2000);
+    expect_error(full, 429, "streaming queue full", "queue is full");
+    check(header_value(full, "Transfer-Encoding").empty(),
+          "queue-full rejection must not be a streaming response");
+
+    release_generation_gate(gate);
+    for (PendingHttpRequest* request : {&first, &second}) {
+        const HttpResponse completed =
+            request->wait_for(std::chrono::seconds(10),
+                              "accepted stream completion");
+        const std::vector<json> frames = expect_stream_frames(
+            completed, "accepted stream completion");
+        check_stream_frames(frames, 2, "accepted stream completion");
+    }
+    clear_generation_gate();
+}
+
+void test_streaming_clean_stop(const std::string& model_path,
+                               const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 1));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+
+    PendingHttpRequest first(port, "/api/generate", stream_generate_json(2));
+    wait_for_gate(gate, 1, 1, "running stream did not start");
+    PendingHttpRequest second(port, "/api/generate", stream_generate_json(2));
+    wait_for_gate(gate, 2, 1, "queued stream was not accepted");
+
+    std::promise<void> stop_promise;
+    std::future<void> stop_future = stop_promise.get_future();
+    std::thread stop_thread([&] {
+        runtime.runtime().stop();
+        stop_promise.set_value();
+    });
+
+    const HttpResponse canceled = second.wait_for(
+        std::chrono::seconds(5), "queued stream cancellation");
+    const std::vector<json> canceled_frames =
+        expect_stream_frames(canceled, "queued stream cancellation");
+    check(canceled_frames.size() == 1,
+          "queued stream cancellation must be a single NDJSON error frame");
+    check(canceled_frames[0].contains("error") &&
+              canceled_frames[0].at("error").is_string() &&
+              canceled_frames[0].at("error").get<std::string>().find(
+                  "stopping") != std::string::npos,
+          "queued stream cancellation must report stopping honestly");
+
+    check(stop_future.wait_for(std::chrono::milliseconds(0)) ==
+              std::future_status::timeout,
+          "stop returned before the running stream finished");
+
+    release_generation_gate(gate);
+
+    const HttpResponse completed = first.wait_for(
+        std::chrono::seconds(10), "running stream completion during stop");
+    const std::vector<json> completed_frames =
+        expect_stream_frames(completed, "running stream completion during stop");
+    check_stream_frames(completed_frames, 2,
+                        "running stream completion during stop");
+
+    check(stop_future.wait_for(std::chrono::seconds(10)) ==
+              std::future_status::ready,
+          "stop did not finish after the running stream completed");
+    stop_thread.join();
+    clear_generation_gate();
+}
+
+void test_streaming_unavailable_and_invalid(const std::string& model_path,
+                                            const std::string& eos_path) {
+    CppWorkerConfig disabled;
+    disabled.api_token = kToken;
+    RunningRuntime unavailable_runtime(disabled);
+    const HttpResponse unavailable = post_json(
+        unavailable_runtime.port(), "/api/generate", stream_generate_json(2),
+        {}, 3000);
+    expect_error(unavailable, 503, "streaming with disabled engine", "engine");
+
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    expect_error(post_json(port, "/api/generate",
+                           json{{"model", "tiny"}, {"stream", true}}),
+                 400, "streaming missing prompt", "prompt");
+    expect_error(post_json(port, "/api/generate",
+                           json{{"model", "nope"},
+                                {"prompt", "a"},
+                                {"stream", true}}),
+                 404, "streaming unknown model", "model not found");
+}
+
+void test_clean_stop_with_queued_and_running(const std::string& model_path,
+                                             const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 2));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+
+    PendingHttpRequest first(port, "/api/generate", generate_json("tiny", 2));
+    wait_for_gate(gate, 1, 1, "running generation did not start");
+    PendingHttpRequest second(port, "/api/generate", generate_json("tiny", 2));
+    PendingHttpRequest third(port, "/api/generate", generate_json("tiny", 2));
+    wait_for_gate(gate, 3, 1, "queued generations were not accepted");
+
+    std::promise<void> stop_promise;
+    std::future<void> stop_future = stop_promise.get_future();
+    std::thread stop_thread([&] {
+        runtime.runtime().stop();
+        stop_promise.set_value();
+    });
+
+    // Queued work is rejected promptly while the active generation is still
+    // gated; stop itself must keep waiting for it.
+    for (PendingHttpRequest* request : {&second, &third}) {
+        const HttpResponse canceled =
+            request->wait_for(std::chrono::seconds(5),
+                              "queued generation cancellation");
+        expect_error(canceled, 503, "queued generation cancellation",
+                     "stopping");
+    }
+    check(stop_future.wait_for(std::chrono::milliseconds(0)) ==
+              std::future_status::timeout,
+          "stop returned before the running generation finished");
+
+    release_generation_gate(gate);
+
+    const HttpResponse running_response =
+        first.wait_for(std::chrono::seconds(10),
+                       "running generation completion during stop");
+    const json generated = expect_json(
+        running_response, 200, "running generation completion during stop");
+    check_generate_body(generated, 2, "running generation completion during stop");
+
+    check(stop_future.wait_for(std::chrono::seconds(10)) ==
+              std::future_status::ready,
+          "stop did not finish after the running generation completed");
+    stop_thread.join();
+    clear_generation_gate();
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
+                  << " <tiny-gguf-path> <tiny-eos-gguf-path>\n";
+        return 2;
+    }
+
+    const std::string model_path = argv[1];
+    const std::string eos_path = argv[2];
+    test_async_generation_response(model_path, eos_path);
+    test_streaming_generation(model_path, eos_path);
+    test_bounded_queue_and_busy_admin(model_path, eos_path);
+    test_streaming_queue_and_busy_admin(model_path, eos_path);
+    test_clean_stop_with_queued_and_running(model_path, eos_path);
+    test_streaming_clean_stop(model_path, eos_path);
+    test_streaming_unavailable_and_invalid(model_path, eos_path);
+    std::cout << "cppworker async generation tests passed\n";
+    return 0;
+}

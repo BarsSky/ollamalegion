@@ -1,0 +1,639 @@
+#include "ol/adapters/cppworker/cppworker_adapter.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <boost/asio/connect.hpp>
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/beast/core.hpp>
+#include <boost/beast/http.hpp>
+
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace asio = boost::asio;
+namespace beast = boost::beast;
+namespace http = beast::http;
+using tcp = asio::ip::tcp;
+
+namespace {
+
+using json = nlohmann::json;
+
+using ol::adapters::cppworker::CppWorkerAdapter;
+using ol::adapters::cppworker::CppWorkerBuildIdentity;
+using ol::adapters::cppworker::CppWorkerConfig;
+using ol::adapters::cppworker::CppWorkerState;
+using ol::adapters::cppworker::kInitializingVersion;
+using ol::adapters::cppworker::make_api_auth;
+using ol::worker_runtime::ApiAuth;
+using ol::worker_runtime::ApiAuthOrder;
+using ol::worker_runtime::HttpServerOptions;
+using ol::worker_runtime::Request;
+using ol::worker_runtime::Response;
+using ol::worker_runtime::Router;
+using ol::worker_runtime::WorkerRuntime;
+
+constexpr const char* kTestToken = "test-token-cppworker";
+// Representative of the Go bridge.Version() value, not a real engine claim.
+constexpr const char* kTestBridgeVersion = "0.2.0-test-backend";
+constexpr const char* kTestIdentityVersion = "r261224-test";
+
+[[noreturn]] void fail(const std::string& why) {
+    std::cerr << "FAIL: " << why << '\n';
+    std::exit(1);
+}
+
+void check(bool condition, const std::string& why) {
+    if (!condition) {
+        fail(why);
+    }
+}
+
+json parse_json(const Response& response, const std::string& what) {
+    try {
+        return json::parse(response.body());
+    } catch (const std::exception& error) {
+        fail(what + ": response body is not valid JSON: " + error.what());
+    }
+}
+
+bool is_json_content_type(const Response& response) {
+    // The Go cppworker writeJSON helper sets exactly "application/json" (no
+    // charset); the adapter must keep that contract.
+    return std::string(response[http::field::content_type]) == "application/json";
+}
+
+CppWorkerBuildIdentity full_identity() {
+    CppWorkerBuildIdentity identity;
+    identity.service = "cppworker";
+    identity.version = kTestIdentityVersion;
+    identity.image_tag = "r261224-0100";
+    identity.commit = "abc1234";
+    identity.commit_full = "abc1234def5678abc1234def5678abc1234def56";
+    identity.commit_date = "2026-12-24T00:00:00Z";
+    identity.build_date = "2026-12-24T01:00:00Z";
+    identity.author = "Build Bot <build@example.com>";
+    identity.llama_commit = "d5c9f2a";
+    identity.llama_date = "2026-12-01";
+    identity.rpc_proto = "6.0.0";
+    return identity;
+}
+
+void check_health(const Response& response,
+                  const std::string& bridge_version,
+                  const std::string& what) {
+    check(response.result() == http::status::ok, what + ": expected 200");
+    check(is_json_content_type(response),
+          what + ": expected Content-Type application/json");
+    const json body = parse_json(response, what);
+    check(body.size() == 3,
+          what + ": health must contain status, version and engine");
+    check(body.at("status") == "ok", what + ": status must be 'ok'");
+    check(body.at("version") == bridge_version,
+          what + ": unavailable engine must use the reported state version");
+    const json& engine = body.at("engine");
+    check(engine.at("available") == false,
+          what + ": default/disabled engine must report available=false");
+    check(engine.at("loaded") == false,
+          what + ": unavailable engine must report loaded=false");
+    check(engine.at("state") == "unavailable",
+          what + ": unavailable engine must report state=unavailable");
+    check(engine.at("loaded_model") == "",
+          what + ": unavailable engine must have no loaded model");
+}
+
+void check_identity_fields(const json& body,
+                           const CppWorkerBuildIdentity& identity,
+                           const std::string& bridge_version,
+                           const std::string& what) {
+    check(body.at("version") == bridge_version,
+          what + ": version must be the bridge version");
+    check(body.at("build") ==
+              identity.version + " (commit " + identity.commit + ", " +
+                  identity.build_date + ")",
+          what + ": build must mirror About.String()");
+    check(body.at("build_commit") == identity.commit,
+          what + ": build_commit");
+    check(body.at("build_commit_full") == identity.commit_full,
+          what + ": build_commit_full");
+    check(body.at("build_commit_date") == identity.commit_date,
+          what + ": build_commit_date");
+    check(body.at("build_date") == identity.build_date, what + ": build_date");
+    check(body.at("build_version") == identity.version, what + ": build_version");
+    check(body.at("build_author") == identity.author, what + ": build_author");
+    check(body.at("build_image_tag") == identity.image_tag,
+          what + ": build_image_tag");
+    check(body.at("build_service") == identity.service,
+          what + ": build_service");
+    check(body.at("llama_commit") == identity.llama_commit, what + ": llama_commit");
+    check(body.at("llama_date") == identity.llama_date, what + ": llama_date");
+    check(body.at("rpc_proto") == identity.rpc_proto, what + ": rpc_proto");
+    check(body.size() == 13,
+          what + ": /api/version must contain version plus the 12 configured "
+                  "About.Fields() keys");
+}
+
+void check_no_token_leak(const Response& response,
+                         const std::string& token,
+                         const std::string& what) {
+    check(response.body().find(token) == std::string::npos,
+          what + ": response body must not contain the API token");
+    for (const auto& field : response) {
+        check(field.name_string().find(token) == std::string::npos,
+              what + ": response header name must not contain the API token");
+        check(field.value().find(token) == std::string::npos,
+              what + ": response header value must not contain the API token");
+    }
+}
+
+Response client_request(
+    std::uint16_t port,
+    http::verb method,
+    const std::string& target,
+    const std::vector<std::pair<std::string, std::string>>& headers = {}) {
+    asio::io_context io;
+    tcp::resolver resolver(io);
+    tcp::socket socket(io);
+    auto endpoints = resolver.resolve("127.0.0.1", std::to_string(port));
+    asio::connect(socket, endpoints);
+
+    http::request<http::string_body> request{method, target, 11};
+    request.set(http::field::host, "127.0.0.1");
+    for (const auto& header : headers) {
+        request.set(header.first, header.second);
+    }
+    request.keep_alive(false);
+    http::write(socket, request);
+
+    beast::flat_buffer buffer;
+    http::response<http::string_body> response;
+    http::read(socket, buffer, response);
+    boost::system::error_code ignored;
+    socket.shutdown(tcp::socket::shutdown_both, ignored);
+    return response;
+}
+
+Request authenticated_request(http::verb method, const std::string& target) {
+    Request request{method, target, 11};
+    request.set(http::field::host, "127.0.0.1");
+    request.set(http::field::authorization,
+                std::string("Bearer ") + kTestToken);
+    return request;
+}
+
+// Starts a WorkerRuntime on 127.0.0.1:0 and serves it on one thread. Teardown
+// is deterministic so one test executable can run several runtimes.
+class RunningRuntime {
+public:
+    RunningRuntime(const CppWorkerConfig& config, CppWorkerState state)
+        : adapter_(std::make_unique<CppWorkerAdapter>(config, state)),
+          runtime_(io_,
+                   HttpServerOptions{"127.0.0.1", 0, 8 * 1024 * 1024},
+                   make_api_auth(config),
+                   std::move(adapter_)) {
+        runtime_.start();
+        port_ = runtime_.port();
+        thread_ = std::thread([this] { io_.run(); });
+    }
+
+    ~RunningRuntime() {
+        runtime_.stop();
+        io_.stop();
+        if (thread_.joinable()) {
+            thread_.join();
+        }
+    }
+
+    RunningRuntime(const RunningRuntime&) = delete;
+    RunningRuntime& operator=(const RunningRuntime&) = delete;
+
+    std::uint16_t port() const noexcept {
+        return port_;
+    }
+
+private:
+    asio::io_context io_;
+    std::unique_ptr<CppWorkerAdapter> adapter_;
+    WorkerRuntime runtime_;
+    std::thread thread_;
+    std::uint16_t port_ = 0;
+};
+
+void test_config_state_and_direct_routes() {
+    const CppWorkerConfig defaults;
+    check(defaults.build_identity.service.empty(),
+          "default build identity must not invent a build service");
+    check(defaults.build_identity.version.empty(),
+          "default build identity must not invent a build version");
+    check(defaults.api_token.empty(), "default api_token must be empty");
+    check(defaults.engine.enabled == false,
+          "engine must be disabled by default");
+    check(defaults.engine.models.empty(),
+          "default engine config must not invent a model catalog");
+    check(defaults.engine.default_model.empty(),
+          "default engine config must not invent a default model");
+    check(defaults.engine.n_gpu_layers == 0,
+          "default engine config must not assume GPU offload");
+    check(defaults.engine.generation_queue_limit == 0,
+          "default engine config must not invent a waiting queue");
+    const CppWorkerState default_state;
+    check(default_state.bridge_version == kInitializingVersion,
+          "default bridge version must be 'initializing'");
+
+    CppWorkerConfig config;
+    config.build_identity = full_identity();
+    config.api_token = kTestToken;
+    CppWorkerState state;
+    state.bridge_version = kTestBridgeVersion;
+
+    CppWorkerAdapter adapter(config, state);
+    check(adapter.name() == "cppworker", "adapter name must be 'cppworker'");
+    check(adapter.config().build_identity.commit == "abc1234",
+          "config() must expose the build identity");
+    check(adapter.config().build_identity.service == "cppworker",
+          "config() must expose the build service");
+    check(adapter.snapshot().bridge_version == kTestBridgeVersion,
+          "snapshot() must expose the state object");
+    check(kInitializingVersion == std::string("initializing"),
+          "the initializing version constant must match the Go handleHealth fallback");
+
+    // The configured ApiAuth really is non-empty, while cppworker's per-route
+    // policy (not before-routing) leaves public paths to the router.
+    const ApiAuth auth = make_api_auth(config);
+    check(auth.order() == ApiAuthOrder::bearer_first,
+          "cppworker policy must check Bearer before X-API-Token");
+    check(!auth.before_routing(),
+          "cppworker policy must authenticate per route, not before routing");
+    check(!auth.allows(Request{http::verb::get, "/api/version", 11}),
+          "the configured non-empty token must reject a tokenless request");
+
+    Router router;
+    adapter.register_routes(router, auth);
+
+    for (const char* path : {"/health", "/api/health", "/api/v1/cppworker/health"}) {
+        const std::string what = std::string("direct GET ") + path;
+        const Response health = router.handle(Request{http::verb::get, path, 11});
+        check_health(health, kTestBridgeVersion, what);
+        check_no_token_leak(health, kTestToken, what);
+
+        const Response queried = router.handle(
+            Request{http::verb::get, std::string(path) + "?probe=1", 11});
+        check_health(queried, kTestBridgeVersion, what + " with query");
+        check_no_token_leak(queried, kTestToken, what + " with query");
+    }
+
+    const Response version = router.handle(
+        Request{http::verb::get, "/api/version", 11});
+    check(version.result() == http::status::ok,
+          "direct GET /api/version must return 200 without a token");
+    check(is_json_content_type(version),
+          "direct GET /api/version must return application/json");
+    check_identity_fields(parse_json(version, "direct GET /api/version"),
+                          config.build_identity, kTestBridgeVersion,
+                          "direct GET /api/version");
+    check_no_token_leak(version, kTestToken, "direct GET /api/version");
+
+    // Other Go routes remain unregistered in this increment.
+    const Response info = router.handle(Request{http::verb::get, "/api/info", 11});
+    check(info.result() == http::status::not_found,
+          "GET /api/info must not be registered in this increment");
+
+    // The engine routes are always registered, but with the default disabled
+    // engine config (and in the default LLAMA-OFF build) they must report 503.
+    const auto expect_engine_unavailable =
+        [&](const Request& request, const std::string& what) {
+            const Response engine_response = router.handle(request);
+            check(engine_response.result() ==
+                      http::status::service_unavailable,
+                  what + ": expected 503");
+            const json engine_error = parse_json(engine_response, what);
+            check(engine_error.contains("error") &&
+                      engine_error.at("error").is_string() &&
+                      engine_error.at("error").get<std::string>().find(
+                          "engine") != std::string::npos,
+                  what + ": expected an explicit engine error");
+            check_no_token_leak(engine_response, kTestToken, what);
+        };
+    expect_engine_unavailable(Request{http::verb::get, "/api/tags", 11},
+                               "default GET /api/tags");
+    expect_engine_unavailable(Request{http::verb::get, "/api/show", 11},
+                               "default GET /api/show");
+    expect_engine_unavailable(Request{http::verb::post, "/api/generate", 11},
+                               "default POST /api/generate");
+    Request streaming_generate{http::verb::post, "/api/generate", 11};
+    streaming_generate.set(http::field::content_type, "application/json");
+    streaming_generate.body() =
+        R"({"model":"tiny","prompt":"a","stream":true})";
+    streaming_generate.prepare_payload();
+    expect_engine_unavailable(streaming_generate,
+                              "default streaming POST /api/generate");
+    expect_engine_unavailable(
+        authenticated_request(http::verb::post, "/api/models/load"),
+        "default POST /api/models/load");
+    expect_engine_unavailable(
+        authenticated_request(http::verb::post, "/api/models/unload"),
+        "default POST /api/models/unload");
+
+    check(router.handle(Request{http::verb::post, "/api/models/load", 11})
+                  .result() == http::status::unauthorized,
+          "POST /api/models/load must reject a tokenless request");
+    check(router.handle(Request{http::verb::post, "/api/models/unload", 11})
+                  .result() == http::status::unauthorized,
+          "POST /api/models/unload must reject a tokenless request");
+
+    for (const auto& method_path :
+         {std::pair<http::verb, std::string>{http::verb::post, "/api/tags"},
+          std::pair<http::verb, std::string>{http::verb::post, "/api/show"},
+          std::pair<http::verb, std::string>{http::verb::get, "/api/models/load"},
+          std::pair<http::verb, std::string>{http::verb::get, "/api/generate"}}) {
+        const Response wrong_method =
+            router.handle(Request{method_path.first, method_path.second, 11});
+        check(wrong_method.result() == http::status::method_not_allowed,
+              std::string(method_path.second) + " must reject the wrong method");
+        const std::string allow = method_path.second == "/api/generate" ||
+                                          method_path.second == "/api/models/load"
+                                      ? "POST"
+                                      : "GET";
+        check(std::string(wrong_method[http::field::allow]) == allow,
+              std::string(method_path.second) + " must advertise Allow");
+    }
+
+    const Response post_health =
+        router.handle(Request{http::verb::post, "/health", 11});
+    check(post_health.result() == http::status::method_not_allowed,
+          "POST /health must return 405 from the common router");
+    check(std::string(post_health[http::field::allow]) == "GET",
+          "POST /health must advertise Allow: GET");
+
+    // Default state + empty build identity: health reports "initializing" and
+    // the version endpoint publishes only its "version" key.
+    CppWorkerConfig blank_config;
+    CppWorkerAdapter blank_adapter(blank_config, default_state);
+    Router blank_router;
+    blank_adapter.register_routes(blank_router, make_api_auth(blank_config));
+
+    const Response default_health =
+        blank_router.handle(Request{http::verb::get, "/health", 11});
+    check_health(default_health, kInitializingVersion, "default GET /health");
+
+    const Response default_version =
+        blank_router.handle(Request{http::verb::get, "/api/version", 11});
+    check(default_version.result() == http::status::ok,
+          "default GET /api/version must return 200");
+    const json default_version_json =
+        parse_json(default_version, "default GET /api/version");
+    check(default_version_json.size() == 1,
+          "empty build identity must omit every build field");
+    check(default_version_json.at("version") == kInitializingVersion,
+          "empty state must report 'initializing' in /api/version");
+
+    // Explicitly clearing the state value must still produce the Go
+    // nil-backend fallback, never an empty version string.
+    CppWorkerState cleared_state;
+    cleared_state.bridge_version.clear();
+    CppWorkerAdapter fallback_adapter(CppWorkerConfig{}, cleared_state);
+    Router fallback_router;
+    fallback_adapter.register_routes(fallback_router, make_api_auth(CppWorkerConfig{}));
+    check_health(fallback_router.handle(Request{http::verb::get, "/health", 11}),
+                 kInitializingVersion, "cleared-state GET /health");
+    check(parse_json(fallback_router.handle(
+                         Request{http::verb::get, "/api/version", 11}),
+                     "cleared-state GET /api/version")
+                  .at("version") == kInitializingVersion,
+          "cleared state must report 'initializing' in /api/version");
+
+    // About.Fields() cleaning: trim, drop "unknown"/whitespace values, and use
+    // the Go summary format. With build_version absent but other identity data
+    // present, About.String() renders "unknown (commit ..., <date>)".
+    CppWorkerConfig cleaned_config;
+    cleaned_config.build_identity.service = "cppworker";
+    cleaned_config.build_identity.version = "Unknown";
+    cleaned_config.build_identity.commit = "  abc1234  ";
+    cleaned_config.build_identity.build_date = "2026-12-24T01:00:00Z";
+    cleaned_config.build_identity.author = "unknown";
+    cleaned_config.build_identity.image_tag = "   ";
+    cleaned_config.build_identity.commit_full = "\t";
+    CppWorkerAdapter cleaned_adapter(cleaned_config, CppWorkerState{});
+    Router cleaned_router;
+    cleaned_adapter.register_routes(cleaned_router, make_api_auth(cleaned_config));
+
+    const json cleaned = parse_json(
+        cleaned_router.handle(Request{http::verb::get, "/api/version", 11}),
+        "cleaned GET /api/version");
+    check(cleaned.at("version") == kInitializingVersion,
+          "cleaned identity must keep the bridge version");
+    check(cleaned.at("build_commit") == "abc1234",
+          "configured commit must be trimmed");
+    check(cleaned.at("build_date") == "2026-12-24T01:00:00Z",
+          "configured build date must be kept");
+    check(cleaned.at("build_service") == "cppworker",
+          "configured build service must be kept");
+    check(cleaned.at("build") ==
+              "unknown (commit abc1234, 2026-12-24T01:00:00Z)",
+          "build must mirror the Go About.String() summary");
+    check(!cleaned.contains("build_version"),
+          "the literal 'unknown' must not be published as build_version");
+    check(!cleaned.contains("build_author"),
+          "'unknown' author must be omitted");
+    check(!cleaned.contains("build_image_tag"),
+          "whitespace-only image tag must be omitted");
+    check(!cleaned.contains("build_commit_full"),
+          "whitespace-only commit_full must be omitted");
+    check(cleaned.size() == 5,
+          "cleaned identity must contain version, build, build_commit, "
+          "build_date and build_service only");
+}
+
+void test_runtime_http() {
+    CppWorkerConfig config;
+    config.build_identity = full_identity();
+    config.api_token = kTestToken;
+    CppWorkerState state;
+    state.bridge_version = kTestBridgeVersion;
+
+    RunningRuntime server(config, state);
+    const std::uint16_t port = server.port();
+    check(port != 0, "runtime did not bind an ephemeral port");
+
+    const std::vector<std::string> health_paths{
+        "/health", "/api/health", "/api/v1/cppworker/health"};
+    // All four routes are public in Go: no token, a wrong Bearer token and a
+    // wrong X-API-Token must all get the normal 200 response.
+    const std::vector<std::vector<std::pair<std::string, std::string>>>
+        credential_variants{
+            {},
+            {{"Authorization", "Bearer wrong-token"}},
+            {{"X-API-Token", "wrong-token"}},
+        };
+
+    for (const auto& path : health_paths) {
+        for (const auto& headers : credential_variants) {
+            const std::string what = "public GET " + path;
+            const Response health = client_request(port, http::verb::get, path, headers);
+            check_health(health, kTestBridgeVersion, what);
+            check_no_token_leak(health, kTestToken, what);
+        }
+
+        const Response queried =
+            client_request(port, http::verb::get, path + "?probe=1");
+        check_health(queried, kTestBridgeVersion, "public GET " + path + "?probe=1");
+        check_no_token_leak(queried, kTestToken, "public GET " + path + "?probe=1");
+
+        const Response post = client_request(port, http::verb::post, path);
+        check(post.result() == http::status::method_not_allowed,
+              "POST " + path + " must return 405");
+        check(std::string(post[http::field::allow]) == "GET",
+              "POST " + path + " must advertise Allow: GET");
+        check_no_token_leak(post, kTestToken, "POST " + path);
+    }
+
+    // /api/version is public too, and carries the complete identity plus the
+    // bridge version. Query strings are ignored for matching.
+    for (const auto& headers : credential_variants) {
+        const Response version =
+            client_request(port, http::verb::get, "/api/version", headers);
+        check(version.result() == http::status::ok,
+              "public GET /api/version must return 200 without valid auth");
+        check(is_json_content_type(version),
+              "public GET /api/version must return application/json");
+        check_identity_fields(parse_json(version, "GET /api/version"),
+                              config.build_identity, kTestBridgeVersion,
+                              "GET /api/version");
+        check_no_token_leak(version, kTestToken, "GET /api/version");
+    }
+
+    const Response version_query =
+        client_request(port, http::verb::get, "/api/version?detail=1");
+    check(version_query.result() == http::status::ok,
+          "GET /api/version?detail=1 must match /api/version");
+    check_identity_fields(parse_json(version_query, "GET /api/version?detail=1"),
+                          config.build_identity, kTestBridgeVersion,
+                          "GET /api/version?detail=1");
+    check_no_token_leak(version_query, kTestToken, "GET /api/version?detail=1");
+
+    const Response version_post =
+        client_request(port, http::verb::post, "/api/version");
+    check(version_post.result() == http::status::method_not_allowed,
+          "POST /api/version must return 405");
+    check(std::string(version_post[http::field::allow]) == "GET",
+          "POST /api/version must advertise Allow: GET");
+    check_no_token_leak(version_post, kTestToken, "POST /api/version");
+
+    // Engine routes are registered even with the default disabled engine:
+    // public routes report 503, protected load/unload accept only a valid
+    // token and then report 503, and the wrong method is a 405.
+    const std::vector<std::pair<std::string, std::string>> engine_auth_headers{
+        {"Authorization", std::string("Bearer ") + kTestToken}};
+    const auto expect_network_engine_unavailable =
+        [&](const Response& response, const std::string& what) {
+            check(response.result() == http::status::service_unavailable,
+                  what + ": expected 503");
+            check(is_json_content_type(response),
+                  what + ": expected application/json");
+            const json body = parse_json(response, what);
+            check(body.contains("error") && body.at("error").is_string() &&
+                      body.at("error").get<std::string>().find("engine") !=
+                          std::string::npos,
+                  what + ": expected an explicit engine error");
+            check_no_token_leak(response, kTestToken, what);
+        };
+    expect_network_engine_unavailable(
+        client_request(port, http::verb::get, "/api/tags"),
+        "GET /api/tags with disabled engine");
+    expect_network_engine_unavailable(
+        client_request(port, http::verb::get, "/api/show?name=tiny"),
+        "GET /api/show with disabled engine");
+    expect_network_engine_unavailable(
+        client_request(port, http::verb::post, "/api/generate"),
+        "POST /api/generate with disabled engine");
+    expect_network_engine_unavailable(
+        client_request(port, http::verb::post, "/api/models/load",
+                       engine_auth_headers),
+        "POST /api/models/load with disabled engine");
+    expect_network_engine_unavailable(
+        client_request(port, http::verb::post, "/api/models/unload",
+                       engine_auth_headers),
+        "POST /api/models/unload with disabled engine");
+
+    check(client_request(port, http::verb::post, "/api/models/load").result() ==
+              http::status::unauthorized,
+          "POST /api/models/load must reject a tokenless request");
+    check(client_request(port, http::verb::post, "/api/models/unload").result() ==
+              http::status::unauthorized,
+          "POST /api/models/unload must reject a tokenless request");
+
+    const Response tags_wrong_method =
+        client_request(port, http::verb::post, "/api/tags");
+    check(tags_wrong_method.result() == http::status::method_not_allowed &&
+              std::string(tags_wrong_method[http::field::allow]) == "GET",
+          "POST /api/tags must return 405 with Allow: GET");
+    const Response load_wrong_method =
+        client_request(port, http::verb::get, "/api/models/load");
+    check(load_wrong_method.result() == http::status::method_not_allowed &&
+              std::string(load_wrong_method[http::field::allow]) == "POST",
+          "GET /api/models/load must return 405 with Allow: POST");
+    const Response generate_wrong_method =
+        client_request(port, http::verb::get, "/api/generate");
+    check(generate_wrong_method.result() == http::status::method_not_allowed &&
+              std::string(generate_wrong_method[http::field::allow]) == "POST",
+          "GET /api/generate must return 405 with Allow: POST");
+
+    // Remaining Go surfaces stay absent in this increment. All are exact-path
+    // 404s (the engine routes above are the only added surfaces).
+    const std::vector<std::string> absent_paths{
+        "/api/info",
+        "/api/models",
+        "/api/chat",
+        "/api/ollama/generate",
+        "/api/ollama/tags",
+        "/v1/models",
+        "/metrics",
+        "/api/v1/cppworker/debug/bundle",
+        "/api/v1/cppworker/health/",
+        "/api/version/",
+        "/health/",
+    };
+    const std::vector<std::pair<std::string, std::string>> auth_headers{
+        {"Authorization", std::string("Bearer ") + kTestToken}};
+    for (const auto& path : absent_paths) {
+        const Response absent =
+            client_request(port, http::verb::get, path, auth_headers);
+        check(absent.result() == http::status::not_found,
+              "GET " + path + " must return 404 in this increment");
+        check(parse_json(absent, "GET " + path).at("error") == "not_found",
+              "GET " + path + " must use the common router 404 body");
+        check_no_token_leak(absent, kTestToken, "GET " + path);
+    }
+
+    // The cppworker ApiAuth policy is per-route, not before-routing: an
+    // unknown path without a token must still reach the router's 404 rather
+    // than being turned into a 401.
+    const Response unknown_without_token =
+        client_request(port, http::verb::get, "/api/models");
+    check(unknown_without_token.result() == http::status::not_found,
+          "unknown paths must return 404, not 401, with cppworker auth policy");
+    check_no_token_leak(unknown_without_token, kTestToken,
+                        "unknown path without a token");
+
+    const Response unknown_post =
+        client_request(port, http::verb::post, "/api/version/", auth_headers);
+    check(unknown_post.result() == http::status::not_found,
+          "POST on an unknown path must return 404");
+    check_no_token_leak(unknown_post, kTestToken, "POST on an unknown path");
+}
+
+} // namespace
+
+int main() {
+    test_config_state_and_direct_routes();
+    test_runtime_http();
+    std::cout << "PASS: cppworker health aliases, version identity and public routes\n";
+    return 0;
+}

@@ -1,0 +1,1073 @@
+#include "ol/adapters/cppworker/cppworker_adapter.hpp"
+
+#include "engine_service.hpp"
+#include "generation_scheduler.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <boost/beast/http.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <exception>
+#include <limits>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace ol::adapters::cppworker {
+
+namespace {
+
+using json = nlohmann::json;
+using ol::worker_runtime::AsyncResponse;
+using ol::worker_runtime::DispatchResult;
+using ol::worker_runtime::Request;
+using ol::worker_runtime::Response;
+using ol::worker_runtime::ResponseCompletion;
+using ol::worker_runtime::StreamResponse;
+using ol::worker_runtime::StreamWriter;
+namespace http = boost::beast::http;
+
+// Go's pkg/version.cleanStampR486 trims and treats "unknown" (any case) as
+// absent, so a placeholder never reaches the response as a build fact.
+bool is_ascii_space(unsigned char value) {
+    return value == ' ' || value == '\t' || value == '\n' || value == '\r' ||
+           value == '\f' || value == '\v';
+}
+
+std::string trim_ascii(std::string_view value) {
+    std::size_t begin = 0;
+    while (begin < value.size() &&
+           is_ascii_space(static_cast<unsigned char>(value[begin]))) {
+        ++begin;
+    }
+    std::size_t end = value.size();
+    while (end > begin &&
+           is_ascii_space(static_cast<unsigned char>(value[end - 1]))) {
+        --end;
+    }
+    return std::string{value.substr(begin, end - begin)};
+}
+
+bool ascii_iequals(std::string_view lhs, std::string_view rhs) {
+    if (lhs.size() != rhs.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < lhs.size(); ++i) {
+        auto a = static_cast<unsigned char>(lhs[i]);
+        auto b = static_cast<unsigned char>(rhs[i]);
+        if (a >= 'A' && a <= 'Z') {
+            a = static_cast<unsigned char>(a + ('a' - 'A'));
+        }
+        if (b >= 'A' && b <= 'Z') {
+            b = static_cast<unsigned char>(b + ('a' - 'A'));
+        }
+        if (a != b) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string clean_stamp(std::string_view raw) {
+    std::string value = trim_ascii(raw);
+    if (ascii_iequals(value, "unknown")) {
+        return {};
+    }
+    return value;
+}
+
+std::string first_clean_stamp(const std::string& primary,
+                              const std::string& fallback) {
+    std::string value = clean_stamp(primary);
+    if (!value.empty()) {
+        return value;
+    }
+    return clean_stamp(fallback);
+}
+
+void put_optional_string(json& out, const char* key, const std::string& value) {
+    if (!value.empty()) {
+        out[key] = value;
+    }
+}
+
+std::unique_ptr<ol::worker_runtime::RegistrationSession>
+make_registration_session(const CppWorkerConfig& config) {
+    const CppWorkerRegistrationConfig& reg = config.registration;
+    const std::string base_url = trim_ascii(reg.balancer_url);
+    const std::string backend_id = trim_ascii(reg.backend_id);
+    const std::string advertise_host = trim_ascii(reg.advertise_host);
+    if (!reg.enabled || base_url.empty() || backend_id.empty() ||
+        advertise_host.empty() || reg.advertise_port == 0) {
+        return nullptr;
+    }
+
+    ol::worker_runtime::RegistrationSessionConfig session;
+    session.endpoint.base_url = base_url;
+    session.endpoint.api_token = reg.api_token;
+    session.endpoint.timeout = reg.timeout;
+
+    session.registration.id = backend_id;
+    // Go cppworker uses the backend id as both id and name.
+    session.registration.name = backend_id;
+    session.registration.host = advertise_host;
+    session.registration.port = reg.advertise_port;
+    session.registration.port_field = "cppWorkerPort";
+    session.registration.backend_type = "llama_cpp";
+    // The Go cppworker payload has no apiStyle field.
+    session.registration.api_style.clear();
+    session.registration.labels = reg.labels;
+
+    json extra = json::object();
+    std::string gpu_mode = trim_ascii(reg.gpu_mode);
+    if (gpu_mode.empty()) {
+        gpu_mode = "auto";
+    }
+    extra["gpuMode"] = gpu_mode;
+    extra["weight"] = reg.weight;
+    extra["maxConcurrentRequests"] = reg.max_concurrent_requests;
+    extra["maxModels"] = reg.max_models;
+
+    // Go sends its own API token as cppWorkerApiToken so the balancer can call
+    // protected worker admin routes. An explicit registration value wins; the
+    // inbound token is the Go-compatible fallback. It is not the X-API-Token
+    // used to authenticate to the balancer.
+    const std::string cppworker_api_token =
+        reg.cppworker_api_token.empty() ? config.api_token
+                                        : reg.cppworker_api_token;
+    put_optional_string(extra, "cppWorkerApiToken", cppworker_api_token);
+
+    // pkg/version.About-derived identity, with CppWorkerConfig::build_identity
+    // as the fallback when the registration overrides are empty. Empty and
+    // literal "unknown" values are omitted, matching Go omitempty/cleanStamp.
+    put_optional_string(
+        extra, "buildInfo",
+        first_clean_stamp(reg.build_info, config.build_identity.llama_commit));
+    put_optional_string(
+        extra, "workerVersion",
+        first_clean_stamp(reg.worker_version, config.build_identity.version));
+    put_optional_string(
+        extra, "workerCommit",
+        first_clean_stamp(reg.worker_commit, config.build_identity.commit));
+    put_optional_string(
+        extra, "workerBuildDate",
+        first_clean_stamp(reg.worker_build_date, config.build_identity.build_date));
+    put_optional_string(
+        extra, "workerRpcProto",
+        first_clean_stamp(reg.worker_rpc_proto, config.build_identity.rpc_proto));
+    session.registration.extra = std::move(extra);
+
+    session.schedule.retry_interval = reg.retry_interval;
+    session.schedule.heartbeat_interval = reg.heartbeat_interval;
+    session.schedule.max_attempts = reg.max_attempts;
+
+    // Go cppworker policy: a 409 means the record already exists and is an
+    // idempotent success; a registered worker removes its own backend on
+    // shutdown with a best-effort DELETE.
+    session.treat_conflict_as_done = true;
+    session.unregister_on_stop = true;
+
+    return std::make_unique<ol::worker_runtime::RegistrationSession>(
+        std::move(session));
+}
+
+// Mirrors pkg/version.About.String(): "version (commit <sha>, <build date>)".
+// Missing parts are omitted, but a missing version is rendered as "unknown"
+// exactly like the Go summary. With no identity data at all the result is
+// "unknown"; About.Fields() then omits the "build" key.
+std::string build_summary(const CppWorkerBuildIdentity& identity) {
+    const std::string version = clean_stamp(identity.version);
+    const std::string commit = clean_stamp(identity.commit);
+    const std::string build_date = clean_stamp(identity.build_date);
+
+    std::string parts;
+    if (!commit.empty()) {
+        parts = "commit " + commit;
+    }
+    if (!build_date.empty()) {
+        if (!parts.empty()) {
+            parts += ", ";
+        }
+        parts += build_date;
+    }
+
+    const std::string version_part = version.empty() ? "unknown" : version;
+    if (parts.empty()) {
+        return version_part;
+    }
+    return version_part + " (" + parts + ")";
+}
+
+void put_identity_field(json& out, const char* key, const std::string& raw) {
+    const std::string value = clean_stamp(raw);
+    if (!value.empty()) {
+        out[key] = value;
+    }
+}
+
+// Mirrors pkg/version.About.Fields() for the keys used by
+// handleCppWorkerVersion. Every value is cleaned first; empty and "unknown"
+// values are omitted rather than published as facts.
+json build_identity_fields(const CppWorkerBuildIdentity& identity) {
+    json out = json::object();
+    put_identity_field(out, "build_commit", identity.commit);
+    put_identity_field(out, "build_date", identity.build_date);
+    put_identity_field(out, "build_version", identity.version);
+    const std::string summary = build_summary(identity);
+    if (!summary.empty() && summary != "unknown") {
+        out["build"] = summary;
+    }
+    put_identity_field(out, "build_commit_full", identity.commit_full);
+    put_identity_field(out, "build_commit_date", identity.commit_date);
+    put_identity_field(out, "build_author", identity.author);
+    put_identity_field(out, "build_image_tag", identity.image_tag);
+    put_identity_field(out, "build_service", identity.service);
+    put_identity_field(out, "llama_commit", identity.llama_commit);
+    put_identity_field(out, "llama_date", identity.llama_date);
+    put_identity_field(out, "rpc_proto", identity.rpc_proto);
+    return out;
+}
+
+// Go's cppworker writeJSON sets exactly "application/json" and json.Marshal
+// emits compact JSON without a trailing newline.
+Response ok_json(const json& body) {
+    Response response{http::status::ok, 11};
+    response.set(http::field::content_type, "application/json");
+    response.body() = body.dump();
+    return response;
+}
+
+Response json_response(http::status status, const json& body) {
+    Response response{status, 11};
+    response.set(http::field::content_type, "application/json");
+    response.body() = body.dump();
+    return response;
+}
+
+Response error_response(http::status status, const std::string& message) {
+    return json_response(status, json{{"error", message}});
+}
+
+class AdminOperationGuard {
+public:
+    explicit AdminOperationGuard(GenerationScheduler& scheduler)
+        : scheduler_(&scheduler) {}
+    ~AdminOperationGuard() {
+        scheduler_->end_admin();
+    }
+
+    AdminOperationGuard(const AdminOperationGuard&) = delete;
+    AdminOperationGuard& operator=(const AdminOperationGuard&) = delete;
+
+private:
+    GenerationScheduler* scheduler_;
+};
+
+http::status engine_status_to_http(EngineServiceStatus status) {
+    switch (status) {
+        case EngineServiceStatus::ok:
+            return http::status::ok;
+        case EngineServiceStatus::unavailable:
+            return http::status::service_unavailable;
+        case EngineServiceStatus::invalid_argument:
+            return http::status::bad_request;
+        case EngineServiceStatus::not_found:
+            return http::status::not_found;
+        case EngineServiceStatus::conflict:
+            return http::status::conflict;
+        case EngineServiceStatus::failed:
+            return http::status::internal_server_error;
+    }
+    return http::status::internal_server_error;
+}
+
+Response engine_error_response(EngineServiceStatus status,
+                               const std::string& error,
+                               const char* fallback) {
+    return error_response(engine_status_to_http(status),
+                          error.empty() ? std::string(fallback) : error);
+}
+
+Response scheduler_error_response(GenerationSubmitStatus status) {
+    switch (status) {
+        case GenerationSubmitStatus::accepted:
+            break;
+        case GenerationSubmitStatus::stopping:
+            return error_response(
+                http::status::service_unavailable,
+                "worker is stopping; generation was not accepted");
+        case GenerationSubmitStatus::admin_busy:
+            return error_response(
+                http::status::conflict,
+                "engine is busy with a model load or unload");
+        case GenerationSubmitStatus::queue_full:
+            return error_response(
+                http::status::too_many_requests,
+                "generation queue is full; retry later");
+    }
+    return error_response(http::status::internal_server_error,
+                          "generation could not be scheduled");
+}
+
+bool require_engine(const EngineService& service, Response& unavailable) {
+    const EngineServiceHealth health = service.health();
+    if (health.available) {
+        return true;
+    }
+    unavailable = error_response(
+        http::status::service_unavailable,
+        health.error.empty() ? "engine unavailable" : health.error);
+    return false;
+}
+
+int hex_digit(char value) {
+    if (value >= '0' && value <= '9') {
+        return value - '0';
+    }
+    if (value >= 'a' && value <= 'f') {
+        return value - 'a' + 10;
+    }
+    if (value >= 'A' && value <= 'F') {
+        return value - 'A' + 10;
+    }
+    return -1;
+}
+
+std::string percent_decode(std::string_view input) {
+    std::string output;
+    output.reserve(input.size());
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        const char current = input[i];
+        if (current == '+') {
+            output.push_back(' ');
+            continue;
+        }
+        if (current == '%' && i + 2 < input.size()) {
+            const int high = hex_digit(input[i + 1]);
+            const int low = hex_digit(input[i + 2]);
+            if (high >= 0 && low >= 0) {
+                output.push_back(static_cast<char>((high << 4) | low));
+                i += 2;
+                continue;
+            }
+        }
+        output.push_back(current);
+    }
+    return output;
+}
+
+bool query_parameter(const Request& request, const std::string& name,
+                     std::string& value) {
+    const auto raw_target = request.target();
+    const std::string target(raw_target.data(), raw_target.size());
+    const std::size_t question = target.find('?');
+    if (question == std::string::npos) {
+        return false;
+    }
+
+    std::string_view query(target.data() + question + 1,
+                           target.size() - question - 1);
+    while (!query.empty()) {
+        const std::size_t ampersand = query.find('&');
+        const std::string_view part = query.substr(0, ampersand);
+        if (!part.empty()) {
+            const std::size_t equals = part.find('=');
+            const std::string key = percent_decode(part.substr(0, equals));
+            if (key == name) {
+                value = equals == std::string_view::npos
+                            ? std::string{}
+                            : percent_decode(part.substr(equals + 1));
+                return true;
+            }
+        }
+        if (ampersand == std::string_view::npos) {
+            break;
+        }
+        query.remove_prefix(ampersand + 1);
+    }
+    return false;
+}
+
+bool read_string_field(const json& object, const char* key, bool& present,
+                       std::string& value, std::string& error) {
+    present = object.contains(key);
+    if (!present) {
+        return true;
+    }
+    const auto& field = object.at(key);
+    if (!field.is_string()) {
+        error = std::string("'") + key + "' must be a string";
+        return false;
+    }
+    value = field.get<std::string>();
+    return true;
+}
+
+bool read_json_alias(const json& body, std::string& name, bool& present,
+                     std::string& error) {
+    bool has_name = false;
+    bool has_model = false;
+    std::string name_value;
+    std::string model_value;
+    if (!read_string_field(body, "name", has_name, name_value, error) ||
+        !read_string_field(body, "model", has_model, model_value, error)) {
+        return false;
+    }
+    if (has_name && name_value.empty()) {
+        error = "'name' must not be empty";
+        return false;
+    }
+    if (has_model && model_value.empty()) {
+        error = "'model' must not be empty";
+        return false;
+    }
+    if (has_name && has_model && name_value != model_value) {
+        error = "'name' and 'model' must match";
+        return false;
+    }
+    present = has_name || has_model;
+    name = has_name ? name_value : model_value;
+    return true;
+}
+
+bool read_query_alias(const Request& request, std::string& name, bool& present,
+                      std::string& error) {
+    std::string name_value;
+    std::string model_value;
+    const bool has_name = query_parameter(request, "name", name_value);
+    const bool has_model = query_parameter(request, "model", model_value);
+    if (has_name && name_value.empty()) {
+        error = "'name' must not be empty";
+        return false;
+    }
+    if (has_model && model_value.empty()) {
+        error = "'model' must not be empty";
+        return false;
+    }
+    if (has_name && has_model && name_value != model_value) {
+        error = "'name' and 'model' must match";
+        return false;
+    }
+    present = has_name || has_model;
+    name = has_name ? name_value : model_value;
+    return true;
+}
+
+bool parse_positive_u32(const json& value, const char* field,
+                        std::uint32_t& out, std::string& error) {
+    std::uint64_t magnitude = 0;
+    if (value.is_number_unsigned()) {
+        magnitude = value.get<std::uint64_t>();
+    } else if (value.is_number_integer()) {
+        const auto signed_value = value.get<std::int64_t>();
+        if (signed_value <= 0) {
+            error = std::string("'") + field + "' must be greater than zero";
+            return false;
+        }
+        magnitude = static_cast<std::uint64_t>(signed_value);
+    } else {
+        error = std::string("'") + field + "' must be a positive integer";
+        return false;
+    }
+    if (magnitude == 0 ||
+        magnitude > std::numeric_limits<std::uint32_t>::max()) {
+        error = std::string("'") + field + "' must be a positive 32-bit integer";
+        return false;
+    }
+    out = static_cast<std::uint32_t>(magnitude);
+    return true;
+}
+
+bool read_generate_max_tokens(const json& body,
+                              std::optional<std::uint32_t>& out,
+                              std::string& error) {
+    out.reset();
+    const auto read_field = [&](const json& object, const char* field) {
+        if (!object.contains(field)) {
+            return true;
+        }
+        std::uint32_t value = 0;
+        if (!parse_positive_u32(object.at(field), field, value, error)) {
+            return false;
+        }
+        if (out.has_value() && *out != value) {
+            error = "conflicting max token fields";
+            return false;
+        }
+        out = value;
+        return true;
+    };
+
+    if (!read_field(body, "max_tokens") || !read_field(body, "maxTokens")) {
+        return false;
+    }
+    if (body.contains("options")) {
+        const auto& options = body.at("options");
+        if (!options.is_object()) {
+            error = "'options' must be an object";
+            return false;
+        }
+        if (!read_field(options, "num_predict")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool parse_json_object(const std::string& raw, json& out, std::string& error) {
+    if (raw.empty()) {
+        error = "request body must be a JSON object";
+        return false;
+    }
+    out = json::parse(raw, nullptr, false);
+    if (out.is_discarded()) {
+        error = "invalid JSON";
+        return false;
+    }
+    if (!out.is_object()) {
+        error = "request body must be a JSON object";
+        return false;
+    }
+    return true;
+}
+
+std::string utc_timestamp() {
+    static std::mutex clock_mutex;
+    std::lock_guard<std::mutex> lock(clock_mutex);
+    const std::time_t now = std::time(nullptr);
+    std::tm utc{};
+#if defined(_MSC_VER)
+    if (gmtime_s(&utc, &now) != 0) {
+        return {};
+    }
+#else
+    const std::tm* converted = std::gmtime(&now);
+    if (converted == nullptr) {
+        return {};
+    }
+    utc = *converted;
+#endif
+    char buffer[32];
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc) == 0) {
+        return {};
+    }
+    return buffer;
+}
+
+void stream_generate_response(EngineService& engine_service,
+                              const EngineGenerateRequest& request,
+                              StreamSink sink) {
+    if (!sink) {
+        return;
+    }
+    const std::string model = request.model;
+    const std::string created_at = utc_timestamp();
+    const auto write_frame = [&sink](const json& frame) {
+        std::string line = frame.dump();
+        line.push_back('\n');
+        sink.write(std::move(line));
+    };
+
+    try {
+        const EngineGenerateResult result = engine_service.generate(
+            request, [&](std::string_view piece) {
+                write_frame(json{
+                    {"model", model},
+                    {"created_at", created_at},
+                    {"response", std::string(piece)},
+                    {"done", false},
+                });
+            });
+        if (result.status != EngineServiceStatus::ok) {
+            write_frame(json{
+                {"error", result.error.empty() ? std::string("generation failed")
+                                               : result.error},
+            });
+            sink.finish();
+            return;
+        }
+        write_frame(json{
+            {"model", result.model.empty() ? model : result.model},
+            {"created_at", created_at},
+            {"response", ""},
+            {"done", true},
+            {"done_reason",
+             result.done_reason.empty() ? std::string("stop")
+                                        : result.done_reason},
+            {"prompt_eval_count", result.prompt_token_count},
+            {"eval_count", result.generated_token_count},
+        });
+    } catch (const std::exception& error) {
+        try {
+            write_frame(json{
+                {"error",
+                 std::string("stream generation failed: ") + error.what()},
+            });
+        } catch (...) {
+        }
+    } catch (...) {
+        try {
+            write_frame(json{{"error", "stream generation failed"}});
+        } catch (...) {
+        }
+    }
+    sink.finish();
+}
+
+} // namespace
+
+CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
+    : config_(std::move(config)), state_(std::move(state)) {
+    engine_service_ = std::make_unique<EngineService>(config_.engine);
+    if (engine_service_->health().available) {
+        generation_scheduler_ = std::make_shared<GenerationScheduler>(
+            config_.engine.generation_queue_limit,
+            [this](const EngineGenerateRequest& request) {
+                return make_generate_response(request);
+            },
+            [this](const EngineGenerateRequest& request, StreamSink sink) {
+                stream_generate_response(*engine_service_, request,
+                                         std::move(sink));
+            });
+    }
+    registration_ = make_registration_session(config_);
+}
+
+CppWorkerAdapter::~CppWorkerAdapter() = default;
+
+std::string CppWorkerAdapter::name() const {
+    return kAdapterName;
+}
+
+void CppWorkerAdapter::start() {
+    if (registration_) {
+        registration_->start();
+    }
+}
+
+void CppWorkerAdapter::stop() noexcept {
+    if (generation_scheduler_) {
+        generation_scheduler_->stop();
+    }
+    if (engine_service_) {
+        engine_service_->shutdown();
+    }
+    if (registration_) {
+        registration_->stop();
+    }
+}
+
+void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
+                                       const ol::worker_runtime::ApiAuth& auth) {
+    // Public health/version surfaces, mirroring cmd/cppworker/router.go. The
+    // engine list/show/generate routes are public in Go. Only model load and
+    // unload use authMiddleware there, so only those two are wrapped here.
+    router.get("/health", [this](const Request& request) {
+        return handle_health(request);
+    });
+    router.get("/api/health", [this](const Request& request) {
+        return handle_health(request);
+    });
+    router.get("/api/v1/cppworker/health", [this](const Request& request) {
+        return handle_health(request);
+    });
+    router.get("/api/version", [this](const Request& request) {
+        return handle_version(request);
+    });
+
+    router.get("/api/tags", [this](const Request& request) {
+        return handle_tags(request);
+    });
+    router.get("/api/show", [this](const Request& request) {
+        return handle_show(request);
+    });
+    router.add_dispatch(http::verb::post, "/api/generate",
+                        [this](const Request& request) {
+                            return handle_generate_dispatch(request);
+                        });
+    router.post("/api/models/load",
+                auth.wrap([this](const Request& request) {
+                    return handle_load_model(request);
+                }));
+    router.post("/api/models/unload",
+                auth.wrap([this](const Request& request) {
+                    return handle_unload_model(request);
+                }));
+}
+
+const CppWorkerConfig& CppWorkerAdapter::config() const noexcept {
+    return config_;
+}
+
+CppWorkerState CppWorkerAdapter::snapshot() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return state_;
+}
+
+std::string CppWorkerAdapter::reported_version() const {
+    const CppWorkerState state = snapshot();
+    // Go uses "initializing" while its backend is nil. Keep that contract when
+    // a composition root explicitly clears the state value, so the health
+    // response can never carry an empty version.
+    if (state.bridge_version.empty()) {
+        return kInitializingVersion;
+    }
+    return state.bridge_version;
+}
+
+Response CppWorkerAdapter::handle_health(const Request&) const {
+    // Keep the Go-compatible status/version pair. When a real engine is
+    // available, version is the actual llama.cpp version; otherwise the state
+    // fallback (including "initializing") is retained. The engine object makes
+    // loaded/unloaded/unavailable state explicit instead of inventing one.
+    const EngineServiceHealth health = engine_service_->health();
+    const std::string version =
+        health.available && !health.version.empty()
+            ? health.version
+            : reported_version();
+    return ok_json(json{
+        {"status", "ok"},
+        {"version", version},
+        {"engine",
+         json{
+             {"available", health.available},
+             {"loaded", health.loaded},
+             {"state", health.state},
+             {"loaded_model", health.loaded_model},
+         }},
+    });
+}
+
+Response CppWorkerAdapter::handle_version(const Request&) const {
+    // Go handleCppWorkerVersion: {"version": backend.Version()} plus
+    // pkg/version.About.Fields(). The adapter "version" is the bridge/engine
+    // version, not the distribution build_version.
+    json out = build_identity_fields(config_.build_identity);
+    out["version"] = reported_version();
+    return ok_json(out);
+}
+
+Response CppWorkerAdapter::handle_tags(const Request&) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+
+    const EngineModelListResult result = engine_service_->list_models();
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to list models");
+    }
+
+    json models = json::array();
+    for (const auto& entry : result.models) {
+        json item = {
+            {"name", entry.name},
+            {"model", entry.name},
+            {"loaded", entry.loaded},
+            {"state", entry.loaded ? "loaded" : "unloaded"},
+            {"default", entry.is_default},
+        };
+        if (entry.has_size) {
+            item["size"] = entry.size_bytes;
+        }
+        models.push_back(std::move(item));
+    }
+    return ok_json(json{{"models", std::move(models)}});
+}
+
+Response CppWorkerAdapter::handle_show(const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+
+    std::string name;
+    bool present = false;
+    std::string error;
+    if (!read_query_alias(request, name, present, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+
+    const EngineShowResult result = engine_service_->show(name);
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to show model");
+    }
+
+    json out = {
+        {"name", result.name},
+        {"model", result.name},
+        {"configured", true},
+        {"loaded", result.loaded},
+        {"state", result.loaded ? "loaded" : "unloaded"},
+        {"default", result.is_default},
+    };
+    if (result.has_size) {
+        out["size"] = result.size_bytes;
+    }
+    if (result.has_metadata) {
+        out["metadata"] = {
+            {"n_vocab", result.metadata.n_vocab},
+            {"n_ctx_train", result.metadata.n_ctx_train},
+            {"n_embd", result.metadata.n_embd},
+            {"n_layer", result.metadata.n_layer},
+            {"n_ctx", result.metadata.n_ctx},
+            {"n_batch", result.metadata.n_batch},
+            {"n_ubatch", result.metadata.n_ubatch},
+            {"n_seq_max", result.metadata.n_seq_max},
+            {"model_description", result.metadata.model_description},
+        };
+    }
+    return ok_json(out);
+}
+
+Response CppWorkerAdapter::handle_load_model(const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+
+    std::string name;
+    bool has_name = false;
+    if (!read_json_alias(body, name, has_name, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string path;
+    bool has_path = false;
+    if (!read_string_field(body, "path", has_path, path, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (has_path && path.empty()) {
+        return error_response(http::status::bad_request,
+                              "'path' must not be empty");
+    }
+
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    switch (generation_scheduler_->try_begin_admin()) {
+        case GenerationAdminStatus::acquired:
+            break;
+        case GenerationAdminStatus::busy:
+            return error_response(
+                http::status::conflict,
+                "engine is busy with a queued or running generation or another model operation; retry later");
+        case GenerationAdminStatus::stopping:
+            return error_response(http::status::service_unavailable,
+                                  "worker is stopping");
+    }
+    AdminOperationGuard admin_guard(*generation_scheduler_);
+
+    const EngineOperationResult result = engine_service_->load(name, path);
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to load model");
+    }
+    return ok_json(json{
+        {"status", result.already_loaded ? "already_loaded" : "loaded"},
+        {"name", result.name},
+        {"model", result.name},
+    });
+}
+
+Response CppWorkerAdapter::handle_unload_model(const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+
+    std::string error;
+    std::string name;
+    bool has_query_name = false;
+    if (!read_query_alias(request, name, has_query_name, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+
+    if (!request.body().empty()) {
+        json body;
+        if (!parse_json_object(request.body(), body, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        std::string body_name;
+        bool has_body_name = false;
+        if (!read_json_alias(body, body_name, has_body_name, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        if (has_body_name) {
+            if (has_query_name && name != body_name) {
+                return error_response(http::status::bad_request,
+                                      "'name' and 'model' values must match");
+            }
+            name = body_name;
+            has_query_name = true;
+        }
+    }
+
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    switch (generation_scheduler_->try_begin_admin()) {
+        case GenerationAdminStatus::acquired:
+            break;
+        case GenerationAdminStatus::busy:
+            return error_response(
+                http::status::conflict,
+                "engine is busy with a queued or running generation or another model operation; retry later");
+        case GenerationAdminStatus::stopping:
+            return error_response(http::status::service_unavailable,
+                                  "worker is stopping");
+    }
+    AdminOperationGuard admin_guard(*generation_scheduler_);
+
+    const EngineOperationResult result = engine_service_->unload(name);
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to unload model");
+    }
+    return ok_json(json{
+        {"status", "unloaded"},
+        {"name", result.name},
+    });
+}
+
+DispatchResult CppWorkerAdapter::handle_generate_dispatch(
+    const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+
+    bool stream_requested = false;
+    if (body.contains("stream")) {
+        const auto& stream = body.at("stream");
+        if (!stream.is_boolean()) {
+            return error_response(http::status::bad_request,
+                                  "'stream' must be a boolean");
+        }
+        stream_requested = stream.get<bool>();
+    }
+
+    std::string model;
+    bool has_model = false;
+    if (!read_string_field(body, "model", has_model, model, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (has_model && model.empty()) {
+        return error_response(http::status::bad_request,
+                              "'model' must not be empty");
+    }
+
+    std::string prompt;
+    bool has_prompt = false;
+    if (!read_string_field(body, "prompt", has_prompt, prompt, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!has_prompt || prompt.empty()) {
+        return error_response(http::status::bad_request,
+                              "'prompt' is required and must not be empty");
+    }
+
+    std::optional<std::uint32_t> max_tokens;
+    if (!read_generate_max_tokens(body, max_tokens, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+
+    EngineGenerateRequest engine_request;
+    engine_request.model = model;
+    engine_request.prompt = prompt;
+    engine_request.max_tokens = max_tokens;
+    const EngineGenerateResult validation =
+        engine_service_->validate_generate(engine_request);
+    if (validation.status != EngineServiceStatus::ok) {
+        return engine_error_response(validation.status, validation.error,
+                                     "generation failed");
+    }
+    engine_request.model = validation.model;
+
+    if (stream_requested) {
+        GenerationScheduler::StreamReservationResult reserved =
+            generation_scheduler_->reserve_stream();
+        if (reserved.status != GenerationSubmitStatus::accepted ||
+            !reserved.reservation) {
+            if (reserved.status == GenerationSubmitStatus::accepted) {
+                return error_response(http::status::service_unavailable,
+                                      "generation worker is unavailable");
+            }
+            return scheduler_error_response(reserved.status);
+        }
+
+        StreamResponse stream;
+        stream.status = http::status::ok;
+        stream.content_type = "application/x-ndjson";
+        stream.start =
+            [reservation = std::move(reserved.reservation),
+             engine_request = std::move(engine_request)](
+                StreamWriter writer) mutable {
+                reservation->enqueue(std::move(engine_request),
+                                     std::move(writer));
+            };
+        return stream;
+    }
+
+    return AsyncResponse{
+        [this, engine_request = std::move(engine_request)](
+            ResponseCompletion done) mutable {
+            if (!generation_scheduler_) {
+                done(error_response(http::status::service_unavailable,
+                                    "generation worker is unavailable"));
+                return;
+            }
+            const GenerationSubmitStatus submitted =
+                generation_scheduler_->submit(std::move(engine_request), done);
+            if (submitted == GenerationSubmitStatus::accepted) {
+                return;
+            }
+            done(scheduler_error_response(submitted));
+        }};
+}
+
+Response CppWorkerAdapter::make_generate_response(
+    const EngineGenerateRequest& request) {
+    const EngineGenerateResult result = engine_service_->generate(request);
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "generation failed");
+    }
+
+    return ok_json(json{
+        {"model", result.model},
+        {"created_at", utc_timestamp()},
+        {"response", result.text},
+        {"done", true},
+        {"done_reason",
+         result.done_reason.empty() ? std::string("stop") : result.done_reason},
+        {"prompt_eval_count", result.prompt_token_count},
+        {"eval_count", result.generated_token_count},
+    });
+}
+
+} // namespace ol::adapters::cppworker

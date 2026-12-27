@@ -9,7 +9,9 @@ tiny GGUF), Stage 1b engine service/routes (`/api/tags`, минимальный
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), bounded
 generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming для
 `/api/generate` на одном worker. Streaming chat/OpenAI, cancel/timeout, слоты,
-RPC, MoE/MTP и полный model lifecycle ещё не подключены. **2026-12-27:**
+RPC, MoE/MTP и полный model lifecycle ещё не подключены. Добавлен минимальный
+standalone composition root `ol_cppworker` (CLI/env host/port/token, каталог
+моделей, engine options; default CTest 3/3 MinGW). **2026-12-27:**
 проведена сверка с последними изменениями Go-воркера; parity baseline — §6.1
 и [R1118 §0.1](../../plans/2026-12-24-cpp-worker-network.ru.md).
 **Общий слой:** [R1119](../../plans/2026-12-24-common-windows-worker-runtime.ru.md).

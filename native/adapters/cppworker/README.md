@@ -14,7 +14,11 @@ The default `OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **2/2** and its engine
 routes return an explicit 503. This is the native C++ `cppworker` adapter; the
 Go worker (`cmd/cppworker`) remains the reference and fallback. The common
 runtime is [`native/worker-runtime`](../../worker-runtime/README.md); this
-module links it and does not modify it. There is no standalone executable yet.
+module links it and does not modify it. A minimal standalone composition root
+`ol_cppworker` is provided (`src/main.cpp`): explicit CLI/env host/port/token,
+model catalog (`--model`/`--models-dir`), default model and engine options; no
+implicit host/GPU/model defaults. The default build exposes health/version and
+503 engine routes; an engine-enabled build exposes Stage 2b `/api/generate`.
 
 ## Latest Go-worker parity baseline (2026-12-27)
 
@@ -79,10 +83,12 @@ Implemented:
   `StreamResponse`/`StreamWriter` worker path sharing the same queue and admin
   gate, pre-header streaming queue reservation, start-once/finish-once stream
   handling, and honest NDJSON error frames for stopped queued streams;
-- CMake static library `ol_cppworker_adapter`, two CTest executables by
-  default, and the common runtime added from `../../worker-runtime` with its
-  own tests disabled. With `OL_CPPWORKER_ENABLE_LLAMA=ON` there are six CTests
-  (adapter, registration, smoke, engine, engine routes, async generation).
+- CMake static library `ol_cppworker_adapter` and executable `ol_cppworker`;
+  default CTest **3/3** (adapter, CLI help, registration), and the common runtime
+  added from `../../worker-runtime` with its own tests disabled. With
+  `OL_CPPWORKER_ENABLE_LLAMA=ON` the opt-in CTest set adds smoke, engine, engine
+  routes and async generation (expected seven; opt-in build was not rerun in
+  this increment).
 
 Explicitly out of scope in this increment:
 

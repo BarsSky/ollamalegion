@@ -926,4 +926,7 @@ balancer не затронуты.
 - 2026-12-27: сверка с последними изменениями Go-воркера (R1134–R1195,
   R1124/R1126, R1123, R1196–R1217) зафиксирована в R1115 Appendix A и
   R1118 §0.1; нативные требования к RPC/MoE/MTP/operator/capability и
-  backend-exclusion уточнены. Native-код не менялся.
+  backend-exclusion уточнены. Native-код в ходе проверки не менялся.
+- 2026-12-27: добавлен standalone composition root `ol_cppworker` в cppworker
+  adapter (не common runtime); default CTest 3/3 MinGW, CLI `/health` smoke.
+  Это не меняет общий runtime и не переводит Go-воркер на native.

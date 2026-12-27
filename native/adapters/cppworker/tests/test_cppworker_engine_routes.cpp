@@ -1,0 +1,568 @@
+#include "ol/adapters/cppworker/cppworker_adapter.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <boost/beast/http.hpp>
+
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace {
+
+using json = nlohmann::json;
+using ol::adapters::cppworker::CppWorkerAdapter;
+using ol::adapters::cppworker::CppWorkerConfig;
+using ol::adapters::cppworker::CppWorkerState;
+using ol::adapters::cppworker::make_api_auth;
+using ol::worker_runtime::ApiAuth;
+using ol::worker_runtime::AsyncResponse;
+using ol::worker_runtime::DispatchResult;
+using ol::worker_runtime::Request;
+using ol::worker_runtime::Response;
+using ol::worker_runtime::Router;
+namespace http = boost::beast::http;
+
+constexpr char kToken[] = "engine-route-secret";
+constexpr char kBridgeVersion[] = "test-bridge-version";
+
+[[noreturn]] void fail(const std::string& why) {
+    std::cerr << "FAIL: " << why << '\n';
+    std::exit(1);
+}
+
+void check(bool condition, const std::string& why) {
+    if (!condition) {
+        fail(why);
+    }
+}
+
+using HeaderList = std::vector<std::pair<std::string, std::string>>;
+
+HeaderList bearer_headers() {
+    return {{"Authorization", std::string("Bearer ") + kToken}};
+}
+
+HeaderList x_api_token_headers() {
+    return {{"X-API-Token", kToken}};
+}
+
+Request make_request(http::verb method, const std::string& target,
+                     const std::string& body = {},
+                     const HeaderList& headers = {}) {
+    Request request{method, target, 11};
+    request.set(http::field::host, "127.0.0.1");
+    for (const auto& header : headers) {
+        request.set(header.first, header.second);
+    }
+    if (!body.empty()) {
+        request.set(http::field::content_type, "application/json");
+        request.body() = body;
+        request.prepare_payload();
+    }
+    return request;
+}
+
+Response call(Router& router, http::verb method, const std::string& target,
+              const std::string& body = {},
+              const HeaderList& headers = {}) {
+    Request request = make_request(method, target, body, headers);
+    DispatchResult result = router.dispatch(request);
+    if (auto* response = std::get_if<Response>(&result)) {
+        return std::move(*response);
+    }
+    if (auto* async = std::get_if<AsyncResponse>(&result)) {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+        Response response;
+        async->start([&](Response completion) {
+            std::lock_guard<std::mutex> lock(mutex);
+            response = std::move(completion);
+            done = true;
+            cv.notify_one();
+        });
+        std::unique_lock<std::mutex> lock(mutex);
+        if (!cv.wait_for(lock, std::chrono::seconds(10),
+                         [&] { return done; })) {
+            fail("timed out waiting for an async route response");
+        }
+        return std::move(response);
+    }
+    fail("unexpected non-Response dispatch result");
+}
+
+Response post_json(Router& router, const std::string& target, const json& body,
+                   const HeaderList& headers = {}) {
+    return call(router, http::verb::post, target, body.dump(), headers);
+}
+
+json parse_json(const Response& response, const std::string& what) {
+    try {
+        return json::parse(response.body());
+    } catch (const std::exception& error) {
+        fail(what + ": response body is not valid JSON: " + error.what());
+    }
+}
+
+void expect_status(const Response& response, http::status expected,
+                   const std::string& what) {
+    check(response.result() == expected,
+          what + ": expected HTTP " + std::to_string(static_cast<int>(expected)) +
+              ", got " + std::to_string(static_cast<int>(response.result())));
+    const std::string content_type(response[http::field::content_type]);
+    check(content_type.rfind("application/json", 0) == 0,
+          what + ": expected application/json");
+}
+
+void expect_error(const Response& response, http::status expected,
+                  const std::string& what, const std::string& contains = {}) {
+    expect_status(response, expected, what);
+    const json body = parse_json(response, what);
+    check(body.contains("error") && body.at("error").is_string(),
+          what + ": error body must carry an error string");
+    if (!contains.empty()) {
+        check(body.at("error").get<std::string>().find(contains) !=
+                  std::string::npos,
+              what + ": error should contain '" + contains + "', got: " +
+                  body.at("error").get<std::string>());
+    }
+}
+
+void check_no_token_leak(const Response& response, const std::string& what) {
+    check(response.body().find(kToken) == std::string::npos,
+          what + ": response body leaked the API token");
+    for (const auto& field : response) {
+        check(field.name_string().find(kToken) == std::string::npos &&
+                  field.value().find(kToken) == std::string::npos,
+              what + ": response header leaked the API token");
+    }
+}
+
+void check_health(const Response& response, bool loaded,
+                  const std::string& loaded_model,
+                  const std::string& engine_version, const std::string& what) {
+    expect_status(response, http::status::ok, what);
+    const json body = parse_json(response, what);
+    check(body.size() == 3, what + ": health must have status, version, engine");
+    check(body.at("status") == "ok", what + ": status must be ok");
+    check(body.at("version") == engine_version,
+          what + ": health version must be the real engine version");
+    const json& engine = body.at("engine");
+    check(engine.at("available") == true,
+          what + ": enabled engine must be available");
+    check(engine.at("loaded") == loaded, what + ": loaded state mismatch");
+    check(engine.at("state") == (loaded ? "loaded" : "unloaded"),
+          what + ": state mismatch");
+    check(engine.at("loaded_model") == loaded_model,
+          what + ": loaded_model mismatch");
+}
+
+void check_version_identity(Router& router) {
+    const Response version =
+        call(router, http::verb::get, "/api/version");
+    expect_status(version, http::status::ok, "GET /api/version");
+    const json body = parse_json(version, "GET /api/version");
+    check(body.at("version") == kBridgeVersion,
+          "/api/version must keep the bridge/build version");
+}
+
+CppWorkerConfig engine_config(const std::string& model_path,
+                              const std::string& eos_path) {
+    CppWorkerConfig config;
+    config.build_identity.service = "cppworker";
+    config.build_identity.version = "r261225-test";
+    config.build_identity.commit = "abc1234";
+    config.api_token = kToken;
+
+    config.engine.enabled = true;
+    config.engine.models = {
+        {"tiny", model_path},
+        {"tiny-eos", eos_path},
+        {"broken", model_path + ".missing"},
+    };
+    config.engine.default_model = "tiny";
+    config.engine.n_ctx = 256;
+    config.engine.n_batch = 16;
+    config.engine.n_ubatch = 8;
+    config.engine.n_seq_max = 1;
+    config.engine.n_threads = 1;
+    config.engine.n_threads_batch = 1;
+    config.engine.default_max_tokens = 8;
+    return config;
+}
+
+void test_available_engine(const std::string& model_path,
+                           const std::string& eos_path) {
+    const CppWorkerConfig config = engine_config(model_path, eos_path);
+    CppWorkerState state;
+    state.bridge_version = kBridgeVersion;
+
+    CppWorkerAdapter adapter(config, state);
+    const ApiAuth auth = make_api_auth(config);
+    Router router;
+    adapter.register_routes(router, auth);
+    adapter.start();
+
+    const Response initial_health = call(router, http::verb::get, "/health");
+    expect_status(initial_health, http::status::ok, "initial GET /health");
+    const json initial_health_json =
+        parse_json(initial_health, "initial GET /health");
+    check(initial_health_json.size() == 3,
+          "initial health must have status, version, engine");
+    const std::string engine_version =
+        initial_health_json.at("version").get<std::string>();
+    check(!engine_version.empty() && engine_version != "initializing" &&
+              engine_version != kBridgeVersion,
+          "health must report the real engine version, not the state fallback");
+    check_health(initial_health, false, "", engine_version,
+                 "initial GET /health");
+    check_no_token_leak(initial_health, "initial GET /health");
+    check_version_identity(router);
+
+    Response response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "GET /api/tags before load");
+    json tags = parse_json(response, "GET /api/tags before load");
+    check(tags.at("models").size() == 3,
+          "/api/tags must list all configured models");
+    bool found_tiny = false;
+    bool found_eos = false;
+    bool found_broken = false;
+    for (const auto& model : tags.at("models")) {
+        const std::string name = model.at("name").get<std::string>();
+        check(model.at("model") == name, "/api/tags model alias must match name");
+        check(model.at("loaded") == false,
+              "/api/tags must report all models unloaded initially");
+        check(model.at("state") == "unloaded",
+              "/api/tags must report explicit unloaded state");
+        if (name == "tiny") {
+            found_tiny = true;
+            check(model.at("default") == true,
+                  "default model must be marked in /api/tags");
+        } else if (name == "tiny-eos") {
+            found_eos = true;
+        } else if (name == "broken") {
+            found_broken = true;
+        }
+    }
+    check(found_tiny && found_eos && found_broken,
+          "/api/tags must include tiny, tiny-eos and broken");
+    check(response.body().find(model_path) == std::string::npos,
+          "/api/tags must not expose the local model path");
+    check_no_token_leak(response, "GET /api/tags before load");
+
+    response = call(router, http::verb::get, "/api/show?name=tiny");
+    expect_status(response, http::status::ok, "GET /api/show unloaded");
+    json show = parse_json(response, "GET /api/show unloaded");
+    check(show.at("name") == "tiny", "/api/show name");
+    check(show.at("loaded") == false, "/api/show unloaded flag");
+    check(show.at("state") == "unloaded", "/api/show unloaded state");
+    check(show.at("default") == true, "/api/show default flag");
+    check(!show.contains("metadata"),
+          "/api/show must not invent runtime metadata for an unloaded model");
+    check_no_token_leak(response, "GET /api/show unloaded");
+
+    response = call(router, http::verb::get, "/api/show?model=tiny-eos");
+    expect_status(response, http::status::ok, "GET /api/show model alias");
+    check(parse_json(response, "GET /api/show model alias").at("name") ==
+              "tiny-eos",
+          "/api/show must accept the model query alias");
+
+    response = call(router, http::verb::get, "/api/show");
+    expect_status(response, http::status::ok, "GET /api/show default");
+    check(parse_json(response, "GET /api/show default").at("name") == "tiny",
+          "/api/show must use the configured default model when no name is sent");
+
+    expect_error(call(router, http::verb::get, "/api/show?name=nope"),
+                 http::status::not_found, "GET /api/show unknown",
+                 "model not found");
+
+    expect_status(post_json(router, "/api/models/load", json{{"name", "tiny"}}),
+                  http::status::unauthorized,
+                  "POST /api/models/load without auth");
+    expect_status(post_json(router, "/api/models/load", json{{"name", "tiny"}},
+                            {{"Authorization", "Bearer wrong"}}),
+                  http::status::unauthorized,
+                  "POST /api/models/load with wrong auth");
+
+    response = post_json(router, "/api/models/load", json{{"model", "tiny"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "POST /api/models/load");
+    json loaded = parse_json(response, "POST /api/models/load");
+    check(loaded.at("status") == "loaded", "load status must be loaded");
+    check(loaded.at("name") == "tiny" && loaded.at("model") == "tiny",
+          "load response must identify the model");
+    check_no_token_leak(response, "POST /api/models/load");
+
+    response = post_json(router, "/api/models/load", json{{"name", "tiny"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "POST /api/models/load again");
+    check(parse_json(response, "POST /api/models/load again").at("status") ==
+              "already_loaded",
+          "loading the loaded model must be idempotent");
+
+    expect_error(post_json(router, "/api/models/load",
+                           json{{"name", "tiny-eos"}}, bearer_headers()),
+                 http::status::conflict, "load second model", "already loaded");
+
+    check_health(call(router, http::verb::get, "/health"), true, "tiny",
+                 engine_version, "GET /health loaded");
+
+    response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "GET /api/tags loaded");
+    tags = parse_json(response, "GET /api/tags loaded");
+    for (const auto& model : tags.at("models")) {
+        const bool is_tiny = model.at("name") == "tiny";
+        check(model.at("loaded") == is_tiny,
+              "/api/tags must show only tiny as loaded");
+    }
+
+    response = call(router, http::verb::get, "/api/show?name=tiny");
+    expect_status(response, http::status::ok, "GET /api/show loaded");
+    show = parse_json(response, "GET /api/show loaded");
+    check(show.at("loaded") == true, "/api/show loaded flag");
+    check(show.at("state") == "loaded", "/api/show loaded state");
+    const json& metadata = show.at("metadata");
+    check(metadata.at("n_vocab") == 32 && metadata.at("n_layer") == 1 &&
+              metadata.at("n_embd") == 32 &&
+              metadata.at("n_ctx_train") == 256 && metadata.at("n_ctx") == 256,
+          "/api/show must expose the loaded engine metadata");
+    check(response.body().find(model_path) == std::string::npos,
+          "/api/show must not expose the local model path");
+
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
+                              {"max_tokens", 6}});
+    expect_status(response, http::status::ok, "POST /api/generate");
+    json generated = parse_json(response, "POST /api/generate");
+    check(generated.at("model") == "tiny", "generate model");
+    check(generated.at("response") == "aaaaaa", "generate response");
+    check(generated.at("done") == true, "generate done must be true");
+    check(generated.at("done_reason") == "length", "generate done_reason");
+    check(generated.at("prompt_eval_count") == 2,
+          "generate prompt_eval_count must include the evaluated BOS token");
+    check(generated.at("eval_count") == 6, "generate eval_count");
+    check(generated.contains("created_at") &&
+              generated.at("created_at").is_string() &&
+              !generated.at("created_at").get<std::string>().empty(),
+          "generate must include an RFC3339-style created_at");
+    check_no_token_leak(response, "POST /api/generate");
+
+    response = post_json(router, "/api/generate",
+                         json{{"prompt", "a"},
+                              {"options", json{{"num_predict", 3}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate default model options");
+    generated = parse_json(response,
+                           "POST /api/generate default model options");
+    check(generated.at("model") == "tiny" &&
+              generated.at("response") == "aaa" &&
+              generated.at("eval_count") == 3,
+          "generate must honor default_model and options.num_predict");
+
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"maxTokens", 2}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate maxTokens alias");
+    check(parse_json(response, "POST /api/generate maxTokens alias")
+                  .at("response") == "aa",
+          "generate must honor the Go maxTokens alias");
+
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"stream", "yes"}});
+    expect_error(response, http::status::bad_request,
+                 "POST /api/generate invalid stream type", "stream");
+
+    expect_error(call(router, http::verb::post, "/api/generate", "{not json"),
+                 http::status::bad_request, "generate malformed JSON");
+    expect_error(post_json(router, "/api/generate", json{{"model", "tiny"}}),
+                 http::status::bad_request, "generate missing prompt");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"}, {"prompt", ""}}),
+                 http::status::bad_request, "generate empty prompt");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", ""}, {"prompt", "a"}}),
+                 http::status::bad_request, "generate empty model",
+                 "model");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"}, {"prompt", "a"},
+                                {"max_tokens", 0}}),
+                 http::status::bad_request, "generate zero max tokens",
+                 "max_tokens");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"}, {"prompt", "a"},
+                                {"options", json{{"num_predict", -1}}}}),
+                 http::status::bad_request, "generate negative num_predict",
+                 "num_predict");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"}, {"prompt", "a"},
+                                {"max_tokens", 2}, {"maxTokens", 3}}),
+                 http::status::bad_request, "generate conflicting max tokens",
+                 "conflicting");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny-eos"}, {"prompt", "a"}}),
+                 http::status::conflict, "generate wrong loaded model",
+                 "not loaded");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "nope"}, {"prompt", "a"}}),
+                 http::status::not_found, "generate unknown model");
+
+    expect_status(call(router, http::verb::post, "/api/models/unload?name=tiny"),
+                  http::status::unauthorized,
+                  "POST /api/models/unload without auth");
+    expect_status(call(router, http::verb::post, "/api/models/unload?name=tiny",
+                       "", {{"Authorization", "Bearer wrong"}}),
+                  http::status::unauthorized,
+                  "POST /api/models/unload with wrong auth");
+    response = call(router, http::verb::post,
+                    "/api/models/unload?name=tiny", "", x_api_token_headers());
+    expect_status(response, http::status::ok, "POST /api/models/unload");
+    json unloaded = parse_json(response, "POST /api/models/unload");
+    check(unloaded.at("status") == "unloaded" &&
+              unloaded.at("name") == "tiny",
+          "unload response shape");
+
+    check_health(call(router, http::verb::get, "/health"), false, "",
+                 engine_version, "GET /health after unload");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"}, {"prompt", "a"}}),
+                 http::status::conflict, "generate with no loaded model",
+                 "no model is loaded");
+
+    response = post_json(router, "/api/models/load", json{{"name", "tiny"}},
+                         x_api_token_headers());
+    expect_status(response, http::status::ok, "reload by name");
+    check(parse_json(response, "reload by name").at("status") == "loaded",
+          "reload must succeed");
+
+    response = post_json(router, "/api/models/unload", json{{"model", "tiny"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "unload via model body");
+    check(parse_json(response, "unload via model body").at("status") ==
+              "unloaded",
+          "unload via JSON model alias must succeed");
+    expect_error(post_json(router, "/api/models/unload", json{{"name", "tiny"}},
+                           bearer_headers()),
+                 http::status::not_found, "unload already unloaded",
+                 "not loaded");
+
+    expect_error(post_json(router, "/api/models/load",
+                           json{{"name", "broken"}}, bearer_headers()),
+                 http::status::internal_server_error, "load broken model",
+                 "failed to load model");
+    expect_error(post_json(router, "/api/models/load",
+                           json{{"name", "nope"}}, bearer_headers()),
+                 http::status::not_found, "load unknown model",
+                 "model not found");
+    expect_error(post_json(router, "/api/models/load",
+                           json{{"name", "tiny"},
+                                {"path", model_path + ".wrong"}},
+                           bearer_headers()),
+                 http::status::bad_request, "load path mismatch",
+                 "path");
+    check_health(call(router, http::verb::get, "/health"), false, "",
+                 engine_version, "GET /health after failed loads");
+
+    response = post_json(router, "/api/models/load", json::object(),
+                         bearer_headers());
+    expect_status(response, http::status::ok, "load default model");
+    check(parse_json(response, "load default model").at("name") == "tiny",
+          "empty load body/object must load default_model");
+
+    check_health(call(router, http::verb::get, "/health"), true, "tiny",
+                 engine_version, "GET /health before stop");
+    adapter.stop();
+    check_health(call(router, http::verb::get, "/health"), false, "",
+                 engine_version, "GET /health after adapter.stop()");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"}, {"prompt", "a"}}),
+                 http::status::conflict, "generate after adapter.stop()",
+                 "no model is loaded");
+}
+
+void test_no_default_model(const std::string& model_path) {
+    CppWorkerConfig config;
+    config.engine.enabled = true;
+    config.engine.models = {{"tiny", model_path}};
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+
+    expect_error(post_json(router, "/api/generate", json{{"prompt", "a"}}),
+                 http::status::bad_request, "generate missing model",
+                 "model");
+    expect_error(post_json(router, "/api/models/load", json::object()),
+                 http::status::bad_request, "load missing model",
+                 "model");
+}
+
+void test_engine_unavailable() {
+    CppWorkerConfig config;
+    config.build_identity.service = "cppworker";
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+
+    Response response = call(router, http::verb::get, "/health");
+    expect_status(response, http::status::ok, "unavailable GET /health");
+    const json health = parse_json(response, "unavailable GET /health");
+    check(health.at("version") == "initializing",
+          "unavailable health must use the state fallback");
+    check(health.at("engine").at("available") == false &&
+              health.at("engine").at("loaded") == false &&
+              health.at("engine").at("state") == "unavailable",
+          "unavailable health must report explicit engine state");
+
+    expect_error(call(router, http::verb::get, "/api/tags"),
+                 http::status::service_unavailable, "unavailable /api/tags",
+                 "engine");
+    expect_error(call(router, http::verb::get, "/api/show?name=tiny"),
+                 http::status::service_unavailable, "unavailable /api/show",
+                 "engine");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"}, {"prompt", "a"}}),
+                 http::status::service_unavailable, "unavailable /api/generate",
+                 "engine");
+    expect_error(post_json(router, "/api/generate",
+                           json{{"model", "tiny"},
+                                {"prompt", "a"},
+                                {"stream", true}}),
+                 http::status::service_unavailable,
+                 "unavailable streaming /api/generate", "engine");
+    expect_error(post_json(router, "/api/models/load", json{{"name", "tiny"}}),
+                 http::status::service_unavailable, "unavailable load",
+                 "engine");
+    expect_error(call(router, http::verb::post,
+                      "/api/models/unload?name=tiny"),
+                 http::status::service_unavailable, "unavailable unload",
+                 "engine");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
+                  << " <tiny-gguf-path> <tiny-eos-gguf-path>\n";
+        return 2;
+    }
+
+    const std::string model_path = argv[1];
+    const std::string eos_path = argv[2];
+    test_available_engine(model_path, eos_path);
+    test_no_default_model(model_path);
+    test_engine_unavailable();
+    std::cout << "cppworker engine route tests passed\n";
+    return 0;
+}

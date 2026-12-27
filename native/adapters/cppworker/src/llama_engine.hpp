@@ -1,0 +1,167 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct llama_context;
+struct llama_model;
+struct llama_vocab;
+
+namespace ol::adapters::cppworker {
+
+// Maps to llama_load_mode in llama.h. Values are kept in sync by a
+// static_assert in llama_engine.cpp.
+enum class LlamaModelLoadMode : std::int32_t {
+    auto_detect = -1,
+    none = 0,
+    mmap = 1,
+    mlock = 2,
+    mmap_mlock = 3,
+    direct_io = 4,
+};
+
+struct LlamaEngineConfig {
+    // Explicit local model path. Required; never populated by production code.
+    std::string model_path;
+
+    // Model parameters. n_gpu_layers == 0 keeps the model on CPU; negative
+    // means all layers and a positive value offloads that many layers.
+    std::int32_t n_gpu_layers = 0;
+    LlamaModelLoadMode load_mode = LlamaModelLoadMode::auto_detect;
+    bool check_tensors = false;
+
+    // Context parameters. n_ctx == 0 uses the model's training context.
+    // llama.cpp may round the effective context/batch values; metadata()
+    // reports the actual values after context creation.
+    // n_threads / n_threads_batch == 0 leaves the llama.cpp defaults in place.
+    std::uint32_t n_ctx = 512;
+    std::uint32_t n_batch = 2048;
+    std::uint32_t n_ubatch = 512;
+    std::uint32_t n_seq_max = 1;
+    std::int32_t n_threads = 0;
+    std::int32_t n_threads_batch = 0;
+};
+
+// Version string reported by the linked llama.cpp library.
+std::string llama_engine_version();
+
+struct LlamaEngineMetadata {
+    std::uint32_t n_vocab = 0;
+    std::uint32_t n_ctx_train = 0;
+    std::uint32_t n_embd = 0;
+    std::uint32_t n_layer = 0;
+    std::uint32_t n_ctx = 0;
+    std::uint32_t n_batch = 0;
+    std::uint32_t n_ubatch = 0;
+    std::uint32_t n_seq_max = 0;
+    std::string model_description;
+};
+
+struct LlamaTokenizeOptions {
+    bool add_special = true;
+    bool parse_special = false;
+};
+
+enum class LlamaStopReason {
+    none,
+    eos,
+    max_tokens,
+    context_limit,
+};
+
+struct LlamaGenerationOptions {
+    // Number of generated tokens requested, excluding the prompt tokens.
+    std::uint32_t max_tokens = 16;
+    bool add_special = true;
+    bool parse_special = false;
+};
+
+// Synchronous callback for each generated non-EOG text piece. The view is
+// valid only for the duration of the call; callers that retain the text must
+// copy it. The complete generated text is still accumulated in
+// LlamaGenerationResult::text.
+using LlamaTokenCallback = std::function<void(std::string_view)>;
+
+struct LlamaGenerationResult {
+    bool ok = false;
+    std::string error;
+    std::string text;
+    std::vector<std::int32_t> prompt_tokens;
+    std::vector<std::int32_t> generated_tokens;
+    LlamaStopReason stop_reason = LlamaStopReason::none;
+    std::uint32_t prompt_token_count = 0;
+    std::uint32_t generated_token_count = 0;
+};
+
+// Single-owner RAII wrapper around one llama.cpp model and context.
+//
+// Thread safety: an instance is not thread-safe. load(), unload(), tokenize()
+// and generate() access or mutate engine-owned llama.cpp state and must be
+// serialized by the caller; they must not run concurrently or reentrantly.
+// config(), is_loaded() and metadata() are read-only accessors but must not
+// race with load()/unload() either. A future scheduler is expected to own one
+// engine per serialized worker thread; this class adds no locking.
+class LlamaEngine {
+public:
+    explicit LlamaEngine(LlamaEngineConfig config);
+    ~LlamaEngine();
+
+    LlamaEngine(const LlamaEngine&) = delete;
+    LlamaEngine& operator=(const LlamaEngine&) = delete;
+    LlamaEngine(LlamaEngine&&) = delete;
+    LlamaEngine& operator=(LlamaEngine&&) = delete;
+
+    // Loads the model and creates the context. On failure the engine remains
+    // unloaded, error is set, and load() may be retried with a new engine.
+    bool load(std::string& error);
+
+    // Frees the context and model. Safe to call when unloaded or after a
+    // partially failed load.
+    void unload() noexcept;
+
+    bool is_loaded() const noexcept;
+
+    const LlamaEngineConfig& config() const noexcept;
+
+    // Snapshot of the loaded model/context facts. Returns zeroed fields when
+    // the engine is not loaded.
+    LlamaEngineMetadata metadata() const;
+
+    // Tokenizes text into the model vocabulary. Returns false and sets error
+    // on failure; tokens is cleared first.
+    bool tokenize(std::string_view text,
+                  std::vector<std::int32_t>& tokens,
+                  std::string& error,
+                  LlamaTokenizeOptions options = {}) const;
+
+    // Tokenizes prompt, decodes it, and greedily samples at most max_tokens
+    // tokens. Stops on end-of-generation, max_tokens, or context capacity.
+    // The context KV cache is cleared at the start of each call, so repeated
+    // calls with the same prompt and options are deterministic for a given
+    // model/backend.
+    LlamaGenerationResult generate(
+        std::string_view prompt,
+        const LlamaGenerationOptions& options = {});
+
+    // Streaming variant: on_token is called synchronously for every generated
+    // non-EOG piece while the complete result (including result.text and token
+    // counts) is still assembled. If on_token throws, generation stops and the
+    // failure is reported through result.error. Passing an empty callback is
+    // equivalent to the non-stream overload.
+    LlamaGenerationResult generate(
+        std::string_view prompt,
+        const LlamaGenerationOptions& options,
+        const LlamaTokenCallback& on_token);
+
+private:
+    LlamaEngineConfig config_;
+    llama_model* model_ = nullptr;
+    llama_context* context_ = nullptr;
+    const llama_vocab* vocab_ = nullptr;
+    LlamaEngineMetadata metadata_;
+};
+
+}  // namespace ol::adapters::cppworker

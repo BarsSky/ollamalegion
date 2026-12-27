@@ -1,0 +1,579 @@
+#include "engine_service.hpp"
+
+#include <filesystem>
+#include <mutex>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+#include "llama_engine.hpp"
+#endif
+
+namespace ol::adapters::cppworker {
+
+namespace {
+
+const CppWorkerModelSpec* find_model(const std::vector<CppWorkerModelSpec>& models,
+                                     const std::string& name) {
+    for (const auto& model : models) {
+        if (model.name == name) {
+            return &model;
+        }
+    }
+    return nullptr;
+}
+
+std::string validate_config(const CppWorkerEngineConfig& config) {
+    if (config.default_max_tokens == 0) {
+        return "default_max_tokens must be greater than zero";
+    }
+    for (std::size_t i = 0; i < config.models.size(); ++i) {
+        const auto& model = config.models[i];
+        if (model.name.empty()) {
+            return "model name must not be empty";
+        }
+        if (model.path.empty()) {
+            return "model path must not be empty for '" + model.name + "'";
+        }
+        for (std::size_t j = 0; j < i; ++j) {
+            if (config.models[j].name == model.name) {
+                return "duplicate model name: " + model.name;
+            }
+        }
+    }
+    if (!config.default_model.empty() &&
+        find_model(config.models, config.default_model) == nullptr) {
+        return "default_model '" + config.default_model +
+               "' is not present in models";
+    }
+    return {};
+}
+
+bool file_size_of(const std::string& path, std::uint64_t& size_bytes) {
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) {
+        return false;
+    }
+    size_bytes = static_cast<std::uint64_t>(size);
+    return true;
+}
+
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+EngineModelMetadata to_metadata(const LlamaEngineMetadata& metadata) {
+    EngineModelMetadata result;
+    result.n_vocab = metadata.n_vocab;
+    result.n_ctx_train = metadata.n_ctx_train;
+    result.n_embd = metadata.n_embd;
+    result.n_layer = metadata.n_layer;
+    result.n_ctx = metadata.n_ctx;
+    result.n_batch = metadata.n_batch;
+    result.n_ubatch = metadata.n_ubatch;
+    result.n_seq_max = metadata.n_seq_max;
+    result.model_description = metadata.model_description;
+    return result;
+}
+#endif
+
+}  // namespace
+
+struct EngineService::Impl {
+    CppWorkerEngineConfig config;
+    std::vector<CppWorkerModelSpec> models;
+    std::string default_model;
+
+    bool available = false;
+    std::string unavailable_error;
+    std::string version;
+
+    mutable std::mutex state_mutex;
+    bool loaded = false;
+    std::string loaded_name;
+    EngineModelMetadata loaded_metadata;
+
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    std::mutex operation_mutex;
+    std::unique_ptr<LlamaEngine> engine;
+#endif
+};
+
+EngineService::EngineService(CppWorkerEngineConfig config)
+    : impl_(std::make_unique<Impl>()) {
+    impl_->config = std::move(config);
+    impl_->models = impl_->config.models;
+    impl_->default_model = impl_->config.default_model;
+
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    impl_->unavailable_error =
+        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+    return;
+#else
+    if (!impl_->config.enabled) {
+        impl_->unavailable_error =
+            "engine disabled: enable CppWorkerEngineConfig::enabled";
+        return;
+    }
+
+    const std::string validation = validate_config(impl_->config);
+    if (!validation.empty()) {
+        impl_->unavailable_error = "engine configuration invalid: " + validation;
+        return;
+    }
+
+    impl_->available = true;
+    impl_->version = llama_engine_version();
+#endif
+}
+
+EngineService::~EngineService() {
+    shutdown();
+}
+
+EngineServiceHealth EngineService::health() const {
+    EngineServiceHealth result;
+    result.available = impl_->available;
+    if (!impl_->available) {
+        result.state = "unavailable";
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+
+    result.version = impl_->version;
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    result.loaded = impl_->loaded;
+    result.state = impl_->loaded ? "loaded" : "unloaded";
+    if (impl_->loaded) {
+        result.loaded_model = impl_->loaded_name;
+    }
+    return result;
+}
+
+EngineModelListResult EngineService::list_models() const {
+    EngineModelListResult result;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+
+    std::string loaded_name;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        if (impl_->loaded) {
+            loaded_name = impl_->loaded_name;
+        }
+    }
+
+    result.models.reserve(impl_->models.size());
+    for (const auto& model : impl_->models) {
+        EngineModelInfo info;
+        info.name = model.name;
+        info.loaded = model.name == loaded_name;
+        info.is_default = model.name == impl_->default_model;
+        std::uint64_t size_bytes = 0;
+        if (file_size_of(model.path, size_bytes)) {
+            info.has_size = true;
+            info.size_bytes = size_bytes;
+        }
+        result.models.push_back(std::move(info));
+    }
+    result.status = EngineServiceStatus::ok;
+    return result;
+}
+
+EngineShowResult EngineService::show(const std::string& requested_name) const {
+    EngineShowResult result;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+
+    const std::string name =
+        requested_name.empty() ? impl_->default_model : requested_name;
+    if (name.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "model name is required";
+        return result;
+    }
+
+    const CppWorkerModelSpec* model = find_model(impl_->models, name);
+    if (model == nullptr) {
+        result.status = EngineServiceStatus::not_found;
+        result.error = "model not found: " + name;
+        return result;
+    }
+
+    result.name = name;
+    result.is_default = name == impl_->default_model;
+    std::uint64_t size_bytes = 0;
+    if (file_size_of(model->path, size_bytes)) {
+        result.has_size = true;
+        result.size_bytes = size_bytes;
+    }
+
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    if (impl_->loaded && impl_->loaded_name == name) {
+        result.loaded = true;
+        result.has_metadata = true;
+        result.metadata = impl_->loaded_metadata;
+    }
+    result.status = EngineServiceStatus::ok;
+    return result;
+}
+
+EngineOperationResult EngineService::load(const std::string& requested_name,
+                                          const std::string& requested_path) {
+    EngineOperationResult result;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+
+    const CppWorkerModelSpec* model = nullptr;
+    std::string name = requested_name;
+
+    if (!name.empty()) {
+        model = find_model(impl_->models, name);
+        if (model == nullptr) {
+            result.status = EngineServiceStatus::not_found;
+            result.error = "model not found: " + name;
+            return result;
+        }
+        if (!requested_path.empty() && requested_path != model->path) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = "path does not match configured model '" + name + "'";
+            return result;
+        }
+    } else if (!requested_path.empty()) {
+        int matches = 0;
+        for (const auto& candidate : impl_->models) {
+            if (candidate.path == requested_path) {
+                model = &candidate;
+                ++matches;
+            }
+        }
+        if (matches == 0) {
+            result.status = EngineServiceStatus::not_found;
+            result.error = "model path not found in catalog: " + requested_path;
+            return result;
+        }
+        if (matches > 1) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = "model path matches multiple configured entries";
+            return result;
+        }
+        name = model->name;
+    } else {
+        name = impl_->default_model;
+        if (name.empty()) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = "model name is required (or configure default_model)";
+            return result;
+        }
+        model = find_model(impl_->models, name);
+        if (model == nullptr) {
+            result.status = EngineServiceStatus::not_found;
+            result.error = "model not found: " + name;
+            return result;
+        }
+    }
+
+    result.name = name;
+
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    result.status = EngineServiceStatus::unavailable;
+    result.error =
+        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+    return result;
+#else
+    std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        if (impl_->loaded) {
+            if (impl_->loaded_name == name) {
+                result.status = EngineServiceStatus::ok;
+                result.already_loaded = true;
+                return result;
+            }
+            result.status = EngineServiceStatus::conflict;
+            result.error = "model '" + impl_->loaded_name +
+                           "' is already loaded; unload it first";
+            return result;
+        }
+    }
+
+    LlamaEngineConfig engine_config;
+    engine_config.model_path = model->path;
+    engine_config.n_gpu_layers = impl_->config.n_gpu_layers;
+    engine_config.check_tensors = impl_->config.check_tensors;
+    engine_config.n_ctx = impl_->config.n_ctx;
+    engine_config.n_batch = impl_->config.n_batch;
+    engine_config.n_ubatch = impl_->config.n_ubatch;
+    engine_config.n_seq_max = impl_->config.n_seq_max;
+    engine_config.n_threads = impl_->config.n_threads;
+    engine_config.n_threads_batch = impl_->config.n_threads_batch;
+
+    auto engine = std::make_unique<LlamaEngine>(std::move(engine_config));
+    std::string load_error;
+    if (!engine->load(load_error)) {
+        result.status = EngineServiceStatus::failed;
+        result.error = load_error.empty()
+                           ? "failed to load model '" + name + "'"
+                           : load_error;
+        return result;
+    }
+
+    EngineModelMetadata metadata = to_metadata(engine->metadata());
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        impl_->engine = std::move(engine);
+        impl_->loaded = true;
+        impl_->loaded_name = name;
+        impl_->loaded_metadata = std::move(metadata);
+    }
+    result.status = EngineServiceStatus::ok;
+    return result;
+#endif
+}
+
+EngineOperationResult EngineService::unload(const std::string& requested_name) {
+    EngineOperationResult result;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+
+    const std::string name =
+        requested_name.empty() ? impl_->default_model : requested_name;
+    if (name.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "model name is required (or configure default_model)";
+        return result;
+    }
+    if (find_model(impl_->models, name) == nullptr) {
+        result.status = EngineServiceStatus::not_found;
+        result.error = "model not found: " + name;
+        return result;
+    }
+
+    result.name = name;
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    result.status = EngineServiceStatus::unavailable;
+    result.error =
+        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+    return result;
+#else
+    std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        if (!impl_->loaded) {
+            result.status = EngineServiceStatus::not_found;
+            result.error = "model is not loaded: " + name;
+            return result;
+        }
+        if (impl_->loaded_name != name) {
+            result.status = EngineServiceStatus::not_found;
+            result.error = "model is not loaded: " + name + " (loaded: '" +
+                           impl_->loaded_name + "')";
+            return result;
+        }
+    }
+
+    impl_->engine.reset();
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        impl_->loaded = false;
+        impl_->loaded_name.clear();
+        impl_->loaded_metadata = {};
+    }
+    result.status = EngineServiceStatus::ok;
+    return result;
+#endif
+}
+
+EngineGenerateResult EngineService::validate_generate(
+    const EngineGenerateRequest& request) const {
+    EngineGenerateResult result;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+    if (request.prompt.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "prompt must not be empty";
+        return result;
+    }
+
+    const std::string name =
+        request.model.empty() ? impl_->default_model : request.model;
+    if (name.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "model name is required (or configure default_model)";
+        return result;
+    }
+    if (find_model(impl_->models, name) == nullptr) {
+        result.status = EngineServiceStatus::not_found;
+        result.error = "model not found: " + name;
+        return result;
+    }
+
+    const std::uint32_t max_tokens =
+        request.max_tokens.value_or(impl_->config.default_max_tokens);
+    if (max_tokens == 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "max_tokens must be greater than zero";
+        return result;
+    }
+    result.model = name;
+
+    std::string loaded_name;
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        if (impl_->loaded) {
+            loaded_name = impl_->loaded_name;
+        }
+    }
+    if (loaded_name.empty()) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "no model is loaded; load one with POST /api/models/load";
+        return result;
+    }
+    if (loaded_name != name) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "model '" + name + "' is not loaded (loaded: '" +
+                       loaded_name + "')";
+        return result;
+    }
+
+    result.status = EngineServiceStatus::ok;
+    return result;
+}
+
+EngineGenerateResult EngineService::generate(
+    const EngineGenerateRequest& request) {
+    return generate(request, EngineTokenCallback{});
+}
+
+EngineGenerateResult EngineService::generate(
+    const EngineGenerateRequest& request,
+    const EngineTokenCallback& on_token) {
+    EngineGenerateResult result;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+    if (request.prompt.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "prompt must not be empty";
+        return result;
+    }
+
+    const std::string name =
+        request.model.empty() ? impl_->default_model : request.model;
+    if (name.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "model name is required (or configure default_model)";
+        return result;
+    }
+    if (find_model(impl_->models, name) == nullptr) {
+        result.status = EngineServiceStatus::not_found;
+        result.error = "model not found: " + name;
+        return result;
+    }
+
+    const std::uint32_t max_tokens =
+        request.max_tokens.value_or(impl_->config.default_max_tokens);
+    if (max_tokens == 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "max_tokens must be greater than zero";
+        return result;
+    }
+
+    result.model = name;
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    result.status = EngineServiceStatus::unavailable;
+    result.error =
+        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+    return result;
+#else
+    std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+    std::string loaded_name;
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        if (impl_->loaded) {
+            loaded_name = impl_->loaded_name;
+        }
+    }
+    if (loaded_name.empty()) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "no model is loaded; load one with POST /api/models/load";
+        return result;
+    }
+    if (loaded_name != name) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "model '" + name + "' is not loaded (loaded: '" +
+                       loaded_name + "')";
+        return result;
+    }
+    if (!impl_->engine) {
+        result.status = EngineServiceStatus::failed;
+        result.error = "engine state is inconsistent (no engine instance)";
+        return result;
+    }
+
+    LlamaGenerationOptions options;
+    options.max_tokens = max_tokens;
+    const LlamaGenerationResult generated =
+        impl_->engine->generate(request.prompt, options, on_token);
+    result.prompt_tokens = generated.prompt_tokens;
+    result.generated_tokens = generated.generated_tokens;
+    result.prompt_token_count = generated.prompt_token_count;
+    result.generated_token_count = generated.generated_token_count;
+    if (!generated.ok) {
+        result.status = EngineServiceStatus::failed;
+        result.error =
+            generated.error.empty() ? "generation failed" : generated.error;
+        return result;
+    }
+
+    result.text = generated.text;
+    switch (generated.stop_reason) {
+        case LlamaStopReason::eos:
+            result.done_reason = "stop";
+            break;
+        case LlamaStopReason::max_tokens:
+        case LlamaStopReason::context_limit:
+            result.done_reason = "length";
+            break;
+        case LlamaStopReason::none:
+            result.done_reason = "stop";
+            break;
+    }
+    result.status = EngineServiceStatus::ok;
+    return result;
+#endif
+}
+
+void EngineService::shutdown() noexcept {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    try {
+        std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+        impl_->engine.reset();
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        impl_->loaded = false;
+        impl_->loaded_name.clear();
+        impl_->loaded_metadata = {};
+    } catch (...) {
+        // stop() is noexcept; an impossible lock failure must not escape.
+    }
+#endif
+}
+
+}  // namespace ol::adapters::cppworker

@@ -1,0 +1,225 @@
+#pragma once
+
+#include "ol/adapters/cppworker/engine_config.hpp"
+#include "ol/worker_runtime/api_auth.hpp"
+#include "ol/worker_runtime/registration_session.hpp"
+#include "ol/worker_runtime/worker_runtime.hpp"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace ol::adapters::cppworker {
+
+class EngineService;
+class GenerationScheduler;
+struct EngineGenerateRequest;
+
+inline constexpr char kAdapterName[] = "cppworker";
+
+// Go handleHealth reports this while no backend exists; it is also the
+// fallback when a composition root leaves CppWorkerState::bridge_version empty.
+inline constexpr char kInitializingVersion[] = "initializing";
+
+// Build-level identity mirroring pkg/version.About (R486). Fields are mapped
+// to the /api/version keys exactly as About.Fields() does; values that are
+// empty, whitespace-only or the literal "unknown" are omitted instead of being
+// reported as facts. No host, GPU, model or other machine-specific values
+// belong here.
+struct CppWorkerBuildIdentity {
+    std::string service;       // build_service
+    std::string version;       // build_version (distribution version)
+    std::string image_tag;     // build_image_tag
+    std::string commit;        // build_commit
+    std::string commit_full;   // build_commit_full
+    std::string commit_date;   // build_commit_date
+    std::string build_date;    // build_date
+    std::string author;        // build_author
+    std::string llama_commit;  // llama_commit
+    std::string llama_date;    // llama_date
+    std::string rpc_proto;     // rpc_proto
+};
+
+// Outbound balancer self-registration, mirroring
+// cmd/cppworker/balancer_register.go. Disabled by default and has no host or
+// backend-id defaults: a session starts only when enabled is true and
+// balancer_url, backend_id, advertise_host and advertise_port are all set.
+// Both token fields are outbound-only and are never serialized into worker
+// HTTP responses. There are no host/GPU/model-derived payload defaults: the
+// composition root supplies capacity and identity explicitly.
+struct CppWorkerRegistrationConfig {
+    bool enabled = false;
+    std::string balancer_url;
+    // Balancer admin token sent as X-API-Token on POST, optional GET
+    // heartbeat and DELETE.
+    std::string api_token;
+    // Go cppworker's HTTP client timeout is 10 s.
+    std::chrono::milliseconds timeout{10000};
+    std::string backend_id;
+    std::string advertise_host;
+    // Explicit cppWorkerPort advertised to the balancer. The WorkerRuntime
+    // listener may still bind port 0; the ephemeral listener port is never
+    // advertised. Zero disables registration.
+    std::uint16_t advertise_port = 0;
+    // Go cppworker defaults for the registration payload.
+    std::string gpu_mode = "auto";
+    int weight = 100;
+    // Go reports effectiveNParallel(); with no batched scheduler configured it
+    // falls back to 1. Stage 2a's single worker also has one active generation.
+    // This remains a protocol default, not derived from the host, GPU or model;
+    // a later multi-slot scheduler supplies the real capacity.
+    int max_concurrent_requests = 1;
+    int max_models = 4;
+    std::vector<std::string> labels{"cppworker", "auto-registered"};
+    // llama.cpp build identity (Go llamaBuildInfoR101). Falls back to
+    // CppWorkerConfig::build_identity.llama_commit when empty.
+    std::string build_info;
+    // Release identity from pkg/version.About (Go version.Get()). Each field
+    // falls back to the matching CppWorkerConfig::build_identity value when
+    // empty. Empty/"unknown" values are omitted from the payload.
+    std::string worker_version;
+    std::string worker_commit;
+    std::string worker_build_date;
+    std::string worker_rpc_proto;
+    // Worker API token advertised as cppWorkerApiToken for balancer admin
+    // calls (Go apiTokenForCppWorker := resolveAPIToken()). Falls back to
+    // CppWorkerConfig::api_token when empty. This is not the outbound balancer
+    // credential; that is api_token above.
+    std::string cppworker_api_token;
+    // Go cppworker retries every 30 s without an attempt cap (0 = unlimited).
+    std::chrono::milliseconds retry_interval{30000};
+    std::size_t max_attempts = 0;
+    // Go's heartbeat is a local /health sanity probe, not a balancer GET. The
+    // common RegistrationSession heartbeat is GET /api/v1/backends/{id}, so it
+    // stays disabled by default and is opt-in.
+    std::chrono::milliseconds heartbeat_interval{0};
+};
+
+// Adapter input supplied by the composition root: build identity, inbound auth
+// token, optional outbound registration and optional engine/model config.
+// Registration carries the explicit advertise host/port; engine config carries
+// the explicit model catalog/paths. Nothing is derived from the local machine,
+// GPU or model.
+struct CppWorkerConfig {
+    // Mirrors pkg/version.About. Empty by default: this increment has no
+    // build stamp/identity loader and does not invent one. A composition root
+    // fills the real values from its build metadata.
+    CppWorkerBuildIdentity build_identity;
+
+    // Inbound API token for authMiddleware-equivalent routes and the worker API
+    // token that Go advertises to the balancer as cppWorkerApiToken. The public
+    // health/version/model-list/show/generate routes stay public; POST
+    // /api/models/load and POST /api/models/unload are wrapped with
+    // make_api_auth(). This token is also the fallback for
+    // CppWorkerRegistrationConfig::cppworker_api_token. It is never copied into
+    // adapter state, logged or emitted in any worker HTTP response
+    // (registration sends it outbound only). Empty means the common runtime's
+    // dev mode, matching Go's absent-token behaviour.
+    std::string api_token;
+
+    // Optional outbound balancer self-registration.
+    CppWorkerRegistrationConfig registration;
+
+    // Optional direct llama.cpp engine/model service. Disabled by default and
+    // empty by default. When disabled, or when this module was built without
+    // OL_CPPWORKER_ENABLE_LLAMA, the engine routes return service-unavailable
+    // (503) rather than inventing success.
+    CppWorkerEngineConfig engine;
+};
+
+// Runtime state used as the /api/version bridge version and as the /health
+// version fallback when no engine is available. When a real engine is enabled
+// and available, /health reports that engine's version instead.
+struct CppWorkerState {
+    // Equivalent of Go's backend.Version() (the C bridge's bridge.Version()).
+    // Go's handleHealth uses "initializing" while backend == nil; this default
+    // preserves that contract until a backend exists.
+    std::string bridge_version = kInitializingVersion;
+};
+
+// Common ApiAuth policy for cppworker's authMiddleware-equivalent routes:
+// Authorization: Bearer first, X-API-Token fallback, per-route enforcement
+// (not before routing), compact generic 401 body. The Go worker wraps only
+// protected handlers, so unknown paths and public routes are not gated; keep
+// before_routing=false to match. An empty token is the common runtime's dev
+// mode/pass-through, like authMiddleware when no API_TOKEN env is configured.
+inline ol::worker_runtime::ApiAuth make_api_auth(const CppWorkerConfig& config) {
+    return ol::worker_runtime::ApiAuth(
+        config.api_token,
+        ol::worker_runtime::ApiAuthOrder::bearer_first,
+        false,
+        ol::worker_runtime::UnauthorizedFormat::generic);
+}
+
+// Native cppworker adapter: public health aliases, the public version/identity
+// route, opt-in outbound balancer self-registration, and the Stage 1b minimal
+// model/engine surfaces. The engine service is owned by the adapter; model
+// load/unload is explicit and at most one model is loaded. Stage 2a adds a
+// single-worker bounded generation queue and Stage 2b adds NDJSON streaming on
+// that same worker: when the engine is available, POST /api/generate returns
+// AsyncResponse for stream=false or StreamResponse for stream=true. There is
+// no multi-slot scheduler, RPC, OpenAI/Ollama chat or full Go parity.
+class CppWorkerAdapter final : public ol::worker_runtime::WorkerAdapter {
+public:
+    explicit CppWorkerAdapter(CppWorkerConfig config = {},
+                              CppWorkerState state = {});
+    ~CppWorkerAdapter() override;
+
+    std::string name() const override;
+
+    // Registers:
+    //   GET  /health, /api/health, /api/v1/cppworker/health, /api/version
+    //   GET  /api/tags, GET /api/show, POST /api/generate
+    //   POST /api/models/load, POST /api/models/unload (auth.wrap)
+    // POST /api/generate is a dispatch route: stream=false uses AsyncResponse,
+    // stream=true uses StreamResponse/NDJSON on the same worker. When the engine
+    // is unavailable there is no worker/queue and the route returns an explicit
+    // 503 Response. Like Go cppworker, only the load/unload admin handlers use
+    // authMiddleware; the public list/show/generate routes are not wrapped.
+    // With OL_CPPWORKER_ENABLE_LLAMA=OFF (or engine disabled) the engine routes
+    // return 503.
+    void register_routes(ol::worker_runtime::Router& router,
+                         const ol::worker_runtime::ApiAuth& auth) override;
+
+    // Starts/stops the optional balancer registration session. stop() drains
+    // the generation worker (cancels queued jobs, waits for the active one),
+    // then unloads any engine model through the owned service. Registration
+    // never alters route auth policy.
+    void start() override;
+    void stop() noexcept override;
+
+    const CppWorkerConfig& config() const noexcept;
+    CppWorkerState snapshot() const;
+
+private:
+    ol::worker_runtime::Response handle_health(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_version(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_tags(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_show(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_load_model(
+        const ol::worker_runtime::Request& request);
+    ol::worker_runtime::Response handle_unload_model(
+        const ol::worker_runtime::Request& request);
+    ol::worker_runtime::DispatchResult handle_generate_dispatch(
+        const ol::worker_runtime::Request& request);
+    ol::worker_runtime::Response make_generate_response(
+        const EngineGenerateRequest& request);
+    std::string reported_version() const;
+
+    CppWorkerConfig config_;
+    CppWorkerState state_;
+    mutable std::mutex state_mutex_;
+    std::unique_ptr<ol::worker_runtime::RegistrationSession> registration_;
+    std::unique_ptr<EngineService> engine_service_;
+    std::shared_ptr<GenerationScheduler> generation_scheduler_;
+};
+
+} // namespace ol::adapters::cppworker

@@ -1,0 +1,316 @@
+// Standalone native cppworker composition root (R1118 Stage 1/2b).
+//
+// This is intentionally a thin composition root: the adapter owns HTTP routes,
+// engine service, generation scheduler and the common runtime owns transport,
+// auth and lifecycle. Configuration is explicit (CLI or documented env); the
+// Go worker remains the reference/fallback until native parity is proven.
+
+#include "ol/adapters/cppworker/cppworker_adapter.hpp"
+
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/signal_set.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using ol::adapters::cppworker::CppWorkerAdapter;
+using ol::adapters::cppworker::CppWorkerConfig;
+using ol::adapters::cppworker::CppWorkerEngineConfig;
+using ol::adapters::cppworker::CppWorkerModelSpec;
+using ol::adapters::cppworker::CppWorkerState;
+
+constexpr const char* kDefaultHost = "127.0.0.1";
+constexpr std::uint16_t kDefaultPort = 18092;
+constexpr std::uint32_t kDefaultCtxSize = 512;
+constexpr std::uint32_t kDefaultBatchSize = 2048;
+constexpr std::uint32_t kDefaultUBatchSize = 512;
+constexpr std::uint32_t kDefaultMaxTokens = 32;
+
+std::string env_string(const char* name) {
+    const char* value = std::getenv(name);
+    return value == nullptr ? std::string{} : std::string(value);
+}
+
+bool parse_u64(const std::string& text, std::uint64_t& out) {
+    if (text.empty()) return false;
+    std::size_t used = 0;
+    try {
+        const unsigned long long value = std::stoull(text, &used, 10);
+        if (used != text.size()) return false;
+        out = static_cast<std::uint64_t>(value);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parse_u32(const std::string& text, std::uint32_t& out) {
+    std::uint64_t value = 0;
+    if (!parse_u64(text, value) || value > 0xffffffffULL) return false;
+    out = static_cast<std::uint32_t>(value);
+    return true;
+}
+
+bool parse_i32(const std::string& text, std::int32_t& out) {
+    if (text.empty()) return false;
+    std::size_t used = 0;
+    try {
+        const long long value = std::stoll(text, &used, 10);
+        if (used != text.size() || value < -2147483648LL || value > 2147483647LL)
+            return false;
+        out = static_cast<std::int32_t>(value);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parse_u16(const std::string& text, std::uint16_t& out) {
+    std::uint32_t value = 0;
+    if (!parse_u32(text, value) || value > 65535U) return false;
+    out = static_cast<std::uint16_t>(value);
+    return true;
+}
+
+void print_usage(std::ostream& out) {
+    out << "native cppworker (R1118 Stage 2b)\n"
+           "Usage: ol_cppworker [options]\n"
+           "\n"
+           "Connection:\n"
+           "  --host <addr>             listener host (env CPPWORKER_HOST; default 127.0.0.1)\n"
+           "  --port <n>                listener port (env CPPWORKER_PORT; default 18092)\n"
+           "  --api-token <token>       inbound admin token (env CPPWORKER_API_TOKEN, API_TOKEN)\n"
+           "\n"
+           "Model catalog (explicit; no implicit host/model discovery):\n"
+           "  --model <name=path>       add a local model (repeatable)\n"
+           "  --models-dir <dir>        add every *.gguf below dir (env CPPWORKER_MODELS_DIR)\n"
+           "  --default-model <name>    default for requests without a model (env CPPWORKER_DEFAULT_MODEL)\n"
+           "\n"
+           "Engine (CPU default; explicit offload only):\n"
+           "  --n-gpu-layers <n>        llama.cpp GPU layers; -1 = all (env CPPWORKER_GPU_LAYERS; default 0)\n"
+           "  --ctx-size <n>            n_ctx (env CPPWORKER_CTX_SIZE; default 512)\n"
+           "  --batch-size <n>          n_batch (env CPPWORKER_BATCH_SIZE; default 2048)\n"
+           "  --ubatch-size <n>         n_ubatch (default 512)\n"
+           "  --parallel <n>            n_seq_max (env CPPWORKER_N_PARALLEL; default 1)\n"
+           "  --threads <n>             n_threads (env CPPWORKER_N_THREADS; default 0)\n"
+           "  --threads-batch <n>       n_threads_batch (default 0)\n"
+           "  --default-max-tokens <n>  default max tokens when request omits it (default 32)\n"
+           "  --queue-limit <n>         waiting generation queue (default 0 = one active, no waiters)\n"
+           "\n"
+           "Other:\n"
+           "  --help                    show this help and exit\n"
+           "  --version                 show native adapter version marker and exit\n";
+}
+
+struct Options {
+    std::string host = kDefaultHost;
+    std::uint16_t port = kDefaultPort;
+    std::string api_token;
+    std::vector<CppWorkerModelSpec> models;
+    std::string default_model;
+    std::int32_t n_gpu_layers = 0;
+    std::uint32_t n_ctx = kDefaultCtxSize;
+    std::uint32_t n_batch = kDefaultBatchSize;
+    std::uint32_t n_ubatch = kDefaultUBatchSize;
+    std::uint32_t n_seq_max = 1;
+    std::int32_t n_threads = 0;
+    std::int32_t n_threads_batch = 0;
+    std::uint32_t default_max_tokens = kDefaultMaxTokens;
+    std::uint32_t queue_limit = 0;
+    bool help = false;
+    bool version = false;
+};
+
+void add_model(Options& options, const std::string& spec);
+void add_models_from_directory(Options& options, const std::string& directory);
+
+void apply_env_defaults(Options& options) {
+    if (const std::string v = env_string("CPPWORKER_HOST"); !v.empty()) options.host = v;
+    if (const std::string v = env_string("CPPWORKER_PORT"); !v.empty()) {
+        if (!parse_u16(v, options.port)) throw std::invalid_argument("invalid CPPWORKER_PORT: " + v);
+    }
+    std::string token = env_string("CPPWORKER_API_TOKEN");
+    if (token.empty()) token = env_string("API_TOKEN");
+    if (!token.empty()) options.api_token = token;
+    if (const std::string v = env_string("CPPWORKER_DEFAULT_MODEL"); !v.empty()) {
+        options.default_model = v;
+    }
+    if (const std::string v = env_string("CPPWORKER_GPU_LAYERS"); !v.empty()) {
+        if (!parse_i32(v, options.n_gpu_layers)) throw std::invalid_argument("invalid CPPWORKER_GPU_LAYERS: " + v);
+    }
+    if (const std::string v = env_string("CPPWORKER_CTX_SIZE"); !v.empty()) {
+        if (!parse_u32(v, options.n_ctx)) throw std::invalid_argument("invalid CPPWORKER_CTX_SIZE: " + v);
+    }
+    if (const std::string v = env_string("CPPWORKER_BATCH_SIZE"); !v.empty()) {
+        if (!parse_u32(v, options.n_batch)) throw std::invalid_argument("invalid CPPWORKER_BATCH_SIZE: " + v);
+    }
+    if (const std::string v = env_string("CPPWORKER_N_PARALLEL"); !v.empty()) {
+        if (!parse_u32(v, options.n_seq_max)) throw std::invalid_argument("invalid CPPWORKER_N_PARALLEL: " + v);
+    }
+    if (const std::string v = env_string("CPPWORKER_N_THREADS"); !v.empty()) {
+        if (!parse_i32(v, options.n_threads)) throw std::invalid_argument("invalid CPPWORKER_N_THREADS: " + v);
+    }
+    if (const std::string v = env_string("CPPWORKER_MODELS_DIR"); !v.empty()) {
+        add_models_from_directory(options, v);
+    }
+    if (const std::string v = env_string("CPPWORKER_MODEL_NAME"); !v.empty()) {
+        const std::string path = env_string("CPPWORKER_MODEL_PATH");
+        if (!path.empty()) options.models.push_back({v, path});
+    }
+}
+
+void add_model(Options& options, const std::string& spec) {
+    const std::size_t eq = spec.find('=');
+    if (eq == std::string::npos || eq == 0 || eq + 1 >= spec.size()) {
+        throw std::invalid_argument("--model expects name=path, got: " + spec);
+    }
+    const std::string name = spec.substr(0, eq);
+    const std::string path = spec.substr(eq + 1);
+    for (const auto& existing : options.models) {
+        if (existing.name == name) {
+            throw std::invalid_argument("duplicate model name: " + name);
+        }
+    }
+    options.models.push_back({name, path});
+}
+
+void add_models_from_directory(Options& options, const std::string& directory) {
+    std::error_code ec;
+    std::filesystem::directory_iterator it(directory, ec);
+    if (ec) throw std::invalid_argument("cannot read models directory: " + directory + ": " + ec.message());
+    std::vector<std::pair<std::string, std::string>> found;
+    for (const auto& entry : it) {
+        if (!entry.is_regular_file(ec) || ec) continue;
+        std::string name = entry.path().filename().string();
+        if (name.size() < 5) continue;
+        std::string lower = name;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower.size() < 5 || lower.substr(lower.size() - 5) != ".gguf") continue;
+        found.emplace_back(name.substr(0, name.size() - 5), entry.path().string());
+    }
+    std::sort(found.begin(), found.end());
+    for (const auto& [name, path] : found) add_model(options, name + "=" + path);
+}
+
+Options parse_options(int argc, char** argv) {
+    Options options;
+    apply_env_defaults(options);
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        auto value = [&](const char* flag) -> std::string {
+            if (i + 1 >= argc) throw std::invalid_argument(std::string("missing value for ") + flag);
+            return argv[++i];
+        };
+        if (arg == "--help" || arg == "-h") { options.help = true; }
+        else if (arg == "--version") { options.version = true; }
+        else if (arg == "--host") { options.host = value("--host"); }
+        else if (arg == "--port") {
+            if (!parse_u16(value("--port"), options.port)) throw std::invalid_argument("invalid --port");
+        } else if (arg == "--api-token") { options.api_token = value("--api-token"); }
+        else if (arg == "--model") { add_model(options, value("--model")); }
+        else if (arg == "--models-dir") {
+            add_models_from_directory(options, value("--models-dir"));
+        } else if (arg == "--default-model") { options.default_model = value("--default-model"); }
+        else if (arg == "--n-gpu-layers") {
+            if (!parse_i32(value("--n-gpu-layers"), options.n_gpu_layers)) throw std::invalid_argument("invalid --n-gpu-layers");
+        } else if (arg == "--ctx-size") {
+            if (!parse_u32(value("--ctx-size"), options.n_ctx)) throw std::invalid_argument("invalid --ctx-size");
+        } else if (arg == "--batch-size") {
+            if (!parse_u32(value("--batch-size"), options.n_batch)) throw std::invalid_argument("invalid --batch-size");
+        } else if (arg == "--ubatch-size") {
+            if (!parse_u32(value("--ubatch-size"), options.n_ubatch)) throw std::invalid_argument("invalid --ubatch-size");
+        } else if (arg == "--parallel") {
+            if (!parse_u32(value("--parallel"), options.n_seq_max)) throw std::invalid_argument("invalid --parallel");
+        } else if (arg == "--threads") {
+            if (!parse_i32(value("--threads"), options.n_threads)) throw std::invalid_argument("invalid --threads");
+        } else if (arg == "--threads-batch") {
+            if (!parse_i32(value("--threads-batch"), options.n_threads_batch)) throw std::invalid_argument("invalid --threads-batch");
+        } else if (arg == "--default-max-tokens") {
+            if (!parse_u32(value("--default-max-tokens"), options.default_max_tokens)) throw std::invalid_argument("invalid --default-max-tokens");
+        } else if (arg == "--queue-limit") {
+            if (!parse_u32(value("--queue-limit"), options.queue_limit)) throw std::invalid_argument("invalid --queue-limit");
+        } else {
+            throw std::invalid_argument("unknown option: " + arg);
+        }
+    }
+    if (options.default_model.empty() && options.models.size() == 1) {
+        options.default_model = options.models.front().name;
+    }
+    return options;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Options options;
+    try {
+        options = parse_options(argc, argv);
+        if (options.help) { print_usage(std::cout); return 0; }
+        if (options.version) { std::cout << "native-cppworker stage2b\n"; return 0; }
+        std::set<std::string> names;
+        for (const auto& model : options.models) {
+            if (model.name.empty() || model.path.empty()) throw std::invalid_argument("empty model name/path");
+            if (!names.insert(model.name).second) throw std::invalid_argument("duplicate model name: " + model.name);
+        }
+        if (!options.default_model.empty() && !names.count(options.default_model)) {
+            throw std::invalid_argument("--default-model is not in the model catalog: " + options.default_model);
+        }
+        if (options.host.empty()) throw std::invalid_argument("--host must not be empty");
+    } catch (const std::exception& error) {
+        std::cerr << "ol_cppworker: " << error.what() << "\n";
+        print_usage(std::cerr);
+        return 2;
+    }
+
+    CppWorkerConfig config;
+    config.api_token = options.api_token;
+    config.engine.enabled = !options.models.empty();
+    config.engine.models = options.models;
+    config.engine.default_model = options.default_model;
+    config.engine.n_gpu_layers = options.n_gpu_layers;
+    config.engine.n_ctx = options.n_ctx;
+    config.engine.n_batch = options.n_batch;
+    config.engine.n_ubatch = options.n_ubatch;
+    config.engine.n_seq_max = options.n_seq_max;
+    config.engine.n_threads = options.n_threads;
+    config.engine.n_threads_batch = options.n_threads_batch;
+    config.engine.default_max_tokens = options.default_max_tokens;
+    config.engine.generation_queue_limit = options.queue_limit;
+
+    try {
+        boost::asio::io_context io;
+        ol::worker_runtime::HttpServerOptions server_options;
+        server_options.host = options.host;
+        server_options.port = options.port;
+        auto adapter = std::make_unique<CppWorkerAdapter>(config, CppWorkerState{});
+        ol::worker_runtime::WorkerRuntime runtime(
+            io, server_options, ol::adapters::cppworker::make_api_auth(config),
+            std::unique_ptr<ol::worker_runtime::WorkerAdapter>(std::move(adapter)));
+        boost::asio::signal_set signals(io, SIGINT, SIGTERM);
+        signals.async_wait([&runtime](const boost::system::error_code& error, int) {
+            if (!error) runtime.stop();
+        });
+        runtime.start();
+        std::cerr << "native cppworker listening on " << options.host << ":"
+                  << runtime.port() << " (engine "
+                  << (config.engine.enabled ? "enabled" : "disabled") << ")\n";
+        io.run();
+        runtime.stop();
+    } catch (const std::exception& error) {
+        std::cerr << "ol_cppworker: " << error.what() << "\n";
+        return 1;
+    }
+    return 0;
+}

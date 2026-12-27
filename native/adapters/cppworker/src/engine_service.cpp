@@ -231,12 +231,44 @@ EngineShowResult EngineService::show(const std::string& requested_name) const {
     return result;
 }
 
-EngineOperationResult EngineService::load(const std::string& requested_name,
-                                          const std::string& requested_path) {
+EngineOperationResult EngineService::load(
+    const std::string& requested_name, const std::string& requested_path,
+    const EngineLoadOptions& options) {
     EngineOperationResult result;
     if (!impl_->available) {
         result.status = EngineServiceStatus::unavailable;
         result.error = impl_->unavailable_error;
+        return result;
+    }
+
+    if (options.n_ctx.has_value() && *options.n_ctx == 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "n_ctx must be greater than zero";
+        return result;
+    }
+    if (options.n_batch.has_value() && *options.n_batch == 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "n_batch must be greater than zero";
+        return result;
+    }
+    if (options.n_ubatch.has_value() && *options.n_ubatch == 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "n_ubatch must be greater than zero";
+        return result;
+    }
+    if (options.n_seq_max.has_value() && *options.n_seq_max == 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "n_seq_max must be greater than zero";
+        return result;
+    }
+    if (options.n_threads.has_value() && *options.n_threads < 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "n_threads must not be negative";
+        return result;
+    }
+    if (options.n_threads_batch.has_value() && *options.n_threads_batch < 0) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "n_threads_batch must not be negative";
         return result;
     }
 
@@ -315,14 +347,24 @@ EngineOperationResult EngineService::load(const std::string& requested_name,
 
     LlamaEngineConfig engine_config;
     engine_config.model_path = model->path;
-    engine_config.n_gpu_layers = impl_->config.n_gpu_layers;
+    engine_config.n_gpu_layers =
+        options.n_gpu_layers.value_or(impl_->config.n_gpu_layers);
     engine_config.check_tensors = impl_->config.check_tensors;
-    engine_config.n_ctx = impl_->config.n_ctx;
-    engine_config.n_batch = impl_->config.n_batch;
-    engine_config.n_ubatch = impl_->config.n_ubatch;
-    engine_config.n_seq_max = impl_->config.n_seq_max;
-    engine_config.n_threads = impl_->config.n_threads;
-    engine_config.n_threads_batch = impl_->config.n_threads_batch;
+    engine_config.n_ctx = options.n_ctx.value_or(impl_->config.n_ctx);
+    engine_config.n_batch =
+        options.n_batch.value_or(impl_->config.n_batch);
+    engine_config.n_ubatch =
+        options.n_ubatch.value_or(impl_->config.n_ubatch);
+    if (!options.n_ubatch.has_value() && options.n_batch.has_value() &&
+        engine_config.n_ubatch > engine_config.n_batch) {
+        engine_config.n_ubatch = engine_config.n_batch;
+    }
+    engine_config.n_seq_max =
+        options.n_seq_max.value_or(impl_->config.n_seq_max);
+    engine_config.n_threads =
+        options.n_threads.value_or(impl_->config.n_threads);
+    engine_config.n_threads_batch =
+        options.n_threads_batch.value_or(impl_->config.n_threads_batch);
 
     auto engine = std::make_unique<LlamaEngine>(std::move(engine_config));
     std::string load_error;

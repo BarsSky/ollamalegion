@@ -86,8 +86,10 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `size_vram`), `/v1/models`, `/api/info` (подмножество: identity/engine/
   loadedModels/uptime, без GPU/net/perf), `POST /api/show`, базовый текстовый
   `/api/chat` (template/fallback, non-stream/NDJSON) и `/v1/chat/completions`
-  (OpenAI JSON/SSE) и `/v1/completions` (text/SSE); нет tools/reasoning/structured
-  parser, cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
+  (OpenAI JSON/SSE) и `/v1/completions` (text/SSE), а также
+  `/api/models/load-with-params` (subset: gpuLayers/contextSize/contextPerSeq/
+  batchSize/parallel/nThreads); нет tools/reasoning/structured parser,
+  cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -305,8 +307,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Stage 1b: `/api/tags`, минимальный `/api/show`, auth-protected
   `/api/models/load|unload`, `/api/generate` greedy non-stream, engine health;
   opt-in CTest **5/5** MSVC/MinGW на tiny GGUF.
-- [ ] Полный model registry/profiles/lazy auto-load/reload; `/api/models`/
-  `/api/ps`/`/api/info`; Go-exact `/api/show` (POST) и полный формат ответов.
+- [ ] Полный model registry/profiles/lazy auto-load/reload; `/api/info` full;
+  Go-exact `/api/show` response и полный формат `/api/models`; расширенные
+  поля `load-with-params`.
 - [x] Stage 2b: один NDJSON streaming-путь для `/api/generate` на одном
   worker-е, pre-header reservation, admin gate; opt-in CTest 6/6 по README
   (в этой проверке native-тесты не перезапускались).
@@ -341,6 +344,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   chunks + `[DONE]`; echo/logprobs/best_of/suffix/stop/n!=1 явно `501`.
   MinGW default CTest 3/3, MSVC route test и standalone non-stream/SSE smoke
   прошли.
+- [x] `POST /api/models/load-with-params` (auth): explicit subset
+  `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`,
+  `nThreads`; per-load overrides в `EngineService`; unsupported semantic fields
+  (`slotPlan`, `operatorLoad`, advanced, profiles и т.п.) — явный `501`;
+  MinGW default CTest 3/3 и MSVC route test (batchSize=8 проверен через show)
+  прошли. Полный model registry/profiles/lazy/reload ещё нет.
 - [ ] cancel по disconnect, таймауты, полный OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.
 

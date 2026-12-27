@@ -588,6 +588,35 @@ void test_available_engine(const std::string& model_path,
                  http::status::not_found, "unload already unloaded",
                  "not loaded");
 
+    response = post_json(router, "/api/models/load-with-params",
+                         json{{"name", "tiny"},
+                              {"contextSize", 256},
+                              {"batchSize", 8},
+                              {"nThreads", 1}},
+                         bearer_headers());
+    expect_status(response, http::status::ok,
+                  "POST /api/models/load-with-params");
+    const json loaded_params =
+        parse_json(response, "POST /api/models/load-with-params");
+    check(loaded_params.at("status") == "loaded" &&
+              loaded_params.at("name") == "tiny",
+          "load-with-params must load the model");
+    response = call(router, http::verb::get, "/api/show?name=tiny");
+    expect_status(response, http::status::ok,
+                  "GET /api/show after load-with-params");
+    check(parse_json(response, "GET /api/show after load-with-params")
+                  .at("metadata").at("n_batch") == 8,
+          "load-with-params must apply batchSize");
+    response = post_json(router, "/api/models/load-with-params",
+                         json{{"name", "tiny"}, {"slotPlan", json::object()}},
+                         bearer_headers());
+    expect_status(response, http::status::not_implemented,
+                  "load-with-params unsupported field");
+    response = post_json(router, "/api/models/unload", json{{"name", "tiny"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok,
+                  "unload after load-with-params");
+
     expect_error(post_json(router, "/api/models/load",
                            json{{"name", "broken"}}, bearer_headers()),
                  http::status::internal_server_error, "load broken model",

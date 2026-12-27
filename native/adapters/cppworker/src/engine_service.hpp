@@ -75,6 +75,16 @@ struct EngineShowResult {
     EngineModelMetadata metadata;
 };
 
+struct EngineLoadOptions {
+    std::optional<std::int32_t> n_gpu_layers;
+    std::optional<std::uint32_t> n_ctx;
+    std::optional<std::uint32_t> n_batch;
+    std::optional<std::uint32_t> n_ubatch;
+    std::optional<std::uint32_t> n_seq_max;
+    std::optional<std::int32_t> n_threads;
+    std::optional<std::int32_t> n_threads_batch;
+};
+
 struct EngineOperationResult {
     EngineServiceStatus status = EngineServiceStatus::failed;
     std::string error;
@@ -144,8 +154,10 @@ public:
     EngineServiceHealth health() const;
     EngineModelListResult list_models() const;
     EngineShowResult show(const std::string& requested_name) const;
-    EngineOperationResult load(const std::string& requested_name,
-                               const std::string& requested_path);
+    EngineOperationResult load(
+        const std::string& requested_name,
+        const std::string& requested_path,
+        const EngineLoadOptions& options = {});
     EngineOperationResult unload(const std::string& requested_name);
     // Nonblocking preflight used by the async route before enqueueing. It
     // mirrors generate()'s availability/prompt/model/max-token/loaded-state

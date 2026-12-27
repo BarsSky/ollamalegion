@@ -1230,6 +1230,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 auth.wrap([this](const Request& request) {
                     return handle_load_model(request);
                 }));
+    router.post("/api/models/load-with-params",
+                auth.wrap([this](const Request& request) {
+                    return handle_load_with_params(request);
+                }));
     router.post("/api/models/unload",
                 auth.wrap([this](const Request& request) {
                     return handle_unload_model(request);
@@ -1607,6 +1611,150 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         {"status", result.already_loaded ? "already_loaded" : "loaded"},
         {"name", result.name},
         {"model", result.name},
+    });
+}
+
+Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+
+    std::string name;
+    bool has_name = false;
+    if (!read_json_alias(body, name, has_name, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!has_name || name.empty()) {
+        return error_response(http::status::bad_request,
+                              "'name' is required and must not be empty");
+    }
+    std::string path;
+    bool has_path = false;
+    if (!read_string_field(body, "path", has_path, path, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (has_path && path.empty()) {
+        return error_response(http::status::bad_request,
+                              "'path' must not be empty");
+    }
+
+    const std::vector<std::string> unsupported_fields = {
+        "plan_id", "tensorSplit", "flashAttn", "numa", "useMmap",
+        "kvCacheType", "placementPolicy", "splitMode", "overrideTensor",
+        "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
+        "enableReasoning", "mmprojPath", "advanced", "slotPlan", "operatorLoad"};
+    for (const auto& field : unsupported_fields) {
+        if (body.contains(field) && !body.at(field).is_null()) {
+            return error_response(
+                http::status::not_implemented,
+                "load-with-params field '" + field +
+                    "' is not implemented by the native worker yet");
+        }
+    }
+
+    EngineLoadOptions options;
+    if (body.contains("gpuLayers")) {
+        const auto& value = body.at("gpuLayers");
+        if (!value.is_number_integer()) {
+            return error_response(http::status::bad_request,
+                                  "'gpuLayers' must be an integer");
+        }
+        const std::int64_t requested = value.get<std::int64_t>();
+        if (requested < std::numeric_limits<std::int32_t>::min() ||
+            requested > std::numeric_limits<std::int32_t>::max()) {
+            return error_response(http::status::bad_request,
+                                  "'gpuLayers' is out of range");
+        }
+        options.n_gpu_layers = static_cast<std::int32_t>(requested);
+    }
+    const auto read_positive_option = [&](const char* field,
+                                          std::optional<std::uint32_t>& out) {
+        if (!body.contains(field)) return true;
+        std::uint32_t value = 0;
+        if (!parse_positive_u32(body.at(field), field, value, error)) {
+            return false;
+        }
+        out = value;
+        return true;
+    };
+    if (!read_positive_option("contextSize", options.n_ctx) ||
+        !read_positive_option("contextPerSeq", options.n_ctx) ||
+        !read_positive_option("batchSize", options.n_batch) ||
+        !read_positive_option("parallel", options.n_seq_max)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (body.contains("contextSize") && body.contains("contextPerSeq")) {
+        return error_response(http::status::bad_request,
+                              "'contextSize' and 'contextPerSeq' are mutually exclusive");
+    }
+    if (body.contains("contextPerSeq")) {
+        const std::uint64_t parallel =
+            body.contains("parallel") ? options.n_seq_max.value_or(1) : 1;
+        const std::uint64_t product =
+            static_cast<std::uint64_t>(*options.n_ctx) * parallel;
+        const std::uint64_t padded = ((product + 255) / 256) * 256;
+        if (padded > std::numeric_limits<std::uint32_t>::max()) {
+            return error_response(http::status::bad_request,
+                                  "contextPerSeq * parallel is out of range");
+        }
+        options.n_ctx = static_cast<std::uint32_t>(padded);
+    }
+    if (body.contains("nThreads")) {
+        const auto& value = body.at("nThreads");
+        if (!value.is_number_integer()) {
+            return error_response(http::status::bad_request,
+                                  "'nThreads' must be an integer");
+        }
+        const std::int64_t requested = value.get<std::int64_t>();
+        if (requested < 0 ||
+            requested > std::numeric_limits<std::int32_t>::max()) {
+            return error_response(http::status::bad_request,
+                                  "'nThreads' must be a non-negative 32-bit integer");
+        }
+        options.n_threads = static_cast<std::int32_t>(requested);
+    }
+
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    switch (generation_scheduler_->try_begin_admin()) {
+        case GenerationAdminStatus::acquired:
+            break;
+        case GenerationAdminStatus::busy:
+            return error_response(
+                http::status::conflict,
+                "engine is busy with a queued or running generation or another model operation; retry later");
+        case GenerationAdminStatus::stopping:
+            return error_response(http::status::service_unavailable,
+                                  "worker is stopping");
+    }
+    AdminOperationGuard admin_guard(*generation_scheduler_);
+
+    const EngineOperationResult result =
+        engine_service_->load(name, path, options);
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to load model");
+    }
+    json applied = json::object();
+    if (options.n_ctx) applied["contextSize"] = *options.n_ctx;
+    if (options.n_batch) applied["batchSize"] = *options.n_batch;
+    if (options.n_seq_max) applied["parallel"] = *options.n_seq_max;
+    if (options.n_gpu_layers) applied["gpuLayers"] = *options.n_gpu_layers;
+    if (options.n_threads) applied["nThreads"] = *options.n_threads;
+    return ok_json(json{
+        {"status", result.already_loaded ? "already_loaded" : "loaded"},
+        {"name", result.name},
+        {"model", result.name},
+        {"applied", applied},
     });
 }
 

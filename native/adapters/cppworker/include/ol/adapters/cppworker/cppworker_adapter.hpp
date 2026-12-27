@@ -217,6 +217,8 @@ private:
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_unload_model(
         const ol::worker_runtime::Request& request);
+    ol::worker_runtime::Response handle_load_with_params(
+        const ol::worker_runtime::Request& request);
     ol::worker_runtime::DispatchResult handle_generate_dispatch(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::DispatchResult handle_chat_dispatch(

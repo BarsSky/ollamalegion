@@ -1,20 +1,16 @@
 # Глобальное исключение бэкенда: план до включения
 
 **Дата:** 2026-12-26
-**Статус:** P0 shadow-классификация (R1196/R1197/R1199); P1 (R1198, R1199);
-P2 (R1200, R1201, R1205 image/media VRAM pools); P3 начат (R1202);
-P4 (R1203 client inventory, R1204 background schedulers, R1206 model
-presence/catalog, R1209 split llama observation/client lists); P3 drain-путь
-подтверждён unit-тестом R1207; P5 rollback-флаг R1208
-(`LB_BACKEND_DISABLED_SCOPE=selection`, default global); R1210 geometry/KV
-eligibility (size/layers/KVPlan/coldLoad/window/presence); R1211 cluster
-physical/eligible capacity totals; R1212 shared-GPU dedup; R1213 немедленный
-layout-reconcile после toggle (capacity plans видят новый donor set); R1214
-документация feature-switch и live-проверка imageworker (disabled/shadow/client
-list/restore); R1215 full-suite fixes (env passthrough и R1120 lock-free size/
-geometry); R1216 disabled donor не поднимается как producer и не
-перезапускается layout-heal; необходим live-прогон на реальном доноре
-(отдельное решение) и финальный аудит.
+**Статус (2026-12-27, закрыто):** P0 shadow/audit — R1196/R1197/R1199;
+P1 data-plane/sticky/WebUI — R1198/R1199; P2 capacity/placement/geometry/
+shared-GPU — R1200/R1201/R1205/R1210/R1211/R1212; P3 donor/layout/drain —
+R1202/R1207/R1213/R1216; P4 client/background/observation split —
+R1203/R1204/R1206/R1209; P5 global default + `LB_BACKEND_DISABLED_SCOPE=selection`
+rollback — R1208/R1214/R1215. Финальный full suite: `balancer`, `api`,
+`backendgroup`, `pkg/types` — pass. Live: shadow/roles, eligible capacity,
+imageworker disable→client list empty→restore. Реальный донор **не
+переключался** — по условию оператора live-переключение второго стенда
+остаётся отдельным решением; путь drain подтверждён unit R1207.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

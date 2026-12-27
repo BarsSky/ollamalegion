@@ -6,6 +6,13 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1217: backend exclusion final audit, 2026-12-27]
+
+- Full test suite on R1216: balancer/api/backendgroup/pkg/types pass.
+- Docs gates and feature-switch steward pass.
+- Plan status closed; live real-donor toggle intentionally left to a separate
+  operator decision; unit drain tests R1202/R1207 cover the path.
+
 ## [Unreleased — R1216: backend exclusion P3 disabled donor node/heal guards, 2026-12-27]
 
 - `EnsureRPCNodeServing` does not start/keep a disabled donor as a layout

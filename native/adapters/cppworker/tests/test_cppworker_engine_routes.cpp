@@ -1616,6 +1616,27 @@ void test_create_alias(const std::string& model_path) {
     expect_status(response, http::status::ok, "show created alias");
     check(parse_json(response, "show created alias").at("loaded") == true,
           "created alias must load and show as loaded");
+    response = post_json(router, "/api/models/unload",
+                         json{{"name", "tiny-created"}}, bearer_headers());
+    expect_status(response, http::status::ok, "unload created alias");
+    response = post_json(router, "/api/delete",
+                         json{{"name", "tiny-created"}}, bearer_headers());
+    expect_status(response, http::status::ok, "delete alias");
+    const json deleted =
+        parse_json(response, "delete alias");
+    check(deleted.at("status") == "deleted" &&
+              deleted.at("alias") == true &&
+              !std::filesystem::exists(temp_dir /
+                                       "tiny-created.gguf.json") &&
+              std::filesystem::exists(temp_dir / "tiny_llama.gguf"),
+          "delete alias must remove only the sidecar");
+    response = call(router, http::verb::get, "/api/tags");
+    bool still_present = false;
+    for (const auto& model :
+         parse_json(response, "tags after alias delete").at("models")) {
+        if (model.at("name") == "tiny-created") still_present = true;
+    }
+    check(!still_present, "deleted alias must vanish from tags");
     adapter.stop();
     std::error_code error;
     std::filesystem::remove_all(temp_dir, error);

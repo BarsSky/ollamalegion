@@ -290,6 +290,9 @@ public:
     // Rescan sidecar aliases and append newly discovered ones. Returns the
     // number of aliases added; existing entries and the loaded model are kept.
     std::size_t refresh_aliases();
+    // Removes one known alias from the in-memory catalog (the caller removes
+    // the sidecar file first). Returns false when the alias is unknown.
+    bool remove_alias(const std::string& name);
     EngineShowResult show(const std::string& requested_name) const;
     EngineOperationResult load(
         const std::string& requested_name,

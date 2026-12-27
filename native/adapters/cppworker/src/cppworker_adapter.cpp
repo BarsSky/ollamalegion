@@ -3174,6 +3174,14 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 auth.wrap([this](const Request& request) {
                     return handle_create_alias(request);
                 }));
+    router.post("/api/delete",
+                auth.wrap([this](const Request& request) {
+                    return handle_delete_model(request);
+                }));
+    router.post("/api/models/delete",
+                auth.wrap([this](const Request& request) {
+                    return handle_delete_model(request);
+                }));
     router.get("/api/tags", [this](const Request& request) {
         return handle_tags(request);
     });
@@ -3596,6 +3604,98 @@ Response CppWorkerAdapter::handle_rpc_server_log(
         {"lines", json::array()},
         {"note", "rpc-server is not configured in the native worker"},
     });
+}
+
+Response CppWorkerAdapter::handle_delete_model(const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    std::string name;
+    bool has_query_name = false;
+    std::string error;
+    if (!read_query_alias(request, name, has_query_name, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!request.body().empty()) {
+        json body;
+        if (!parse_json_object(request.body(), body, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        std::string body_name;
+        bool has_body_name = false;
+        if (!read_json_alias(body, body_name, has_body_name, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        if (has_body_name) {
+            if (has_query_name && name != body_name) {
+                return error_response(http::status::bad_request,
+                                      "'name' and 'model' values must match");
+            }
+            name = body_name;
+            has_query_name = true;
+        }
+    }
+    if (!has_query_name || name.empty()) {
+        return error_response(http::status::bad_request,
+                              "name is required (JSON body or ?name= query)");
+    }
+    const std::vector<EngineAliasInfo> aliases = engine_service_->aliases();
+    const EngineAliasInfo* found = nullptr;
+    for (const auto& alias : aliases) {
+        if (alias.name == name) {
+            found = &alias;
+            break;
+        }
+    }
+    if (found == nullptr) {
+        bool configured = false;
+        const EngineModelListResult list = engine_service_->list_models();
+        if (list.status == EngineServiceStatus::ok) {
+            for (const auto& entry : list.models) {
+                if (entry.name == name && entry.loaded) {
+                    return error_response(
+                        http::status::conflict,
+                        "model is loaded; unload it before deleting: " + name);
+                }
+                if (entry.name == name) configured = true;
+            }
+        }
+        if (configured) {
+            return error_response(
+                http::status::not_implemented,
+                "deleting configured GGUF models is not implemented; only alias deletion is supported");
+        }
+        return error_response(http::status::not_found,
+                              "model or alias not found: " + name);
+    }
+    const EngineServiceHealth health = engine_service_->health();
+    if (health.loaded && health.loaded_model == name) {
+        return error_response(
+            http::status::conflict,
+            "model is loaded; unload it before deleting: " + name);
+    }
+    if (config_.engine.models_dir.empty()) {
+        return error_response(http::status::service_unavailable,
+                              "models directory is not configured");
+    }
+    const std::filesystem::path sidecar =
+        std::filesystem::path(config_.engine.models_dir) /
+        (name + ".gguf.json");
+    std::error_code remove_error;
+    std::filesystem::remove(sidecar, remove_error);
+    if (remove_error) {
+        return error_response(http::status::internal_server_error,
+                              "failed to delete alias sidecar");
+    }
+    if (!engine_service_->remove_alias(name)) {
+        return error_response(http::status::not_found,
+                              "model or alias not found: " + name);
+    }
+    return ok_json(json{{"status", "deleted"},
+                        {"name", name},
+                        {"alias", true},
+                        {"source", found->source}});
 }
 
 Response CppWorkerAdapter::handle_load_progress(

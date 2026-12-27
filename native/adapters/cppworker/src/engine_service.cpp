@@ -413,6 +413,26 @@ std::size_t EngineService::refresh_aliases() {
 }
 
 
+bool EngineService::remove_alias(const std::string& name) {
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    bool found = false;
+    for (auto it = impl_->aliases.begin(); it != impl_->aliases.end(); ++it) {
+        if (it->name == name) {
+            impl_->aliases.erase(it);
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
+    for (auto it = impl_->models.begin(); it != impl_->models.end(); ++it) {
+        if (it->name == name) {
+            impl_->models.erase(it);
+            break;
+        }
+    }
+    return true;
+}
+
 EngineService::~EngineService() {
     shutdown();
 }

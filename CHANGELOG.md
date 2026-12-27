@@ -27,6 +27,8 @@
   and waits for the admin gate; gated test included.
 - Native SSE `/api/models/load/progress/stream` with loaded/failed terminal
   events and all-model progress list; SSE route test included.
+- Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
+  only, loaded aliases refused, configured GGUF delete returns 501).
 - Native truthful RPC status endpoints (`rpc-peers`, `rpc-server/log`) report
   disabled RPC; route tests included.
 - Native `/api/models/effective` flat memory estimate (model+KV+1GiB vs free

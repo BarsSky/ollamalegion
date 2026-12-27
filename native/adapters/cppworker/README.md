@@ -157,6 +157,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry (n_heads/n_kv_heads/key/value/expert/nextn), flat `kvPlan`, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (GGUF geometry, flat `kvPlan`, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
 | `POST` | `/api/create` | `auth.wrap` | `200 {"status":"created","name":...}`; JSON `name`, `from` (or `modelfile` with a `FROM` line); creates a `<name>.gguf.json` alias sidecar in `models_dir`, rescans, and makes the alias available immediately; `400` invalid name/source; `404` source model; `409` name/sidecar conflict; `503` models directory/engine unavailable |
+| `POST` | `/api/copy` | `auth.wrap` | copies a model file into `models_dir` as `<destination>.gguf` with a `<destination>.gguf.json` sidecar and refreshes the catalog; `400` missing/invalid names; `404` source; `409` existing destination; `503` no models dir/engine |
 | `POST` | `/api/delete` | `auth.wrap` | `200 {"status":"deleted","alias":true,"source":...}`; deletes only a known alias sidecar and removes it from the live catalog; `409` loaded; `501` configured GGUF deletion is not implemented; `404` unknown; `503` unavailable |
 | `POST` | `/api/models/delete` | `auth.wrap` | alias of `/api/delete` with the same name/body contract |
 | `DELETE` | `/api/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/delete` |
@@ -198,7 +199,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These fifty-four method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These fifty-five method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1140,7 +1141,9 @@ Service semantics:
   also rescans. Alias deletion is supported through `/api/delete` and
   `/api/models/delete` (alias sidecar only, loaded aliases refused). Refresh
   prunes stale alias entries whose sidecar vanished (loaded alias kept until
-  unload); alias copy remains absent.
+  unload). `/api/copy` copies the source file into `models_dir` and creates a
+  standalone alias sidecar for the destination; split models are copied only by
+  the selected source file.
 - **Operator-only MoE load policy.** `/api/models/load-with-params` and
   `/api/models/reload` accept `operatorLoad` with `nCpuMoe`,
   `moeCacheMib`, `moeCacheCpuShare`, and `mtp=false`. `nCpuMoe` compiles to
@@ -1239,8 +1242,8 @@ Service semantics:
   `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;
   entries include GGUF metadata and split grouping. `POST /api/models/refresh`
   additionally rescans alias sidecars. Downloads, import/export, configured
-  GGUF deletion and alias copy are not implemented; alias-sidecar delete and
-  stale-alias pruning are.
+  configured GGUF deletion is not implemented; alias-sidecar delete,
+  stale-alias pruning and file copy are.
 - **At most one loaded model.** Loading the already-loaded name returns
   `200 {"status":"already_loaded",...}`; loading a different configured model
   returns `409` until the current one is explicitly unloaded. There is no
@@ -1884,7 +1887,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the fifty-four method/path routes above exist; the Go middleware stack
+- only the fifty-five method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/load` and the other Go handlers
   are absent;

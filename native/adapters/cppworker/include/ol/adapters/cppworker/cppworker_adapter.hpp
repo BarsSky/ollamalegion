@@ -229,6 +229,8 @@ private:
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_delete_model(
         const ol::worker_runtime::Request& request);
+    ol::worker_runtime::Response handle_copy_model(
+        const ol::worker_runtime::Request& request);
     void ensure_profiles();
     bool apply_profile_defaults(const std::string& name,
                                 EngineLoadOptions& options,

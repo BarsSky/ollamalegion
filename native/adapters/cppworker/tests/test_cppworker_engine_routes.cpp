@@ -1910,6 +1910,26 @@ void test_create_alias(const std::string& model_path) {
     }
     check(!stale_present,
           "missing alias sidecar must be pruned by refresh");
+    response = post_json(router, "/api/copy",
+                         json{{"source", "tiny"},
+                              {"destination", "tiny-copy"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "copy model");
+    const json copied = parse_json(response, "copy model");
+    check(copied.at("status") == "copied" &&
+              copied.at("destination") == "tiny-copy" &&
+              std::filesystem::exists(temp_dir / "tiny-copy.gguf") &&
+              std::filesystem::exists(temp_dir / "tiny-copy.gguf.json") &&
+              std::filesystem::file_size(temp_dir / "tiny-copy.gguf") ==
+                  std::filesystem::file_size(temp_dir / "tiny_llama.gguf"),
+          "copy must create an independent file and sidecar");
+    response = call(router, http::verb::get, "/api/tags");
+    const json copy_tags = parse_json(response, "tags after copy");
+    bool copy_present = false;
+    for (const auto& model : copy_tags.at("models")) {
+        if (model.at("name") == "tiny-copy") copy_present = true;
+    }
+    check(copy_present, "copied model must appear in tags: " + copy_tags.dump());
     response = post_json(router, "/api/create",
                          json{{"name", "tiny-delete-method"},
                               {"from", "tiny"}},

@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Model file copy: `POST /api/copy` copies the selected source GGUF into
+  `models_dir`, writes a destination alias sidecar, refreshes the catalog and
+  returns `copied`; route test checks independent file/size and tags.
 - [x] Ollama transport aliases: `GET /api/ollama/tags` and
   `POST /api/ollama/generate` delegate to the native tags/generate handlers;
   route test included.

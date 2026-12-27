@@ -3324,6 +3324,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 auth.wrap([this](const Request& request) {
                     return handle_create_alias(request);
                 }));
+    router.post("/api/copy",
+                auth.wrap([this](const Request& request) {
+                    return handle_copy_model(request);
+                }));
     router.post("/api/delete",
                 auth.wrap([this](const Request& request) {
                     return handle_delete_model(request);
@@ -3946,6 +3950,125 @@ Response CppWorkerAdapter::handle_rpc_server_log(
         {"lines", json::array()},
         {"note", "rpc-server is not configured in the native worker"},
     });
+}
+
+Response CppWorkerAdapter::handle_copy_model(const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string source;
+    bool has_source = false;
+    if (!read_string_field(body, "source", has_source, source, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string destination;
+    bool has_destination = false;
+    if (!read_string_field(body, "destination", has_destination, destination,
+                           error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!has_source || source.empty() || !has_destination ||
+        destination.empty()) {
+        return error_response(http::status::bad_request,
+                              "source and destination are required");
+    }
+    const auto normalize_name = [](std::string value) {
+        if (string_ends_with_ci(value, ".gguf")) {
+            value.resize(value.size() - 5);
+        }
+        return value;
+    };
+    source = normalize_name(source);
+    destination = normalize_name(destination);
+    if (destination.empty() || destination == "." || destination == ".." ||
+        destination.find('/') != std::string::npos ||
+        destination.find('\\') != std::string::npos ||
+        destination.find(':') != std::string::npos) {
+        return error_response(http::status::bad_request,
+                              "'destination' must be a plain model name");
+    }
+    if (config_.engine.models_dir.empty()) {
+        return error_response(http::status::service_unavailable,
+                              "models directory is not configured");
+    }
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status != EngineServiceStatus::ok) {
+        return engine_error_response(list.status, list.error,
+                                     "failed to list models");
+    }
+    const EngineModelInfo* source_model = nullptr;
+    for (const auto& entry : list.models) {
+        if (entry.name == source ||
+            std::filesystem::path(entry.path).filename().string() == source ||
+            std::filesystem::path(entry.path).filename().string() ==
+                source + ".gguf") {
+            source_model = &entry;
+            break;
+        }
+    }
+    if (source_model == nullptr) {
+        return error_response(http::status::not_found,
+                              "source model not found: " + source);
+    }
+    for (const auto& entry : list.models) {
+        if (entry.name == destination) {
+            return error_response(http::status::conflict,
+                                  "model or alias already exists: " +
+                                      destination);
+        }
+    }
+    const std::filesystem::path destination_file =
+        std::filesystem::path(config_.engine.models_dir) /
+        (destination + ".gguf");
+    const std::filesystem::path sidecar =
+        std::filesystem::path(config_.engine.models_dir) /
+        (destination + ".gguf.json");
+    std::error_code exists_error;
+    if (std::filesystem::exists(destination_file, exists_error) ||
+        std::filesystem::exists(sidecar, exists_error)) {
+        return error_response(http::status::conflict,
+                              "destination file already exists: " + destination);
+    }
+    std::error_code copy_error;
+    std::filesystem::copy_file(source_model->path, destination_file,
+                               std::filesystem::copy_options::none, copy_error);
+    if (copy_error) {
+        return error_response(http::status::internal_server_error,
+                              "failed to copy model: " + copy_error.message());
+    }
+    const json alias_json = {
+        {"name", destination},
+        {"source", destination + ".gguf"},
+        {"created_at", utc_timestamp()},
+    };
+    {
+        std::ofstream output(sidecar, std::ios::binary | std::ios::trunc);
+        if (!output) {
+            std::error_code remove_error;
+            std::filesystem::remove(destination_file, remove_error);
+            return error_response(http::status::internal_server_error,
+                                  "failed to write copy sidecar");
+        }
+        output << alias_json.dump(2) << '\n';
+        output.close();
+        if (!output) {
+            std::error_code remove_error;
+            std::filesystem::remove(destination_file, remove_error);
+            std::filesystem::remove(sidecar, remove_error);
+            return error_response(http::status::internal_server_error,
+                                  "failed to write copy sidecar");
+        }
+    }
+    engine_service_->refresh_aliases();
+    return ok_json(json{{"status", "copied"},
+                        {"source", source},
+                        {"destination", destination}});
 }
 
 Response CppWorkerAdapter::handle_delete_model(const Request& request) {

@@ -423,6 +423,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `llama_chat_apply_template`/manual fallback. Qwen3.8 smoke: think=false →
   видимый ответ, prompt_eval_count=32; think=true → reasoning, prompt=30.
   CTest 4/4 и MSVC route/async прошли.
+- [x] Template/protocol stop strings: common `additional_stops` + message
+  delimiters + `<|im_end|>`/`<|endoftext|>`/`<|end|>`/`<|eot_id|>`/`</s>`
+  передаются в generation; multi-token stop удерживает хвост и не утекает в
+  streaming. Engine tests: single-token stop (text empty, generated=1) и
+  multi-token `aa` holdback; Qwen3-4B chat smoke: `Hi!` вместо
+  `Hi! <|im_end|>`, `done_reason=stop`.
 - [x] Output-level reasoning control: `/api/chat` `think` (bool/string),
   `/v1/chat/completions` `think` / `chat_template_kwargs.enable_thinking` /
   `reasoning_effort`; reasoning fields hidden when disabled; prompt-side

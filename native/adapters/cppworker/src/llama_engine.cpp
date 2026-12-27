@@ -43,15 +43,15 @@ BatchPtr make_batch(llama_context* context) {
     return BatchPtr(llama_batch_ext_init(context), &llama_batch_ext_free);
 }
 
-bool append_token_piece(const llama_vocab* vocab,
-                        llama_token token,
-                        std::string& output,
-                        std::string& error) {
+bool token_piece(const llama_vocab* vocab,
+                 llama_token token,
+                 std::string& output,
+                 std::string& error) {
     char buffer[64];
     int32_t length =
         llama_token_to_piece(vocab, token, buffer, sizeof(buffer), 0, false);
     if (length >= 0) {
-        output.append(buffer, static_cast<std::size_t>(length));
+        output.assign(buffer, static_cast<std::size_t>(length));
         return true;
     }
 
@@ -68,7 +68,7 @@ bool append_token_piece(const llama_vocab* vocab,
         return false;
     }
     piece.resize(static_cast<std::size_t>(length));
-    output += piece;
+    output = std::move(piece);
     return true;
 }
 
@@ -432,6 +432,24 @@ LlamaChatPromptResult LlamaEngine::format_chat(
                     common_chat_templates_apply(templates.get(), inputs);
                 const std::string prompt = params.prompt.str();
                 if (!prompt.empty()) {
+                    for (const auto& stop : params.additional_stops) {
+                        if (!stop.empty() &&
+                            std::find(result.stop_strings.begin(),
+                                      result.stop_strings.end(),
+                                      stop) == result.stop_strings.end()) {
+                            result.stop_strings.push_back(stop);
+                        }
+                    }
+                    for (const auto& delimiter :
+                         params.message_delimiters.delimiters) {
+                        if (!delimiter.delimiter.empty() &&
+                            std::find(result.stop_strings.begin(),
+                                      result.stop_strings.end(),
+                                      delimiter.delimiter) ==
+                                result.stop_strings.end()) {
+                            result.stop_strings.push_back(delimiter.delimiter);
+                        }
+                    }
                     result.ok = true;
                     result.used_template = true;
                     result.prompt = prompt;
@@ -638,6 +656,29 @@ LlamaGenerationResult LlamaEngine::generate(
         return result;
     }
 
+    std::size_t max_stop_len = 0;
+    for (const auto& stop : options.stop_strings) {
+        max_stop_len = std::max(max_stop_len, stop.size());
+    }
+    const std::size_t holdback = max_stop_len > 0 ? max_stop_len - 1 : 0;
+    std::size_t emitted = 0;
+    bool stopped_by_string = false;
+    const auto emit_text = [&](std::string_view text) {
+        if (text.empty() || !on_token) return true;
+        try {
+            on_token(text);
+            return true;
+        } catch (const std::exception& error) {
+            result.error =
+                std::string("generated-token callback failed: ") +
+                error.what();
+            return false;
+        } catch (...) {
+            result.error = "generated-token callback failed";
+            return false;
+        }
+    };
+
     std::uint32_t generated = 0;
     llama_pos position =
         static_cast<llama_pos>(result.prompt_tokens.size());
@@ -659,26 +700,45 @@ LlamaGenerationResult LlamaEngine::generate(
             break;
         }
 
-        const std::size_t piece_begin = result.text.size();
+        std::string piece;
         std::string piece_error;
-        if (!append_token_piece(vocab_, next, result.text, piece_error)) {
+        if (!token_piece(vocab_, next, piece, piece_error)) {
             result.error = piece_error;
             break;
         }
+        result.text += piece;
         result.generated_tokens.push_back(static_cast<std::int32_t>(next));
         ++generated;
-        if (on_token) {
-            try {
-                on_token(std::string_view(result.text).substr(piece_begin));
-            } catch (const std::exception& error) {
-                result.error =
-                    std::string("generated-token callback failed: ") +
-                    error.what();
-                break;
-            } catch (...) {
-                result.error = "generated-token callback failed";
+
+        std::size_t stop_pos = std::string::npos;
+        for (const auto& stop : options.stop_strings) {
+            if (stop.empty()) continue;
+            const std::size_t pos = result.text.find(stop, emitted);
+            if (pos != std::string::npos &&
+                (stop_pos == std::string::npos || pos < stop_pos)) {
+                stop_pos = pos;
+            }
+        }
+        if (stop_pos != std::string::npos) {
+            if (stop_pos > emitted &&
+                !emit_text(std::string_view(result.text)
+                               .substr(emitted, stop_pos - emitted))) {
                 break;
             }
+            result.text.resize(stop_pos);
+            result.stop_reason = LlamaStopReason::eos;
+            stopped_by_string = true;
+            break;
+        }
+
+        const std::size_t safe =
+            result.text.size() > holdback ? result.text.size() - holdback : 0;
+        if (safe > emitted) {
+            if (!emit_text(std::string_view(result.text)
+                               .substr(emitted, safe - emitted))) {
+                break;
+            }
+            emitted = safe;
         }
 
         if (generated >= options.max_tokens) {
@@ -694,6 +754,11 @@ LlamaGenerationResult LlamaEngine::generate(
             break;
         }
         ++position;
+    }
+
+    if (!stopped_by_string && result.error.empty() &&
+        result.text.size() > emitted) {
+        emit_text(std::string_view(result.text).substr(emitted));
     }
 
     result.generated_token_count = generated;

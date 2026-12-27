@@ -903,7 +903,10 @@ API summary (see `src/llama_engine.hpp`):
 - `generate(prompt, options)` tokenizes, clears the KV cache, decodes the prompt
   in `n_batch` chunks with explicit positions (using the extended
   `llama_batch_ext` API), and greedily samples at most `max_tokens` tokens. It
-  stops on end-of-generation, the requested token bound, or context capacity.
+  stops on end-of-generation, a chat-template/protocol stop string (for example
+  `<|im_end|>`), the requested token bound, or context capacity. Stop strings
+  are matched across token pieces with trailing-prefix holdback, so a multi-token
+  marker is not streamed to the client.
   `LlamaGenerationResult` exposes `text`, `prompt_tokens`, `generated_tokens`,
   `prompt_token_count`, `generated_token_count`, `stop_reason` and `error`.
   Repeated calls clear state and are deterministic for the same

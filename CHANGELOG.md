@@ -41,6 +41,10 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native chat-template stop strings: common additional stops/message
+  delimiters and protocol turn-end markers are enforced in the engine with
+  multi-token holdback; engine tests cover single- and multi-token stops, and
+  Qwen3-4B chat no longer leaks `<|im_end|>`.
 - Native queued cancellation: scheduler creates per-job cancel flags and
   `/api/cancel` by id/user/model now also signals matching queued jobs while
   preserving queue order; gated test verifies active stays normal and the

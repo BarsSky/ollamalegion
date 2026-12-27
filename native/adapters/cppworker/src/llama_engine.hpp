@@ -77,6 +77,7 @@ struct LlamaChatPromptResult {
     bool ok = false;
     bool used_template = false;
     std::string prompt;
+    std::vector<std::string> stop_strings;
     std::string error;
 };
 
@@ -101,6 +102,9 @@ struct LlamaGenerationOptions {
     // Optional cooperative cancellation probe; checked before each generated
     // token. The worker owns the flag and may flip it from another thread.
     std::function<bool()> should_cancel;
+    // Template/message delimiters that end generation. An exact single-token
+    // match is dropped without being emitted or counted.
+    std::vector<std::string> stop_strings;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

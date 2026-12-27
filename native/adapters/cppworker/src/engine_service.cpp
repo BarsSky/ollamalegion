@@ -634,6 +634,7 @@ EngineGenerateResult EngineService::generate(
     }
 
     std::string prompt = request.prompt;
+    std::vector<std::string> stop_strings;
     if (!request.chat_messages.empty()) {
         std::vector<LlamaChatMessage> messages;
         messages.reserve(request.chat_messages.size());
@@ -650,6 +651,17 @@ EngineGenerateResult EngineService::generate(
             return result;
         }
         prompt = std::move(formatted.prompt);
+        stop_strings = std::move(formatted.stop_strings);
+        // Protocol turn-end markers are stops even when the model's EOS list
+        // does not include the template's chatml marker (seen with Qwen3).
+        for (const char* marker :
+             {"<|im_end|>", "<|endoftext|>", "<|end|>", "<|eot_id|>",
+              "</s>"}) {
+            if (std::find(stop_strings.begin(), stop_strings.end(), marker) ==
+                stop_strings.end()) {
+                stop_strings.emplace_back(marker);
+            }
+        }
     }
 
     const bool prompt_opens = prompt_opens_reasoning(prompt);
@@ -661,6 +673,7 @@ EngineGenerateResult EngineService::generate(
 
     LlamaGenerationOptions options;
     options.max_tokens = max_tokens;
+    options.stop_strings = std::move(stop_strings);
     if (request.cancelled) {
         const std::shared_ptr<std::atomic<bool>> cancelled = request.cancelled;
         options.should_cancel = [cancelled]() {

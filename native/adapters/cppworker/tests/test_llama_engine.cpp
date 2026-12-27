@@ -316,6 +316,39 @@ void test_token_callback(const std::string& model_path,
           "EOG must not emit a token callback");
 }
 
+void test_stop_strings(const std::string& model_path) {
+    LlamaEngine engine(test_config(model_path));
+    std::string error;
+    check(engine.load(error), "stop-string test failed to load: " + error);
+    LlamaGenerationOptions options;
+    options.max_tokens = 4;
+    options.stop_strings = {"a"};
+    const LlamaGenerationResult stopped = engine.generate("a", options);
+    check(stopped.ok && stopped.stop_reason == LlamaStopReason::eos,
+          "an exact stop-string token must stop as eos");
+    check(stopped.text.empty() && stopped.generated_token_count == 1,
+          "a stop token must not be emitted but is counted as generated");
+
+    options.stop_strings = {"b"};
+    const LlamaGenerationResult normal = engine.generate("a", options);
+    check(normal.ok && normal.text == "aaaa" &&
+              normal.stop_reason == LlamaStopReason::max_tokens,
+          "a non-matching stop string must not affect generation");
+
+    options.stop_strings = {"aa"};
+    std::string streamed;
+    const LlamaGenerationResult streamed_stop =
+        engine.generate("a", options, [&](std::string_view piece) {
+            streamed.append(piece);
+        });
+    check(streamed_stop.ok && streamed_stop.text.empty() &&
+              streamed.empty(),
+          "a multi-token stop must not leak through the stream callback");
+    check(streamed_stop.stop_reason == LlamaStopReason::eos &&
+              streamed_stop.generated_token_count == 2,
+          "a multi-token stop must stop after the matching tokens");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -334,6 +367,7 @@ int main(int argc, char** argv) {
     test_prompt_chunking(model_path);
     test_load_tokenize_generate_unload(model_path);
     test_token_callback(model_path, eos_model_path);
+    test_stop_strings(model_path);
     std::cout << "llama engine tests passed\n";
     return 0;
 }

@@ -142,6 +142,10 @@ GenerationSubmitStatus GenerationScheduler::submit(
         Job job;
         job.kind = JobKind::response;
         job.request = std::move(request);
+        if (!job.request.cancelled) {
+            job.request.cancelled =
+                std::make_shared<std::atomic<bool>>(false);
+        }
         job.done = std::move(done);
         queue_.push_back(std::move(job));
         ++outstanding_;
@@ -231,6 +235,10 @@ GenerationSubmitStatus GenerationScheduler::enqueue_reserved_stream(
             Job job;
             job.kind = JobKind::stream;
             job.request = std::move(request);
+            if (!job.request.cancelled) {
+                job.request.cancelled =
+                    std::make_shared<std::atomic<bool>>(false);
+            }
             job.sink = StreamSink(std::move(writer));
             queue_.push_back(std::move(job));
             ++outstanding_;
@@ -272,34 +280,60 @@ void GenerationScheduler::end_admin() noexcept {
 }
 
 bool GenerationScheduler::cancel_active(const std::string& model) {
-    return cancel_by_user("", model);
+    return cancel_scope("", model) > 0;
 }
 
-bool GenerationScheduler::cancel_by_id(const std::string& request_id) {
+std::size_t GenerationScheduler::cancel_by_id(
+    const std::string& request_id) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (request_id.empty() || !active_cancel_ ||
-        active_cancel_->load(std::memory_order_relaxed) ||
-        active_request_id_ != request_id) {
-        return false;
+    if (request_id.empty()) return 0;
+    std::size_t matched = 0;
+    if (active_cancel_ && active_request_id_ == request_id) {
+        active_cancel_->store(true, std::memory_order_relaxed);
+        ++matched;
     }
-    active_cancel_->store(true, std::memory_order_relaxed);
-    return true;
+    for (auto& job : queue_) {
+        if (job.request.request_id != request_id ||
+            !job.request.cancelled) {
+            continue;
+        }
+        job.request.cancelled->store(true, std::memory_order_relaxed);
+        ++matched;
+    }
+    return matched;
 }
 
-bool GenerationScheduler::cancel_by_user(const std::string& user_id,
-                                         const std::string& model) {
+std::size_t GenerationScheduler::cancel_by_user(
+    const std::string& user_id, const std::string& model) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!active_cancel_ || active_cancel_->load(std::memory_order_relaxed)) {
-        return false;
+    std::size_t matched = 0;
+    if (active_cancel_) {
+        const bool user_matches =
+            user_id.empty() || active_user_id_ == user_id;
+        const bool model_matches =
+            model.empty() || active_model_ == model;
+        if (user_matches && model_matches) {
+            active_cancel_->store(true, std::memory_order_relaxed);
+            ++matched;
+        }
     }
-    if (!user_id.empty() && active_user_id_ != user_id) {
-        return false;
+    for (auto& job : queue_) {
+        if (!job.request.cancelled) continue;
+        const bool user_matches =
+            user_id.empty() || job.request.user_id == user_id;
+        const bool model_matches =
+            model.empty() || job.request.model == model;
+        if (user_matches && model_matches) {
+            job.request.cancelled->store(true, std::memory_order_relaxed);
+            ++matched;
+        }
     }
-    if (!model.empty() && active_model_ != model) {
-        return false;
-    }
-    active_cancel_->store(true, std::memory_order_relaxed);
-    return true;
+    return matched;
+}
+
+std::size_t GenerationScheduler::cancel_scope(
+    const std::string& user_id, const std::string& model) {
+    return cancel_by_user(user_id, model);
 }
 
 void GenerationScheduler::release_reservation(
@@ -327,7 +361,11 @@ void GenerationScheduler::run() {
         }
 
         std::shared_ptr<std::atomic<bool>> active_cancel =
-            std::make_shared<std::atomic<bool>>(false);
+            job.request.cancelled;
+        if (!active_cancel) {
+            active_cancel = std::make_shared<std::atomic<bool>>(false);
+        }
+        job.request.cancelled = active_cancel;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             active_cancel_ = active_cancel;
@@ -335,7 +373,6 @@ void GenerationScheduler::run() {
             active_request_id_ = job.request.request_id;
             active_user_id_ = job.request.user_id;
         }
-        job.request.cancelled = active_cancel;
 
 #if defined(OL_CPPWORKER_TEST_HOOKS)
         if (const GenerationTestHooks hooks = snapshot_hooks();

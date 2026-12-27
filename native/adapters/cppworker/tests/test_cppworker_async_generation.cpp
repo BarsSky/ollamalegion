@@ -871,6 +871,51 @@ void test_cancel_active_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_cancel_queued_generation(const std::string& model_path,
+                                   const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 1));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+    PendingHttpRequest active(
+        port, "/api/generate", generate_json("tiny", 2),
+        {{"X-Request-Id", "req-active"}, {"X-User-Id", "user-1"}});
+    wait_for_gate(gate, 1, 1, "cancel-queued active start");
+    PendingHttpRequest queued(
+        port, "/api/generate", generate_json("tiny", 2),
+        {{"X-Request-Id", "req-queued"}, {"X-User-Id", "user-1"}});
+    wait_for_gate(gate, 2, 1, "cancel-queued enqueue");
+
+    const HttpResponse cancel = post_json(
+        port, "/api/cancel", json{{"request_id", "req-queued"}},
+        bearer_headers(), 2000);
+    const json cancel_body =
+        expect_json(cancel, 200, "POST /api/cancel queued request_id");
+    check(cancel_body.at("cancelled") == 1 &&
+              cancel_body.at("by") == "id",
+          "cancel by request_id must also signal a queued generation");
+
+    release_generation_gate(gate);
+    const json active_body = expect_json(
+        active.wait_for(std::chrono::seconds(10),
+                        "active generation after queued cancel"),
+        200, "active generation after queued cancel");
+    check(active_body.at("done_reason") == "length" &&
+              active_body.at("response") == "aa",
+          "queued cancellation must not cancel the active generation");
+    const json queued_body = expect_json(
+        queued.wait_for(std::chrono::seconds(10),
+                        "queued cancelled generation completion"),
+        200, "queued cancelled generation completion");
+    check(queued_body.at("done_reason") == "cancelled" &&
+              queued_body.at("response") == "" &&
+              queued_body.at("eval_count") == 0,
+          "queued cancelled generation must finish cancelled with no tokens");
+    clear_generation_gate();
+}
+
 void test_openai_stream_usage(const std::string& model_path,
                               const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1005,6 +1050,7 @@ int main(int argc, char** argv) {
     test_cancel_active_generation(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);
     test_openai_stream_usage(model_path, eos_path);
+    test_cancel_queued_generation(model_path, eos_path);
     std::cout << "cppworker async generation tests passed\n";
     return 0;
 }

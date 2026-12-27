@@ -2035,20 +2035,20 @@ Response CppWorkerAdapter::handle_cancel(const Request& request) {
     if (!read_string_field(body, "model", has_model, model, error)) {
         return error_response(http::status::bad_request, error);
     }
-    const bool cancelled =
+    const std::size_t cancelled =
         [&]() {
             if (request_id_present && !request_id.empty()) {
                 return generation_scheduler_->cancel_by_id(request_id);
             }
             if (!model.empty()) {
-                return generation_scheduler_->cancel_by_user(user_id, model);
+                return generation_scheduler_->cancel_scope(user_id, model);
             }
             if (!user_id.empty()) {
-                return generation_scheduler_->cancel_by_user(user_id, "");
+                return generation_scheduler_->cancel_scope(user_id, "");
             }
-            return generation_scheduler_->cancel_active("");
+            return generation_scheduler_->cancel_scope("", "");
         }();
-    if (request_id_present && !request_id.empty() && !cancelled) {
+    if (request_id_present && !request_id.empty() && cancelled == 0) {
         return error_response(http::status::not_found,
                               "request_id not found: " + request_id);
     }
@@ -2060,7 +2060,7 @@ Response CppWorkerAdapter::handle_cancel(const Request& request) {
     } else if (!user_id.empty()) {
         by = "user";
     }
-    return ok_json(json{{"cancelled", cancelled ? 1 : 0}, {"by", by}});
+    return ok_json(json{{"cancelled", cancelled}, {"by", by}});
 }
 
 Response CppWorkerAdapter::handle_tokenize(const Request& request) {

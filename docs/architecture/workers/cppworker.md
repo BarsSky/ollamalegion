@@ -150,8 +150,8 @@ Latest Go-worker changes are captured in
   `/api/tokenize` and active `/api/cancel`
   (all/model/user/id)
   now exist; no full model lifecycle/profiles, tool calls/structured parser/
-  prompt-side enable_thinking for fallback templates, cancel by id/user/load/
-  disconnect, timeout,
+  prompt-side enable_thinking for fallback templates, cancel load/disconnect,
+  timeout,
   multi-slot/slotPlan,
   RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.

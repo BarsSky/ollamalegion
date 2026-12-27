@@ -41,6 +41,10 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native queued cancellation: scheduler creates per-job cancel flags and
+  `/api/cancel` by id/user/model now also signals matching queued jobs while
+  preserving queue order; gated test verifies active stays normal and the
+  queued job finishes `done_reason="cancelled"` with no tokens.
 - Native common chat templates: opt-in llama builds now link `llama-common`
   and use `common_chat_templates_apply` for embedded chat templates, passing
   `think`/reasoning visibility into `enable_thinking`; models without a

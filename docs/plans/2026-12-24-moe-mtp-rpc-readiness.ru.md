@@ -1037,6 +1037,10 @@ streaming-запроса получили seq 0/1, `requests=2, drafted=18, acce
 generated=19`, оба `stop`. Исправлен reset draft/spec state при повторном
 использовании seq_id.
 
+R1183: Qwen4-35B-A3B local (RPC disabled), `parallel=2`, MTP: `requests=2,
+drafted=39, accepted=3, generated=17`, оба ответа `stop`. RPC + parallel MTP
+для Qwen4 ещё требует отдельного прогона.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
 prefill/begin; gate выключен; длинные запросы у `large`-класса и Qwen4
 параллельно ещё не проверялись.

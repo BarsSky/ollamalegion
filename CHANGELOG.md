@@ -1,3 +1,14 @@
+## [Unreleased — R1183: Qwen4 parallel MTP local, 2026-12-27]
+
+- Qwen4-35B-A3B (Q4_K_M) на worker r1182 с gate on, `parallel=2`, два
+  одновременных streaming-запроса, greedy: `requests=2, drafted=39,
+  accepted=3, generated=17`; оба ответа `stop` (`Jupiter` и предложение про
+  море).
+- Прогон был **local-only**: worker выбрал `rpc_disabled` (layout
+  CPU=35 + CUDA0=7, remote=0). Qwen4 RPC MoE-cache проверялся отдельно, но
+  Qwen4 RPC + parallel MTP ещё не подтверждён.
+- Артефакт: `dist/qwen38-mtp/qwen4-mtp-parallel-local.json`.
+
 ## [Unreleased — R1182: MTP+slotPlan live, 2026-12-27]
 
 - MTP + многомерный slotPlan теперь проверен live (worker r1182, gate on):

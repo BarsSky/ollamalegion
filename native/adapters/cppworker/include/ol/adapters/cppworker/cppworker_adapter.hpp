@@ -225,6 +225,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_infer_users(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_infer_metrics(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_active_queries(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_load_model(

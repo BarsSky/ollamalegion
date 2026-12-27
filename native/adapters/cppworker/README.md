@@ -121,7 +121,7 @@ Explicitly out of scope in this increment:
   model manager file operations beyond read-only `/api/models/files`/refresh;
 - `authMiddleware` admin/debug/config/thermal routes and
   other admin surfaces;
-- CORS/access-log/recover middleware, metrics;
+- CORS/access-log/recover middleware and Prometheus `/metrics`; `/api/infer/metrics` exists with documented subset;
 - registration status/debug HTTP endpoints, inbound registration surfaces;
 - full Go env/flag/identity-file configuration parity (the standalone CLI has
   its own explicit minimal flags; see `src/main.cpp`).
@@ -152,6 +152,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
+| `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU/prefix metrics are zero/omitted; `503` no worker |
 | `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
 | `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files` (no static catalog mutation) |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); `404` unknown `request_id`; `501` `cancel_load`; `503` no worker |
@@ -166,7 +167,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `options.temperature`/`top_k`/`top_p`/`seed`/`num_predict`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These thirty method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These thirty-one method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1063,6 +1064,12 @@ Service semantics:
   model name resolves through `default_model` and can trigger the same load.
   Load errors map to the normal `404`/`500`/`409`/`503` responses. A different
   already-loaded model still returns `409`; there is no automatic replacement.
+- **Inference metrics.** `/api/infer/metrics` reports engine-level completed
+  request totals and per-model request/error/cancel/token counters plus
+  average and p50/p95/p99 duration over the last 256 samples. `active_requests`
+  includes active and queued jobs; `active_models` is the loaded-model count.
+  GPU memory, prefix-state, token-latency and unload-timeout fields are zero or
+  omitted; there is no Prometheus `/metrics` endpoint yet.
 - **Generation activity observability.** `/api/infer/active` returns the
   active request plus queued jobs, `/api/infer/users` aggregates them by
   `X-User-Id`, and `/api/models/active-queries` aggregates per model (optionally
@@ -1625,7 +1632,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the thirty method/path routes above exist; the Go middleware stack
+- only the thirty-one method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;

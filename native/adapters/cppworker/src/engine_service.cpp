@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <string>
 #include <system_error>
@@ -18,6 +19,13 @@
 namespace ol::adapters::cppworker {
 
 namespace {
+
+struct ScopeGuard {
+    std::function<void()> fn;
+    ~ScopeGuard() {
+        if (fn) fn();
+    }
+};
 
 const CppWorkerModelSpec* find_model(const std::vector<CppWorkerModelSpec>& models,
                                      const std::string& name) {
@@ -92,6 +100,49 @@ struct EngineService::Impl {
     bool available = false;
     std::string unavailable_error;
     std::string version;
+
+    struct ModelMetric {
+        std::uint64_t requests = 0;
+        std::uint64_t errors = 0;
+        std::uint64_t cancelled = 0;
+        std::uint64_t tokens = 0;
+        std::uint64_t total_duration_ms = 0;
+        std::uint64_t last_used_at_unix = 0;
+        std::vector<std::uint64_t> duration_samples_ms;
+    };
+    mutable std::mutex metrics_mutex;
+    std::map<std::string, ModelMetric> model_metrics;
+    std::uint64_t total_metrics_requests = 0;
+    std::uint64_t total_metrics_errors = 0;
+    std::uint64_t total_metrics_tokens = 0;
+    std::uint64_t total_metrics_cancelled = 0;
+    std::uint64_t models_loaded_total = 0;
+    std::uint64_t models_unloaded_total = 0;
+
+    void record_metric(const std::string& model, bool error, bool cancelled,
+                       std::uint64_t tokens, std::uint64_t duration_ms,
+                       std::uint64_t now_unix) {
+        std::lock_guard<std::mutex> lock(metrics_mutex);
+        ModelMetric& metric = model_metrics[model];
+        ++metric.requests;
+        ++total_metrics_requests;
+        if (error) {
+            ++metric.errors;
+            ++total_metrics_errors;
+        }
+        if (cancelled) {
+            ++metric.cancelled;
+            ++total_metrics_cancelled;
+        }
+        metric.tokens += tokens;
+        total_metrics_tokens += tokens;
+        metric.total_duration_ms += duration_ms;
+        metric.last_used_at_unix = now_unix;
+        metric.duration_samples_ms.push_back(duration_ms);
+        if (metric.duration_samples_ms.size() > 256) {
+            metric.duration_samples_ms.erase(metric.duration_samples_ms.begin());
+        }
+    }
 
     mutable std::mutex state_mutex;
     bool loaded = false;
@@ -427,6 +478,8 @@ EngineOperationResult EngineService::load(
             impl_->loaded_options.kv_cache_type = engine_config.kv_cache_type;
         }
         impl_->loaded_metadata = std::move(metadata);
+        std::lock_guard<std::mutex> metrics_lock(impl_->metrics_mutex);
+        ++impl_->models_loaded_total;
     }
     result.status = EngineServiceStatus::ok;
     return result;
@@ -625,6 +678,22 @@ EngineGenerateResult EngineService::generate(
     }
 
     result.model = name;
+    const auto metrics_started = std::chrono::steady_clock::now();
+    ScopeGuard metrics_guard{[&]() {
+        const auto duration_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - metrics_started)
+                .count();
+        const auto now_unix = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count());
+        impl_->record_metric(
+            name, result.status != EngineServiceStatus::ok,
+            result.done_reason == "cancelled", result.generated_token_count,
+            duration_ms > 0 ? static_cast<std::uint64_t>(duration_ms) : 0,
+            now_unix);
+    }};
 #if !defined(OL_CPPWORKER_ENGINE_ENABLED)
     result.status = EngineServiceStatus::unavailable;
     result.error =
@@ -811,6 +880,21 @@ EngineEmbeddingResult EngineService::embed(
         return result;
     }
     result.model = name;
+    const auto metrics_started = std::chrono::steady_clock::now();
+    ScopeGuard metrics_guard{[&]() {
+        const auto duration_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - metrics_started)
+                .count();
+        const auto now_unix = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count());
+        impl_->record_metric(
+            name, result.status != EngineServiceStatus::ok, false, 0,
+            duration_ms > 0 ? static_cast<std::uint64_t>(duration_ms) : 0,
+            now_unix);
+    }};
 #if !defined(OL_CPPWORKER_ENGINE_ENABLED)
     result.status = EngineServiceStatus::unavailable;
     result.error =
@@ -854,6 +938,30 @@ EngineEmbeddingResult EngineService::embed(
     result.status = EngineServiceStatus::ok;
     return result;
 #endif
+}
+
+EngineMetricsSnapshot EngineService::metrics_snapshot() const {
+    EngineMetricsSnapshot snapshot;
+    std::lock_guard<std::mutex> lock(impl_->metrics_mutex);
+    snapshot.total_requests = impl_->total_metrics_requests;
+    snapshot.total_errors = impl_->total_metrics_errors;
+    snapshot.total_tokens = impl_->total_metrics_tokens;
+    snapshot.total_cancelled = impl_->total_metrics_cancelled;
+    snapshot.models_loaded_total = impl_->models_loaded_total;
+    snapshot.models_unloaded_total = impl_->models_unloaded_total;
+    for (const auto& [name, metric] : impl_->model_metrics) {
+        EngineModelMetrics item;
+        item.name = name;
+        item.requests = metric.requests;
+        item.errors = metric.errors;
+        item.cancelled = metric.cancelled;
+        item.tokens = metric.tokens;
+        item.total_duration_ms = metric.total_duration_ms;
+        item.last_used_at_unix = metric.last_used_at_unix;
+        item.duration_samples_ms = metric.duration_samples_ms;
+        snapshot.models.push_back(std::move(item));
+    }
+    return snapshot;
 }
 
 EngineTokenizeResult EngineService::tokenize(

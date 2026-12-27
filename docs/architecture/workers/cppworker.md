@@ -156,8 +156,8 @@ Latest Go-worker changes are captured in
   (non-stream/SSE), embeddings routes (`/api/embed`, `/api/embeddings`,
   `/v1/embeddings`), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, read-only
-  `/api/models/files`/refresh, activity snapshots and active `/api/cancel`
-  (all/model/user/id) now exist; no full model lifecycle/profiles, full
+  `/api/models/files`/refresh, activity snapshots, `/api/infer/metrics` and
+  active `/api/cancel` (all/model/user/id) now exist; no full model lifecycle/profiles, full
   R1124/R1126 structured parser, prompt-side enable_thinking
   for fallback templates, cancel load/disconnect, timeout, multi-slot/slotPlan,
   RPC or MoE/MTP yet.

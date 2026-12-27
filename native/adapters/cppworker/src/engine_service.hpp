@@ -104,6 +104,27 @@ struct EngineEmbeddingResult {
     std::uint32_t prompt_token_count = 0;
 };
 
+struct EngineModelMetrics {
+    std::string name;
+    std::uint64_t requests = 0;
+    std::uint64_t errors = 0;
+    std::uint64_t cancelled = 0;
+    std::uint64_t tokens = 0;
+    std::uint64_t total_duration_ms = 0;
+    std::uint64_t last_used_at_unix = 0;
+    std::vector<std::uint64_t> duration_samples_ms;
+};
+
+struct EngineMetricsSnapshot {
+    std::uint64_t total_requests = 0;
+    std::uint64_t total_errors = 0;
+    std::uint64_t total_tokens = 0;
+    std::uint64_t total_cancelled = 0;
+    std::uint64_t models_loaded_total = 0;
+    std::uint64_t models_unloaded_total = 0;
+    std::vector<EngineModelMetrics> models;
+};
+
 struct EngineOperationResult {
     EngineServiceStatus status = EngineServiceStatus::failed;
     std::string error;
@@ -234,6 +255,7 @@ public:
                                   const std::string& text);
     EngineEmbeddingResult embed(const std::string& requested_model,
                                 const std::vector<std::string>& inputs);
+    EngineMetricsSnapshot metrics_snapshot() const;
     // Nonblocking preflight used by the async route before enqueueing. It
     // mirrors generate()'s availability/prompt/model/max-token/loaded-state
     // checks but does not take the operation mutex or run the engine.

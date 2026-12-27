@@ -2567,6 +2567,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/infer/users", [this](const Request& request) {
         return handle_infer_users(request);
     });
+    router.get("/api/infer/metrics", [this](const Request& request) {
+        return handle_infer_metrics(request);
+    });
     router.get("/api/models/active-queries", [this](const Request& request) {
         return handle_active_queries(request);
     });
@@ -3139,6 +3142,105 @@ Response CppWorkerAdapter::handle_infer_users(const Request&) const {
     return ok_json(json{{"users", users},
                         {"max_per_user", 0},
                         {"enabled", false}});
+}
+
+Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    const EngineMetricsSnapshot snapshot = engine_service_->metrics_snapshot();
+    const auto activity = generation_scheduler_->activity_snapshot();
+    const EngineModelListResult list = engine_service_->list_models();
+    std::uint64_t active_models = 0;
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& model : list.models) {
+            if (model.loaded) ++active_models;
+        }
+    }
+    const auto percentile = [](std::vector<std::uint64_t> values,
+                               double quantile) -> std::uint64_t {
+        if (values.empty()) return 0;
+        std::sort(values.begin(), values.end());
+        const double rank = std::ceil(quantile * values.size());
+        std::size_t index = rank <= 1 ? 0
+                                      : static_cast<std::size_t>(rank) - 1;
+        if (index >= values.size()) index = values.size() - 1;
+        return values[index];
+    };
+    std::uint64_t total_duration_ms = 0;
+    json models = json::object();
+    for (const auto& metric : snapshot.models) {
+        total_duration_ms += metric.total_duration_ms;
+        const double error_rate =
+            metric.requests > 0
+                ? static_cast<double>(metric.errors) / metric.requests
+                : 0.0;
+        json item = {
+            {"name", metric.name},
+            {"requests", metric.requests},
+            {"errors", metric.errors},
+            {"cancelled", metric.cancelled},
+            {"error_rate", error_rate},
+            {"tokens", metric.tokens},
+            {"avgDurationMs",
+             metric.requests > 0 ? metric.total_duration_ms / metric.requests
+                                 : 0},
+            {"p50DurationMs",
+             percentile(metric.duration_samples_ms, 0.50)},
+            {"p95DurationMs",
+             percentile(metric.duration_samples_ms, 0.95)},
+            {"p99DurationMs",
+             percentile(metric.duration_samples_ms, 0.99)},
+        };
+        if (metric.last_used_at_unix != 0) {
+            item["lastUsedAt"] =
+                utc_timestamp_value(static_cast<std::time_t>(
+                    metric.last_used_at_unix));
+        }
+        models[metric.name] = std::move(item);
+    }
+    const double error_rate =
+        snapshot.total_requests > 0
+            ? static_cast<double>(snapshot.total_errors) /
+                  snapshot.total_requests
+            : 0.0;
+    const double cancel_rate =
+        snapshot.total_requests > 0
+            ? static_cast<double>(snapshot.total_cancelled) /
+                  snapshot.total_requests
+            : 0.0;
+    const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now() - started_at_);
+    const json totals = {
+        {"requests", snapshot.total_requests},
+        {"errors", snapshot.total_errors},
+        {"tokens", snapshot.total_tokens},
+        {"cancelled", snapshot.total_cancelled},
+        {"error_rate", error_rate},
+        {"cancel_rate", cancel_rate},
+        {"active_requests", activity.size()},
+        {"active_models", active_models},
+        {"models_loaded_total", snapshot.models_loaded_total},
+        {"models_unloaded_total", snapshot.models_unloaded_total},
+        {"token_latency_ms", 0},
+        {"reasoning_auto_enables", 0},
+        {"unload_timeouts", 0},
+        {"uptime_seconds", uptime.count()},
+        {"avg_duration_ms_global",
+         snapshot.total_requests > 0
+             ? total_duration_ms / snapshot.total_requests
+             : 0},
+        {"gpu_memory_used_mb", 0},
+        {"gpu_memory_total_mb", 0},
+    };
+    return ok_json(json{{"uptime_seconds", uptime.count()},
+                        {"totals", totals},
+                        {"models", models}});
 }
 
 Response CppWorkerAdapter::handle_active_queries(const Request& request) const {

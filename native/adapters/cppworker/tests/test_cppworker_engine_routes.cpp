@@ -799,6 +799,17 @@ void test_available_engine(const std::string& model_path,
           "lazy auto-load must generate the requested model");
     check_health(call(router, http::verb::get, "/health"), true, "tiny",
                  engine_version, "GET /health after lazy auto-load");
+    response = call(router, http::verb::get, "/api/infer/metrics");
+    expect_status(response, http::status::ok, "GET /api/infer/metrics");
+    const json metrics = parse_json(response, "GET /api/infer/metrics");
+    check(metrics.at("totals").at("requests").get<std::uint64_t>() > 0 &&
+              metrics.at("totals").at("tokens").get<std::uint64_t>() > 0 &&
+              metrics.at("totals").at("active_models") == 1 &&
+              metrics.at("models").contains("tiny") &&
+              metrics.at("models").at("tiny").at("requests")
+                      .get<std::uint64_t>() > 0,
+          "/api/infer/metrics must report totals and per-model counters");
+
     response = post_json(router, "/api/models/unload", json{{"name", "tiny"}},
                          bearer_headers());
     expect_status(response, http::status::ok, "unload after lazy auto-load");

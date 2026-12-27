@@ -440,6 +440,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B `/api/chat` на обеих сборках с `--n-gpu-layers -1` вернул `Hi!`,
   `done_reason=stop`, `eval_count=2`. GPU-тесты используют tiny/CPU fixtures;
   отдельные GPU-compute тесты моделей не добавлены.
+- [x] Inference metrics: `GET /api/infer/metrics` reports totals and
+  per-model counters/durations from engine-completed generate/embed calls
+  (`requests`, errors, cancelled, tokens, avg/p50/p95/p99 over the last 256
+  samples), active/queued count and loaded-model count, loaded/unloaded totals;
+  route test covers totals/per-model counters. Native does not expose GPU
+  memory, prefix state, token-latency or Prometheus `/metrics`; error/cancel
+  rates are computed over completed engine calls.
 - [x] Generation activity observability: `GET /api/infer/active`,
   `GET /api/infer/users`, `GET /api/models/active-queries` (active+queued,
   optional model filter); gated test проверяет active/queued distinction,

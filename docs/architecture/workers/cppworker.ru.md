@@ -155,7 +155,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   (non-stream/SSE), embeddings routes (`/api/embed`, `/api/embeddings`,
   `/v1/embeddings`), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, model-dir inventory,
-  activity snapshots и active `/api/cancel` (all/model/user/id) уже есть;
+  activity snapshots, `/api/infer/metrics` и active `/api/cancel`
+  (all/model/user/id) уже есть;
   нет полного model lifecycle/profiles, полного R1124/R1126 structured
   parser, prompt-side enable_thinking для
   fallback-шаблонов, load/disconnect cancel, timeout, multi-slot/slotPlan,

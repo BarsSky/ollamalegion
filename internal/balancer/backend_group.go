@@ -213,6 +213,7 @@ func (p *Proxy) groupMemberInfoR92(backendID string) backendgroup.MemberInfo {
 	info := backendgroup.MemberInfo{
 		Registered:        true,
 		Healthy:           state.Backend.Status == types.StatusHealthy,
+		Disabled:          state.Backend.Disabled,
 		Status:            string(state.Backend.Status),
 		MaxConcurrentReqs: state.Backend.EffectiveMaxConcurrentRequests(),
 	}

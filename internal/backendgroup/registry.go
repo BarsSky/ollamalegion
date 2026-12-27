@@ -58,6 +58,9 @@ type MemberInfo struct {
 	Registered bool
 	// Healthy — узел healthy.
 	Healthy bool
+	// Disabled — R1201: оператор исключил узел из использования. Такой узел
+	// остаётся наблюдаемым, но не даёт eligible-ёмкости группе.
+	Disabled bool
 	// VRAMKnown — метрики VRAM доступны (иначе не гадаем).
 	VRAMKnown bool
 }
@@ -138,6 +141,7 @@ type MemberState struct {
 	VRAMTotalMB  int      `json:"vramTotalMB"`
 	Registered   bool     `json:"registered"`
 	Healthy      bool     `json:"healthy"`
+	Disabled     bool     `json:"disabled,omitempty"`
 	VRAMKnown    bool     `json:"vramKnown"`
 
 	// maxConcurrent — лимит слотов узла из метрик/конфига. Не экспортируется:
@@ -378,10 +382,18 @@ func (r *Registry) state(g *Group) GroupState {
 		for _, model := range ms.LoadedModels {
 			loaded[model] = true
 		}
-		if ms.VRAMKnown {
+		if ms.VRAMKnown && !ms.Disabled {
 			st.VRAMFreeMB += ms.VRAMFreeMB
 			st.VRAMTotalMB += ms.VRAMTotalMB
 			st.VRAMKnownMems++
+		}
+		if ms.Disabled {
+			problems = append(problems, "узел "+m.BackendID+" ("+m.Role+") выключен оператором")
+			if m.Role == types.BackendGroupRoleMaster {
+				st.Healthy = false
+			}
+			st.Degraded = true
+			continue
 		}
 		if !ms.Registered {
 			problems = append(problems, "узел "+m.BackendID+" ("+m.Role+") не зарегистрирован в балансере")
@@ -453,6 +465,7 @@ func (r *Registry) memberState(m Member) MemberState {
 	info := r.info(m.BackendID)
 	ms.Registered = info.Registered
 	ms.Healthy = info.Healthy
+	ms.Disabled = info.Disabled
 	ms.Status = info.Status
 	ms.maxConcurrent = info.MaxConcurrentReqs
 	if len(info.LoadedModels) > 0 {

@@ -1,3 +1,12 @@
+## [Unreleased — R1201: backend exclusion P2 group eligible capacity, 2026-12-27]
+
+- `backendgroup.MemberInfo/MemberState` now carry `Disabled`; disabled group
+  members are marked degraded, are not usable for new routing, and do not add
+  eligible VRAM to the group totals. Existing loaded models remain visible.
+- `groupMemberInfoR92` passes the operator flag; test
+  `TestRegistry_DisabledMemberIsNotEligibleCapacity_R1201`.
+- Balancer r1201 deployed; cluster health shadow counts unchanged.
+
 ## [Unreleased — R1200: backend exclusion P2 placement + WebUI time, 2026-12-27]
 
 - Placement candidate paths now skip disabled nodes: `placementFitForModel`

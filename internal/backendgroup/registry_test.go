@@ -191,6 +191,30 @@ func TestRegistry_MasterAndWorkers_R92(t *testing.T) {
 	}
 }
 
+func TestRegistry_DisabledMemberIsNotEligibleCapacity_R1201(t *testing.T) {
+	worker := healthyR92(5000, 8192, 8)
+	worker.Disabled = true
+	reg := New(testGroupR92(), infoMapR92(map[string]MemberInfo{
+		"master-a": healthyR92(3000, 8192, 1),
+		"worker-b": worker,
+	}))
+
+	state, ok := reg.StateForModel("qwen3-14b")
+	if !ok {
+		t.Fatal("состояние группы не найдено")
+	}
+	if !state.Degraded || state.Usable {
+		t.Fatalf("группа с disabled-воркером не должна быть usable: %+v", state)
+	}
+	if state.VRAMFreeMB != 3000 || state.VRAMTotalMB != 8192 || state.VRAMKnownMems != 1 {
+		t.Fatalf("disabled-воркер попал в eligible VRAM: free=%d total=%d known=%d",
+			state.VRAMFreeMB, state.VRAMTotalMB, state.VRAMKnownMems)
+	}
+	if !state.Members[1].Disabled {
+		t.Fatal("member state must carry disabled flag")
+	}
+}
+
 func TestRegistry_StateSumsVRAMButNotSlots_R92(t *testing.T) {
 	reg := New(testGroupR92(), infoMapR92(map[string]MemberInfo{
 		"master-a": healthyR92(3000, 8192, 1), // мастер: 1 слот — это ёмкость ВСЕЙ группы

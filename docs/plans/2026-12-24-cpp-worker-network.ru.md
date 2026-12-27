@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] NUMA option: boolean `numa` accepted by load/reload and profile, wired
+  to `llama_numa_init` (distribute/disabled) and echoed in `applied`; route
+  test covers profile-applied `numa:false`.
 - [x] Profile refresh/lookup: cached profiles have a 30s lazy TTL and lookup
   falls back to the `.gguf` stem, configured model file stem and alias source
   stem; fake-balancer tests use the file-owner key.

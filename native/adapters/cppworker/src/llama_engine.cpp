@@ -4,6 +4,7 @@
 #include "special_token_filter.hpp"
 #include "ggml.h"
 #include "ggml-backend.h"
+#include "ggml-cpu.h"
 #include "chat.h"
 #include "json-schema-to-grammar.h"
 
@@ -379,6 +380,10 @@ bool LlamaEngine::load(std::string& error) {
         return false;
     }
 
+    if (config_.numa) {
+        llama_numa_init(*config_.numa ? GGML_NUMA_STRATEGY_DISTRIBUTE
+                                      : GGML_NUMA_STRATEGY_DISABLED);
+    }
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = config_.n_gpu_layers;
     model_params.load_mode =

@@ -33,6 +33,8 @@
   and `/api/models/delete`; route test included.
 - Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
   only, loaded aliases refused, configured GGUF delete returns 501).
+- Native NUMA load/profile option (`llama_numa_init` distribute/disabled),
+  echoed in load/reload `applied`; route test included.
 - Profile refresh TTL (30s lazy retry) and owner/file/alias lookup fallback;
   fake-balancer tests now use the file-owner profile key.
 - Cached profiles now apply to lazy generation auto-load and are exposed by

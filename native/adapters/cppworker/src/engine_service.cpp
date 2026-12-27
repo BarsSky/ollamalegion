@@ -771,6 +771,7 @@ EngineOperationResult EngineService::load(
     engine_config.n_threads_batch =
         options.n_threads_batch.value_or(impl_->config.n_threads_batch);
     engine_config.use_mmap = options.use_mmap;
+    engine_config.numa = options.numa;
     engine_config.flash_attn_type = options.flash_attn_type;
     if (options.kv_cache_type) engine_config.kv_cache_type = *options.kv_cache_type;
     if (options.operator_load) {
@@ -834,6 +835,7 @@ EngineOperationResult EngineService::load(
         impl_->loaded_options.n_threads = engine_config.n_threads;
         impl_->loaded_options.n_threads_batch = engine_config.n_threads_batch;
         impl_->loaded_options.use_mmap = engine_config.use_mmap;
+        impl_->loaded_options.numa = options.numa;
         impl_->loaded_options.flash_attn_type = engine_config.flash_attn_type;
         if (!engine_config.kv_cache_type.empty()) {
             impl_->loaded_options.kv_cache_type = engine_config.kv_cache_type;

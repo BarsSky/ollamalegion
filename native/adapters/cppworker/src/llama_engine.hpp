@@ -38,6 +38,7 @@ struct LlamaEngineConfig {
     // -1 auto / 0 disabled / 1 enabled; kv_cache_type is an empty or ggml type
     // name such as f16/q8_0/q4_0.
     std::optional<bool> use_mmap;
+    std::optional<bool> numa;
     std::optional<std::int32_t> flash_attn_type;
     std::string kv_cache_type;
     bool check_tensors = false;

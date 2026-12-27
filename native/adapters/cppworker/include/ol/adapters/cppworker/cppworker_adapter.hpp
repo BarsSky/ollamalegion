@@ -321,6 +321,7 @@ private:
         int num_gpu_layers = 0;
         std::optional<bool> flash_attn;
         std::optional<bool> use_mmap;
+        std::optional<bool> numa;
         std::string kv_cache_type;
         int parallel = 0;
         bool disabled = false;

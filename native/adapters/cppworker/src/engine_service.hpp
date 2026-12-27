@@ -108,6 +108,7 @@ struct EngineLoadOptions {
     std::optional<std::int32_t> n_threads;
     std::optional<std::int32_t> n_threads_batch;
     std::optional<bool> use_mmap;
+    std::optional<bool> numa;
     std::optional<std::int32_t> flash_attn_type;
     std::optional<std::string> kv_cache_type;
     std::optional<std::vector<float>> tensor_split;

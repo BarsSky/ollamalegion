@@ -262,7 +262,7 @@ void test_profile_lazy_load(const std::string& model_path,
                             const std::string& eos_path) {
     ProfileFakeServer balancer(
         R"({"models":{"tiny_llama":{"contextLength":128,"batchSize":32,)"
-        R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,)"
+        R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,"numa":false,)"
         R"("kvCacheType":"f16"}},"total":1})");
     CppWorkerConfig config = engine_config(model_path, eos_path);
     config.registration.api_token = "profile-token";
@@ -292,7 +292,7 @@ void test_profile_sync(const std::string& model_path,
                        const std::string& eos_path) {
     ProfileFakeServer balancer(
         R"({"models":{"tiny_llama":{"contextLength":128,"batchSize":32,)"
-        R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,)"
+        R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,"numa":false,)"
         R"("kvCacheType":"f16"}},"total":1})");
     CppWorkerConfig config = engine_config(model_path, eos_path);
     config.registration.api_token = "profile-token";
@@ -308,7 +308,8 @@ void test_profile_sync(const std::string& model_path,
     const json loaded = parse_json(response, "profile sync load");
     check(loaded.at("applied").contains("contextSize") &&
               loaded.at("applied").at("contextSize") == 128 &&
-              loaded.at("applied").at("batchSize") == 32,
+              loaded.at("applied").at("batchSize") == 32 &&
+              loaded.at("applied").at("numa") == false,
           "profile defaults must be applied to load options");
     response = call(router, http::verb::get, "/api/show?name=tiny");
     expect_status(response, http::status::ok, "profile sync show");

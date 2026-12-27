@@ -377,7 +377,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   (R1124/R1126 reasoning tag set, not full structured chat parser); non-stream
   and streaming fields for generate/chat/OpenAI/completions; unit tests;
   4/4 default CTest; route/async regressions passed. Prompt-implied reasoning
-  for chat/OpenAI and request `think` policy are not yet wired.
+  is now propagated from `EngineService` into generate/chat/OpenAI/completions;
+  request `think` policy is still not wired.
   tests прошли.
 - [ ] cancel по id/user/load/disconnect, таймауты, полный OpenAI finish/usage
   semantics.

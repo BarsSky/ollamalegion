@@ -38,6 +38,9 @@
   non-stream/incremental parser, `thinking`/`reasoning`/`reasoning_content`
   fields in generate/chat/OpenAI/completions, trailing-tag holdback; prompt-
   implied handling for generate, unit tests `ol_cppworker_reasoning`.
+- Prompt-implied reasoning now propagates from the formatted prompt to
+  generate/chat/OpenAI/completions and all streaming paths via a shared engine
+  flag/result field; request `think` control remains pending.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

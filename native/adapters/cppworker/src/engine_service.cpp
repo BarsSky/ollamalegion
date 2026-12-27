@@ -1,5 +1,7 @@
 #include "engine_service.hpp"
 
+#include "reasoning_parser.hpp"
+
 #include <chrono>
 #include <filesystem>
 #include <limits>
@@ -634,6 +636,13 @@ EngineGenerateResult EngineService::generate(
             return result;
         }
         prompt = std::move(formatted.prompt);
+    }
+
+    const bool prompt_opens = prompt_opens_reasoning(prompt);
+    result.prompt_opens_reasoning = prompt_opens;
+    if (request.prompt_opens_reasoning) {
+        request.prompt_opens_reasoning->store(prompt_opens,
+                                              std::memory_order_relaxed);
     }
 
     LlamaGenerationOptions options;

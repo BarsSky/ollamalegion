@@ -70,6 +70,18 @@ int main() {
     check(rf2.empty() && cf2.empty(),
           "second finalize must not duplicate the fallback");
 
+    {
+        const auto implied = ol::adapters::cppworker::split_reasoning_content_implied(
+            "inside</think>visible");
+        check(implied.reasoning == "inside" && implied.content == "visible" &&
+                  implied.has_reasoning,
+              "implied-open splitter must handle an orphan close");
+        const auto all = ol::adapters::cppworker::split_reasoning_content_implied(
+            "inside only");
+        check(all.reasoning == "inside only" && all.content == "" &&
+                  all.has_reasoning,
+              "implied-open splitter must keep all text as reasoning");
+    }
     check(ol::adapters::cppworker::prompt_opens_reasoning("<think>"),
           "prompt ending with <think> opens reasoning");
     check(!ol::adapters::cppworker::prompt_opens_reasoning("plain prompt"),

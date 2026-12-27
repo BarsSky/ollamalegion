@@ -247,6 +247,21 @@ ReasoningSplit split_reasoning_content_from_prompt(std::string_view prompt,
     return result;
 }
 
+ReasoningSplit split_reasoning_content_implied(std::string_view text) {
+    const CloseTag close = first_orphan_close(text);
+    if (close.found) {
+        ReasoningSplit result;
+        result.reasoning = std::string(text.substr(0, close.start));
+        result.content = strip_reasoning_markers(text.substr(close.end));
+        result.has_reasoning = true;
+        return result;
+    }
+    ReasoningSplit result;
+    result.reasoning = std::string(text);
+    result.has_reasoning = !is_blank(text);
+    return result;
+}
+
 bool prompt_opens_reasoning(std::string_view prompt) {
     if (prompt.empty()) return false;
     std::size_t last_open_end = 0;

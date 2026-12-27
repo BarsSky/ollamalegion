@@ -124,6 +124,9 @@ struct EngineGenerateRequest {
     EngineResponseKind response_kind = EngineResponseKind::generate;
     // Optional cancellation flag set by the active scheduler job.
     std::shared_ptr<std::atomic<bool>> cancelled;
+    // Filled by generate() after the chat template is applied; streaming
+    // response paths read it before feeding the reasoning parser.
+    std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;
 };
 
 // Optional synchronous token sink for streaming generation. The view is valid
@@ -136,6 +139,7 @@ struct EngineGenerateResult {
     std::string model;
     std::string text;
     std::string done_reason;
+    bool prompt_opens_reasoning = false;
     std::uint32_t prompt_token_count = 0;
     std::uint32_t generated_token_count = 0;
     std::vector<std::int32_t> prompt_tokens;

@@ -17,6 +17,7 @@ struct ReasoningSplit {
 ReasoningSplit split_reasoning_content(std::string_view text);
 ReasoningSplit split_reasoning_content_from_prompt(std::string_view prompt,
                                                    std::string_view text);
+ReasoningSplit split_reasoning_content_implied(std::string_view text);
 
 // True when the prompt itself ends inside an open reasoning block.
 bool prompt_opens_reasoning(std::string_view prompt);

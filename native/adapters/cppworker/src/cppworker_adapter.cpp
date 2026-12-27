@@ -923,6 +923,10 @@ void stream_chat_response(EngineService& engine_service,
         sink.write(std::move(line));
     };
     ReasoningStreamState parser;
+    const auto implied = [&]() {
+        return request.prompt_opens_reasoning &&
+               request.prompt_opens_reasoning->load(std::memory_order_relaxed);
+    };
     const auto emit = [&](const std::string& thinking,
                           const std::string& content) {
         if (!thinking.empty()) {
@@ -947,6 +951,7 @@ void stream_chat_response(EngineService& engine_service,
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
+                if (implied()) parser.set_implied_open(true);
                 auto [thinking, content] = parser.feed(piece);
                 emit(thinking, content);
             });
@@ -959,6 +964,7 @@ void stream_chat_response(EngineService& engine_service,
             return;
         }
         {
+            if (implied()) parser.set_implied_open(true);
             auto [thinking, content] = parser.finalize_for_stream();
             emit(thinking, content);
         }
@@ -1021,6 +1027,11 @@ void stream_openai_chat_response(EngineService& engine_service,
                                            {"finish_reason", nullptr}}})},
         });
         ReasoningStreamState parser;
+        const auto implied = [&]() {
+            return request.prompt_opens_reasoning &&
+                   request.prompt_opens_reasoning->load(
+                       std::memory_order_relaxed);
+        };
         const auto emit = [&](const std::string& reasoning,
                               const std::string& content) {
             if (!reasoning.empty()) {
@@ -1050,6 +1061,7 @@ void stream_openai_chat_response(EngineService& engine_service,
         };
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
+                if (implied()) parser.set_implied_open(true);
                 auto [reasoning, content] = parser.feed(piece);
                 emit(reasoning, content);
             });
@@ -1065,6 +1077,7 @@ void stream_openai_chat_response(EngineService& engine_service,
             return;
         }
         {
+            if (implied()) parser.set_implied_open(true);
             auto [reasoning, content] = parser.finalize_for_stream();
             emit(reasoning, content);
         }
@@ -1130,6 +1143,10 @@ void stream_openai_completions_response(EngineService& engine_service,
     const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
     ReasoningStreamState parser;
     parser.set_implied_open(prompt_opens_reasoning(request.prompt));
+    const auto implied = [&]() {
+        return request.prompt_opens_reasoning &&
+               request.prompt_opens_reasoning->load(std::memory_order_relaxed);
+    };
     const auto emit = [&](const std::string& reasoning,
                           const std::string& text) {
         if (reasoning.empty() && text.empty()) return;
@@ -1147,6 +1164,7 @@ void stream_openai_completions_response(EngineService& engine_service,
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
+                if (implied()) parser.set_implied_open(true);
                 auto [reasoning, text] = parser.feed(piece);
                 emit(reasoning, text);
             });
@@ -1162,6 +1180,7 @@ void stream_openai_completions_response(EngineService& engine_service,
             return;
         }
         {
+            if (implied()) parser.set_implied_open(true);
             auto [reasoning, text] = parser.finalize_for_stream();
             emit(reasoning, text);
         }
@@ -2320,6 +2339,8 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     }
 
     EngineGenerateRequest engine_request;
+    engine_request.prompt_opens_reasoning =
+        std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
@@ -2445,6 +2466,8 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     }
 
     EngineGenerateRequest engine_request;
+    engine_request.prompt_opens_reasoning =
+        std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
@@ -2571,6 +2594,8 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     }
 
     EngineGenerateRequest engine_request;
+    engine_request.prompt_opens_reasoning =
+        std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
@@ -2705,6 +2730,8 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     }
 
     EngineGenerateRequest engine_request;
+    engine_request.prompt_opens_reasoning =
+        std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
@@ -2780,7 +2807,10 @@ Response CppWorkerAdapter::make_openai_completions_response(
             .count();
     const std::uint32_t prompt_tokens = result.prompt_token_count;
     const std::uint32_t completion_tokens = result.generated_token_count;
-    const ReasoningSplit parsed = split_reasoning_content(result.text);
+    const ReasoningSplit parsed =
+        result.prompt_opens_reasoning
+            ? split_reasoning_content_implied(result.text)
+            : split_reasoning_content(result.text);
     json response = {
         {"id", openai_text_completion_id()},
         {"object", "text_completion"},
@@ -2817,7 +2847,10 @@ Response CppWorkerAdapter::make_openai_chat_response(
             .count();
     const std::uint32_t prompt_tokens = result.prompt_token_count;
     const std::uint32_t completion_tokens = result.generated_token_count;
-    const ReasoningSplit parsed = split_reasoning_content(result.text);
+    const ReasoningSplit parsed =
+        result.prompt_opens_reasoning
+            ? split_reasoning_content_implied(result.text)
+            : split_reasoning_content(result.text);
     json message = {{"role", "assistant"}, {"content", parsed.content}};
     if (!parsed.reasoning.empty()) {
         message["reasoning_content"] = parsed.reasoning;
@@ -2851,7 +2884,10 @@ Response CppWorkerAdapter::make_chat_response(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - started)
             .count();
-    const ReasoningSplit parsed = split_reasoning_content(result.text);
+    const ReasoningSplit parsed =
+        result.prompt_opens_reasoning
+            ? split_reasoning_content_implied(result.text)
+            : split_reasoning_content(result.text);
     json message = {{"role", "assistant"}, {"content", parsed.content}};
     if (!parsed.reasoning.empty()) {
         message["reasoning"] = parsed.reasoning;

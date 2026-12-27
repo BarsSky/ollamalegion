@@ -1195,9 +1195,10 @@ Scheduling and validation:
 - **Reasoning output.** Generate/chat/OpenAI/completions responses split known
   reasoning tags (the Go `reasoning_content.go` tag-pair set) into `thinking`
   / `reasoning` / `reasoning_content` and visible content. Streaming uses the
-  same incremental parser with trailing-partial-tag holdback. `/api/generate`
-  uses prompt-aware implied-open handling; chat/OpenAI prompt-implied reasoning
-  and request `think` control are still pending.
+  same incremental parser with trailing-partial-tag holdback. Prompt-aware
+  implied-open handling is propagated from `EngineService::generate()` after
+  template rendering to `/api/generate`, `/api/chat` and OpenAI chat/completions;
+  request `think` control is still pending.
 - **Tokenize during generation.** `/api/tokenize` takes a separate tokenize
   mutex instead of the engine operation mutex, so exact counts do not wait for a
   running generation (Go R722/D2). Load, unload and shutdown still take the

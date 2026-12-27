@@ -1060,6 +1060,9 @@ void test_export_endpoints(const std::string& model_path,
               header_value(export_response, "X-Model-SizeBytes") ==
                   std::to_string(expected.size()),
           "export headers must describe the model file");
+    check(header_value(export_response, "Last-Modified").find("GMT") !=
+              std::string::npos,
+          "export must include an HTTP Last-Modified header");
     const std::filesystem::path scratch_dir =
         std::filesystem::temp_directory_path() /
         ("cppworker-export-outside-" + std::to_string(std::time(nullptr)));

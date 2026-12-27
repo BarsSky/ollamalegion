@@ -1172,6 +1172,26 @@ std::string utc_timestamp_value(std::time_t value) {
     return buffer;
 }
 
+std::string http_date_value(std::time_t value) {
+    static std::mutex clock_mutex;
+    std::lock_guard<std::mutex> lock(clock_mutex);
+    const std::time_t now = value;
+    std::tm utc{};
+#if defined(_MSC_VER)
+    if (gmtime_s(&utc, &now) != 0) return {};
+#else
+    const std::tm* converted = std::gmtime(&now);
+    if (converted == nullptr) return {};
+    utc = *converted;
+#endif
+    char buffer[64];
+    if (std::strftime(buffer, sizeof(buffer),
+                      "%a, %d %b %Y %H:%M:%S GMT", &utc) == 0) {
+        return {};
+    }
+    return buffer;
+}
+
 std::string utc_timestamp_offset(std::time_t offset_seconds) {
     return utc_timestamp_value(std::time(nullptr) + offset_seconds);
 }
@@ -4431,6 +4451,13 @@ StreamResponse CppWorkerAdapter::handle_export_model(
         partial ? http::status::partial_content : http::status::ok;
     response.content_type = "application/octet-stream";
     response.headers.emplace_back("Accept-Ranges", "bytes");
+    const std::time_t modified_at = file_modified_time(selected.path.string());
+    if (modified_at != 0) {
+        const std::string http_date = http_date_value(modified_at);
+        if (!http_date.empty()) {
+            response.headers.emplace_back("Last-Modified", http_date);
+        }
+    }
     response.headers.emplace_back("X-Model-Filename", selected.name);
     response.headers.emplace_back(
         "X-Model-SizeBytes", std::to_string(selected.size));

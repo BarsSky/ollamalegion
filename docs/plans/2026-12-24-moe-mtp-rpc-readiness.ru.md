@@ -1069,9 +1069,13 @@ R1184: длинный запрос (2522 токена) в `large=3072` ране�
 одновременно на seq 0/1, `requests=2, drafted=9, accepted=3, generated=7`,
 оба `stop`.
 
+R1185: Qwen3.8 r1184, `parallel=4`, четыре одновременных streaming-запроса:
+`requests=4, drafted=27, accepted=9, generated=21`, все ответы `stop`.
+Артефакт `dist/qwen38-mtp/qwen38-mtp-n4.json`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
-prefill/begin; gate выключен; Qwen4 RPC + parallel и Qwen4 slotPlan ещё не
-проверялись.
+prefill/begin; gate выключен; cancel одного слота и reasoning-fallback
+ещё не проверены; Qwen4 RPC + parallel и Qwen4 slotPlan ещё не проверялись.
 
 ### P3 handoff (R1176)
 

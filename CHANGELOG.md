@@ -1,3 +1,11 @@
+## [Unreleased — R1185: MTP N=4 live, 2026-12-27]
+
+- Qwen3.8 r1184, gate on, `parallel=4`, четыре одновременных
+  streaming-запроса: `requests=4, drafted=27, accepted=9, generated=21`;
+  все четыре ответа `stop` (`See`, `Jupiter`, `Blue`, `Hello`). per-seq
+  helper/checkpoints выдержали 4 последовательности без порчи KV.
+- Артефакт: `dist/qwen38-mtp/qwen38-mtp-n4.json`.
+
 ## [Unreleased — R1184: slotPlan per-sequence window = max class, 2026-12-27]
 
 - Live long prompt (2522 tokens) into slotPlan `large=3072` failed at pos

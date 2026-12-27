@@ -540,6 +540,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Model-list states: `/api/models` includes a loading or failed progress
+  entry (with percent/size/error) when no loaded entry exists; route test
+  covers failed broken-model state. Also replaced dangling temporary-JSON
+  range-for loops in route tests.
 - [x] Reasoning defaults: loaded `enableReasoning` now defaults reasoning mode
   for `/api/chat` and `/v1/chat/completions` when the request does not set
   `think`/`enable_thinking`/`reasoning_effort`; explicit request values win.

@@ -383,8 +383,8 @@ void test_available_engine(const std::string& model_path,
     }
     check(found_tiny && found_eos && found_broken,
           "/api/tags must include tiny, tiny-eos and broken");
-    for (const auto& model :
-         parse_json(response, "/api/tags details").at("models")) {
+    const json tag_details = parse_json(response, "/api/tags details");
+    for (const auto& model : tag_details.at("models")) {
         if (model.at("name") != "tiny") continue;
         check(model.at("digest").get<std::string>().rfind("sha256:", 0) == 0 &&
                   model.contains("modified_at") &&
@@ -1840,6 +1840,19 @@ void test_load_progress_failure(const std::string& model_path,
               failed.at("error").get<std::string>().find("failed to load") !=
                   std::string::npos,
           "failed load progress must keep state and error");
+    response = call(router, http::verb::get, "/api/models");
+    expect_status(response, http::status::ok, "models after failed load");
+    bool failed_model = false;
+    const json failed_models =
+        parse_json(response, "models after failed load");
+    for (const auto& model : failed_models.at("models")) {
+        if (model.at("name") == "broken" &&
+            model.at("state") == "failed" &&
+            model.at("loaded") == false) {
+            failed_model = true;
+        }
+    }
+    check(failed_model, "/api/models must expose failed load state");
 }
 
 void test_create_alias(const std::string& model_path) {
@@ -1922,8 +1935,9 @@ void test_create_alias(const std::string& model_path) {
           "delete alias must remove only the sidecar");
     response = call(router, http::verb::get, "/api/tags");
     bool still_present = false;
-    for (const auto& model :
-         parse_json(response, "tags after alias delete").at("models")) {
+    const json tags_after_delete =
+        parse_json(response, "tags after alias delete");
+    for (const auto& model : tags_after_delete.at("models")) {
         if (model.at("name") == "tiny-created") still_present = true;
     }
     check(!still_present, "deleted alias must vanish from tags");
@@ -1938,8 +1952,9 @@ void test_create_alias(const std::string& model_path) {
     expect_status(response, http::status::ok, "refresh stale alias");
     response = call(router, http::verb::get, "/api/tags");
     bool stale_present = false;
-    for (const auto& model :
-         parse_json(response, "tags after stale alias refresh").at("models")) {
+    const json stale_tags =
+        parse_json(response, "tags after stale alias refresh");
+    for (const auto& model : stale_tags.at("models")) {
         if (model.at("name") == "tiny-stale") stale_present = true;
     }
     check(!stale_present,

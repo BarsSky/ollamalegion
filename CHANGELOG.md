@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- `/api/models` now includes loading/failed load progress entries; route test
+  covers failed state.
 - Loaded `enableReasoning` now supplies the default reasoning mode for chat and
   OpenAI chat when requests omit explicit reasoning fields.
 - `enableReasoning` is accepted/stored/echoed on load/reload/profile (not yet

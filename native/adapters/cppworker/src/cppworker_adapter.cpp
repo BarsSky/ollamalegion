@@ -4997,6 +4997,34 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
         append_split_fields(item, engine_service_->loaded_load_options());
         models.push_back(std::move(item));
     }
+    const EngineLoadProgress progress = engine_service_->load_progress();
+    if (progress.found &&
+        (progress.state == "loading" || progress.state == "failed")) {
+        bool loaded_entry = false;
+        for (const auto& entry : result.models) {
+            if (entry.loaded && entry.name == progress.name) {
+                loaded_entry = true;
+                break;
+            }
+        }
+        if (!loaded_entry) {
+            json item = {
+                {"name", progress.name},
+                {"model", progress.name},
+                {"state", progress.state},
+                {"loaded", false},
+                {"default", progress.name == config_.engine.default_model},
+                {"max_slots", 1},
+                {"batched_parallel", false},
+                {"loadingProgressPct", progress.progress_pct},
+            };
+            if (progress.loading_size_bytes != 0) {
+                item["loadingSizeBytes"] = progress.loading_size_bytes;
+            }
+            if (!progress.error.empty()) item["error"] = progress.error;
+            models.push_back(std::move(item));
+        }
+    }
     return ok_json(json{{"models", models}, {"count", models.size()}});
 }
 

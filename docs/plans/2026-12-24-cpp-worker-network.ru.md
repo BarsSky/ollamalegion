@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Last-prompt diagnostics: authenticated
+  `/api/v1/cppworker/debug/last-prompt` records non-stream inference metadata
+  (model/endpoint/counts/tools/status); route test covers `/api/generate`.
 - [x] Profile operatorLoad defaults: pull profiles apply
   nCpuMoe/moeCacheMib/moeCacheCpuShare/mtp when the request has no
   operatorLoad; fake-balancer test covers zero-valued subset and echo.

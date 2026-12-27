@@ -3438,6 +3438,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 [this](const Request& request) {
                     return handle_link_bench(request);
                 });
+    router.get("/api/v1/cppworker/debug/last-prompt",
+               auth.wrap([this](const Request& request) {
+                   return handle_last_prompt(request);
+               }));
     router.post("/api/v1/cppworker/capacity/plan",
                 auth.wrap([this](const Request& request) {
                     return handle_capacity_plan(request);
@@ -3594,6 +3598,39 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
         return false;
     }
     return true;
+}
+
+void CppWorkerAdapter::record_last_prompt(
+    const EngineGenerateRequest& request,
+    const EngineGenerateResult& result, const char* endpoint) {
+    LastPrompt snapshot;
+    snapshot.present = true;
+    snapshot.model = result.model.empty() ? request.model : result.model;
+    snapshot.endpoint = endpoint;
+    if (!request.prompt.empty()) {
+        snapshot.prompt_chars = request.prompt.size();
+    } else {
+        for (const auto& message : request.chat_messages) {
+            snapshot.prompt_chars += message.content.size();
+        }
+    }
+    snapshot.prompt_tokens = result.prompt_token_count;
+    snapshot.generated_tokens = result.generated_token_count;
+    snapshot.has_tools = !request.tools.empty();
+    snapshot.status =
+        result.status == EngineServiceStatus::ok ? "ok" : "failed";
+    snapshot.error = result.error;
+    snapshot.timestamp = utc_timestamp();
+    if (!snapshot.model.empty()) {
+        const EngineShowResult shown = engine_service_->show(snapshot.model);
+        if (shown.status == EngineServiceStatus::ok && shown.has_metadata) {
+            snapshot.n_ctx_loaded = shown.metadata.n_ctx;
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(last_prompt_mutex_);
+        last_prompt_ = std::move(snapshot);
+    }
 }
 
 const CppWorkerConfig& CppWorkerAdapter::config() const noexcept {
@@ -4033,6 +4070,32 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
             utc_timestamp_value(std::time(nullptr) + 60);
     }
     return ok_json(response);
+}
+
+Response CppWorkerAdapter::handle_last_prompt(
+    const Request&) const {
+    LastPrompt snapshot;
+    {
+        std::lock_guard<std::mutex> lock(last_prompt_mutex_);
+        snapshot = last_prompt_;
+    }
+    if (!snapshot.present) {
+        return error_response(http::status::not_found,
+                              "no inference requests recorded yet");
+    }
+    return ok_json(json{
+        {"model", snapshot.model},
+        {"endpoint", snapshot.endpoint},
+        {"prompt_chars", snapshot.prompt_chars},
+        {"prompt_tokens", snapshot.prompt_tokens},
+        {"generated_tokens", snapshot.generated_tokens},
+        {"n_ctx_loaded", snapshot.n_ctx_loaded},
+        {"has_tools", snapshot.has_tools},
+        {"status", snapshot.status},
+        {"timestamp", snapshot.timestamp},
+        {"error", snapshot.error},
+        {"note", "native snapshot omits prompt text/head/tail and uses estimated prompt_chars"},
+    });
 }
 
 Response CppWorkerAdapter::handle_link_bench(
@@ -8198,6 +8261,7 @@ Response CppWorkerAdapter::make_openai_completions_response(
     const EngineGenerateRequest& request) {
     const auto started = std::chrono::steady_clock::now();
     EngineGenerateResult result = engine_service_->generate(request);
+    record_last_prompt(request, result, "/v1/completions");
     if (result.status != EngineServiceStatus::ok) {
         return openai_error_response(
             engine_status_to_http(result.status),
@@ -8238,6 +8302,7 @@ Response CppWorkerAdapter::make_openai_chat_response(
     const EngineGenerateRequest& request) {
     const auto started = std::chrono::steady_clock::now();
     EngineGenerateResult result = engine_service_->generate(request);
+    record_last_prompt(request, result, "/v1/chat/completions");
     if (result.status != EngineServiceStatus::ok) {
         return openai_error_response(
             engine_status_to_http(result.status),
@@ -8290,6 +8355,7 @@ Response CppWorkerAdapter::make_chat_response(
     const EngineGenerateRequest& request) {
     const auto started = std::chrono::steady_clock::now();
     EngineGenerateResult result = engine_service_->generate(request);
+    record_last_prompt(request, result, "/api/chat");
     if (result.status != EngineServiceStatus::ok) {
         return engine_error_response(result.status, result.error,
                                      "chat failed");
@@ -8331,6 +8397,7 @@ Response CppWorkerAdapter::make_generate_response(
     const EngineGenerateRequest& request) {
     const auto started = std::chrono::steady_clock::now();
     const EngineGenerateResult result = engine_service_->generate(request);
+    record_last_prompt(request, result, "/api/generate");
     if (result.status != EngineServiceStatus::ok) {
         return engine_error_response(result.status, result.error,
                                      "generation failed");

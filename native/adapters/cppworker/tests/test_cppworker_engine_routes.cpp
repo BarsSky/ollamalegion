@@ -839,6 +839,17 @@ void test_available_engine(const std::string& model_path,
                               {"max_tokens", 1}});
     expect_status(response, http::status::ok,
                   "POST /api/ollama/generate");
+    response = call(router, http::verb::get,
+                    "/api/v1/cppworker/debug/last-prompt",
+                    "", bearer_headers());
+    expect_status(response, http::status::ok, "GET debug last-prompt");
+    const json last_prompt =
+        parse_json(response, "GET debug last-prompt");
+    check(last_prompt.at("model") == "tiny" &&
+              last_prompt.at("endpoint") == "/api/generate" &&
+              last_prompt.at("status") == "ok" &&
+              last_prompt.at("prompt_tokens").is_number(),
+          "last-prompt must expose the latest inference snapshot");
 
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},

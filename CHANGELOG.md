@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Native authenticated debug/last-prompt snapshot for non-stream inference
+  metadata; route test included.
 - Pull profiles now apply operatorLoad defaults when the request omits
   operatorLoad; fake-balancer route test extended.
 - `/api/models` and `/api/model` now include digest, modified_at and GGUF

@@ -23,6 +23,7 @@ namespace ol::adapters::cppworker {
 class EngineService;
 class GenerationScheduler;
 struct EngineGenerateRequest;
+struct EngineGenerateResult;
 struct EngineLoadOptions;
 
 inline constexpr char kAdapterName[] = "cppworker";
@@ -229,6 +230,8 @@ private:
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_link_bench(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_last_prompt(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_delete_model(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_copy_model(
@@ -310,6 +313,9 @@ private:
         const EngineGenerateRequest& request);
     bool ensure_model_loaded_for_generation(std::string& model, int& http_status,
                                             std::string& error);
+    void record_last_prompt(const EngineGenerateRequest& request,
+                            const EngineGenerateResult& result,
+                            const char* endpoint);
     ol::worker_runtime::AsyncResponse make_async_model_operation(
         ol::worker_runtime::Request request,
         std::function<ol::worker_runtime::Response(
@@ -353,6 +359,21 @@ private:
     std::mutex capacity_mutex_;
     std::map<std::string, CapacityLease> capacity_leases_;
     std::uint64_t capacity_plan_seq_ = 0;
+    struct LastPrompt {
+        bool present = false;
+        std::string model;
+        std::string endpoint;
+        std::size_t prompt_chars = 0;
+        std::uint32_t prompt_tokens = 0;
+        std::uint32_t generated_tokens = 0;
+        std::uint32_t n_ctx_loaded = 0;
+        bool has_tools = false;
+        std::string status;
+        std::string error;
+        std::string timestamp;
+    };
+    mutable std::mutex last_prompt_mutex_;
+    LastPrompt last_prompt_;
 
     std::mutex load_threads_mutex_;
     std::vector<std::thread> load_threads_;

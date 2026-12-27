@@ -1104,9 +1104,16 @@ R1191: Qwen4 RPC + slotPlan + long prompt: `plan_source=rpc`, layout
 generated=12`, оба `stop`. Artifact
 `dist/qwen38-mtp/qwen4-mtp-slotplan-rpc-long.json`.
 
+R1192: Qwen3.8, gate default, `parallel=2`, `enableReasoning=true`, одна
+сессия с `reasoning_budget=0`, вторая с `-1`: обе вернули content и
+reasoning_content, обе `stop`; budget-0 сессия сначала прошла MTP, затем
+R783-retry с thinking disabled дал видимый ответ (stats requests=3 на две
+сессии). Это fallback уровня handler; бюджет внутри BatchedScheduler MTP не
+принуждается (в single-seq R1147 MTP пропускался). Артефакт
+`dist/qwen38-mtp/qwen38-mtp-reasoning-parallel.json`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
-prefill/begin; reasoning-fallback в параллельном MTP ещё не проверен.
-Balancer-прокси загрузки с активным донором теперь проходит.
+prefill/begin; balancer-прокси загрузки с активным донором проходит.
 
 ### P3 handoff (R1176)
 

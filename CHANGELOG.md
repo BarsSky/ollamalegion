@@ -1,3 +1,14 @@
+## [Unreleased — R1192: reasoning-budget fallback in parallel MTP, 2026-12-27]
+
+- Qwen3.8, gate default on, `parallel=2`, `enableReasoning=true`; one slot
+  requested `reasoning_budget=0`, the other `-1`. Both returned visible
+  content and `reasoning_content`; both `stop`.
+- The budget-0 slot first ran through MTP (MTP stats requests=3 for two
+  sessions), then the handler's R783 retry with thinking disabled produced the
+  visible answer. This is the existing reasoning fallback path; the budget is
+  **not** enforced inside BatchedScheduler MTP itself (single-seq R1147).
+- Artifact: `dist/qwen38-mtp/qwen38-mtp-reasoning-parallel.json`.
+
 ## [Unreleased — R1191: Qwen4 RPC + slotPlan + long prompt, 2026-12-27]
 
 - Qwen4 loaded through balancer with RPC and slotPlan (`small=1024`/`large=3072`)

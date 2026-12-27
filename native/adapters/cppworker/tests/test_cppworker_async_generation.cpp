@@ -1016,6 +1016,10 @@ void test_export_endpoints(const std::string& model_path,
     const std::uint16_t port = runtime.port();
     load_tiny(port);
 
+    HttpResponse unauthorized_manifest = get(
+        port, "/api/models/export/manifest?name=tiny", {}, 5000);
+    check(unauthorized_manifest.status == 401,
+          "export manifest must require authentication");
     HttpResponse manifest_response = get(
         port, "/api/models/export/manifest?name=tiny", bearer_headers(),
         5000);
@@ -1056,6 +1060,27 @@ void test_export_endpoints(const std::string& model_path,
               header_value(export_response, "X-Model-SizeBytes") ==
                   std::to_string(expected.size()),
           "export headers must describe the model file");
+    const std::filesystem::path scratch_dir =
+        std::filesystem::temp_directory_path() /
+        ("cppworker-export-outside-" + std::to_string(std::time(nullptr)));
+    std::filesystem::create_directories(scratch_dir, std::error_code{});
+    {
+        CppWorkerConfig outside = make_config(model_path, eos_path, 0);
+        outside.engine.models_dir = scratch_dir.string();
+        RunningRuntime outside_runtime(outside);
+        const std::uint16_t outside_port = outside_runtime.port();
+        HttpResponse outside_manifest = get(
+            outside_port, "/api/models/export/manifest?name=tiny",
+            bearer_headers(), 5000);
+        check(outside_manifest.status == 403,
+              "export manifest must reject paths outside models_dir");
+        HttpResponse outside_export = get(
+            outside_port, "/api/models/export?name=tiny",
+            bearer_headers(), 5000);
+        check(outside_export.status == 403,
+              "export must reject paths outside models_dir");
+    }
+    std::filesystem::remove_all(scratch_dir, std::error_code{});
     Headers range_headers = bearer_headers();
     range_headers.emplace_back("Range", "bytes=10-25");
     HttpResponse range_response = get(

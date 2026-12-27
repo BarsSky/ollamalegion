@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Export auth/path tests: async test checks unauthorized manifest (`401`)
+  and `403` for both manifest and export when the model is outside
+  `models_dir`.
 - [x] Range 416 headers: invalid/unsatisfiable export ranges now include
   `Content-Range: bytes */size`; async unsatisfiable test asserts it.
 - [x] Manifest HEAD: `HEAD /api/models/export/manifest` returns the manifest

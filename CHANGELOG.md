@@ -6,6 +6,13 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1212: backend exclusion P2 shared-GPU dedup, 2026-12-27]
+
+- VM capacity totals are accumulated by unique GPU UUID set: two containers on
+  one card no longer double-count physical/eligible VRAM. Free is the minimum
+  positive report (conservative).
+- Unit test `TestR1212_SharedGPUNotDoubleCounted`; RAM totals remain per-backend.
+
 ## [Unreleased — R1211: backend exclusion P2 cluster capacity totals, 2026-12-27]
 
 - `/api/v1/cluster` now exposes physical vs eligible VRAM/RAM totals

@@ -25,3 +25,24 @@ func TestR1211_ClusterCapacityPhysicalVsEligible(t *testing.T) {
 			state.PhysicalRAMTotalGB, state.EligibleRAMTotalGB)
 	}
 }
+
+func TestR1212_SharedGPUNotDoubleCounted(t *testing.T) {
+	p := newReplicationFreeProxyR379(t, "b-enabled", "b-disabled")
+	for _, id := range []string{"b-enabled", "b-disabled"} {
+		p.UpdateMetrics(id, &types.BackendMetrics{
+			GPU: types.GPUMetrics{
+				MemoryTotal: 8192, MemoryFree: 4096,
+				UUIDs: []string{"GPU-shared-test"},
+			},
+		})
+	}
+	p.SetBackendDisabled("b-disabled", true, "operator test")
+	state := p.GetClusterState()
+	if state.PhysicalVRAMTotalGB != 8 {
+		t.Fatalf("shared GPU physical total = %.0f GB, want 8", state.PhysicalVRAMTotalGB)
+	}
+	if state.EligibleVRAMTotalGB != 8 {
+		t.Fatalf("shared GPU eligible total = %.0f GB, want 8 (enabled container still reports it)",
+			state.EligibleVRAMTotalGB)
+	}
+}

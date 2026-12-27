@@ -11,6 +11,31 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
+// capacityGPUEntry — вклад уникальной GPU-карты в capacity snapshot.
+// totalMB/freeMB в МБ, как в метриках агента.
+type capacityGPUEntry struct {
+	totalMB float64
+	freeMB  float64
+}
+
+// addCapacityGPU — слить показатели одного GPU UUID-набора без двойного счёта.
+// При расхождении берём максимальный total и минимальный положительный free:
+// это консервативно и не завышает доступную память.
+func addCapacityGPU(dst map[string]capacityGPUEntry, key string, totalMB, freeMB float64) {
+	entry, ok := dst[key]
+	if !ok {
+		dst[key] = capacityGPUEntry{totalMB: totalMB, freeMB: freeMB}
+		return
+	}
+	if totalMB > entry.totalMB {
+		entry.totalMB = totalMB
+	}
+	if freeMB > 0 && (entry.freeMB == 0 || freeMB < entry.freeMB) {
+		entry.freeMB = freeMB
+	}
+	dst[key] = entry
+}
+
 // GetClusterState - получение состояния кластера
 func (p *Proxy) GetClusterState() *types.ClusterState {
 	p.mu.RLock()
@@ -59,6 +84,10 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 	// хотя клиенты уже получали 503 и ждали в очереди.
 	state.TotalAttempts = atomic.LoadInt64(&p.totalAttempts)
 
+	// R1212: physical/eligible VRAM totals are accumulated by unique GPU UUID
+	// set so two containers on one card do not double-count hardware.
+	physicalGPUs := map[string]capacityGPUEntry{}
+	eligibleGPUs := map[string]capacityGPUEntry{}
 	for id, backendState := range backendsCopy {
 
 		// R571 (R495 S4): вердикты «во что упёрлась карта» — в снапшот кластера, чтобы
@@ -438,28 +467,41 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		// routing after global exclusion. Per-backend sums; shared-GPU containers
 		// are intentionally not hardware-deduplicated here.
 		if metrics.GPU.MemoryTotal > 0 {
-			state.PhysicalVRAMTotalGB += float64(metrics.GPU.MemoryTotal) / 1024.0
-			state.PhysicalVRAMFreeGB += float64(metrics.GPU.MemoryFree) / 1024.0
+			addGPU := func(dst map[string]capacityGPUEntry) {
+				key := "backend:" + id
+				if len(metrics.GPU.UUIDs) > 0 {
+					uuids := append([]string(nil), metrics.GPU.UUIDs...)
+					sort.Strings(uuids)
+					key = "gpu:" + strings.Join(uuids, ",")
+				}
+				addCapacityGPU(dst, key, float64(metrics.GPU.MemoryTotal), float64(metrics.GPU.MemoryFree))
+			}
+			addGPU(physicalGPUs)
+			if !metrics.ShadowExcluded {
+				addGPU(eligibleGPUs)
+			}
 		}
 		if metrics.System.MemoryTotal > 0 {
 			state.PhysicalRAMTotalGB += float64(metrics.System.MemoryTotal) / 1024.0
 			state.PhysicalRAMFreeGB += float64(metrics.System.MemoryFree) / 1024.0
 		}
-		if !metrics.ShadowExcluded {
-			if metrics.GPU.MemoryTotal > 0 {
-				state.EligibleVRAMTotalGB += float64(metrics.GPU.MemoryTotal) / 1024.0
-				state.EligibleVRAMFreeGB += float64(metrics.GPU.MemoryFree) / 1024.0
-			}
-			if metrics.System.MemoryTotal > 0 {
-				state.EligibleRAMTotalGB += float64(metrics.System.MemoryTotal) / 1024.0
-				state.EligibleRAMFreeGB += float64(metrics.System.MemoryFree) / 1024.0
-			}
+		if !metrics.ShadowExcluded && metrics.System.MemoryTotal > 0 {
+			state.EligibleRAMTotalGB += float64(metrics.System.MemoryTotal) / 1024.0
+			state.EligibleRAMFreeGB += float64(metrics.System.MemoryFree) / 1024.0
 		}
 
 		state.Backends = append(state.Backends, metrics)
 	}
 
 	// Фильтрация бэкендов по эффективному типу для WebUI/монитора
+	for _, entry := range physicalGPUs {
+		state.PhysicalVRAMTotalGB += entry.totalMB / 1024.0
+		state.PhysicalVRAMFreeGB += entry.freeMB / 1024.0
+	}
+	for _, entry := range eligibleGPUs {
+		state.EligibleVRAMTotalGB += entry.totalMB / 1024.0
+		state.EligibleVRAMFreeGB += entry.freeMB / 1024.0
+	}
 	// При чистом кластере (все бэкенды одного типа) — возвращаем только их
 	// При смешанном — возвращаем все
 	effectiveType := p.getEffectiveBackendType()

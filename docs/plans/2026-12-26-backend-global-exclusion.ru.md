@@ -8,8 +8,8 @@ presence/catalog, R1209 split llama observation/client lists); P3 drain-путь
 подтверждён unit-тестом R1207; P5 rollback-флаг R1208
 (`LB_BACKEND_DISABLED_SCOPE=selection`, default global); R1210 geometry/KV
 eligibility (size/layers/KVPlan/coldLoad/window/presence); R1211 cluster
-physical/eligible capacity totals; необходим live-прогон на реальном доноре
-(отдельное решение) и capacity-plan invalidation.
+physical/eligible capacity totals; R1212 shared-GPU dedup; необходим live-
+прогон на реальном доноре (отдельное решение) и capacity-plan invalidation.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

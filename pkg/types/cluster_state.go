@@ -31,9 +31,10 @@ type ClusterState struct {
 	TotalGPUUsage  float64 `json:"totalGpuUsage"`
 	// R1211: physical/eligible capacity snapshot. Physical includes every
 	// reporting backend; eligible excludes shadow-excluded nodes. Values are
-	// per-backend aggregates (MB -> GB), so shared-GPU containers can appear
-	// more than once; use them for comparison/observability, not as a hardware
-	// inventory.
+	// VRAM totals are deduplicated by GPU UUID set (R1212); RAM totals remain
+	// per-backend aggregates because container hosts do not expose a stable
+	// physical-memory identity. Use them for comparison/observability, not as a
+	// hardware inventory.
 	PhysicalVRAMTotalGB  float64        `json:"physicalVramTotalGB,omitempty"`
 	PhysicalVRAMFreeGB   float64        `json:"physicalVramFreeGB,omitempty"`
 	EligibleVRAMTotalGB  float64        `json:"eligibleVramTotalGB,omitempty"`

@@ -1047,9 +1047,17 @@ request завершился `timed out`, а worker r1134 при старте п
 `192.168.13.34:50052`. Донор в этот момент не отвечал; это не подтверждает
 и не опровергает RPC+parallel MTP — нужен доступный донор.
 
+R1184: длинный запрос (2522 токена) в `large=3072` ранее падал на позиции
+2048 (`failed to find a memory slot`): llama.cpp ограничивает `n_ctx_seq`
+дробью `n_ctx / n_seq_max`. Теперь slotPlan выделяет
+`PAD(maxSlotCtx) * slots` (в live-тесте actual `total_ctx=6144`, plan
+`total_ctx=4096`) и `ContextPerSeq=PAD(maxSlotCtx)`. Live r1184: long + short
+одновременно на seq 0/1, `requests=2, drafted=9, accepted=3, generated=7`,
+оба `stop`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
-prefill/begin; gate выключен; длинные запросы у `large`-класса и Qwen4
-параллельно ещё не проверялись.
+prefill/begin; gate выключен; Qwen4 RPC + parallel и Qwen4 slotPlan ещё не
+проверялись.
 
 ### P3 handoff (R1176)
 

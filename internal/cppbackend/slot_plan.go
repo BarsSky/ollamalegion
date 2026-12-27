@@ -72,8 +72,14 @@ func NormalizeSlotPlanLoadOptsR1101(opts *LoadModelOpts) error {
 	plan := opts.SlotPlan.Clone()
 	plan.Policy = compiled.Policy
 	opts.SlotPlan = plan
-	opts.ContextSize = compiled.TotalCtx
-	opts.ContextPerSeq = 0
+	// llama.cpp's n_ctx_seq is n_ctx / n_seq_max (with kv_unified too, the
+	// per-sequence window is capped by that division). A plan whose slots have
+	// different windows needs the LARGEST window on every seq, otherwise the
+	// large class cannot prefill up to its declared Ctx. Allocate max*slots;
+	// the plan's TotalCtx remains the logical KV budget used for admission.
+	per := padContext(compiled.MaxSlotCtx())
+	opts.ContextPerSeq = per
+	opts.ContextSize = per * compiled.SlotCount()
 	opts.Parallel = compiled.SlotCount()
 	if opts.Advanced == nil {
 		opts.Advanced = &types.LlamaAdvanced{}

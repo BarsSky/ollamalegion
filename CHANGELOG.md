@@ -1,3 +1,19 @@
+## [Unreleased — R1184: slotPlan per-sequence window = max class, 2026-12-27]
+
+- Live long prompt (2522 tokens) into slotPlan `large=3072` failed at pos
+  2048: `decode: failed to find a memory slot for batch of size 474`,
+  because llama.cpp caps `n_ctx_seq` at `n_ctx / n_seq_max`.
+- For a plan with different class windows, allocate
+  `PAD(maxSlotCtx) * slots` and set `ContextPerSeq = PAD(maxSlotCtx)`;
+  the plan's `TotalCtx` remains the logical admission budget. Load log now
+  separates `total_ctx` (actual) from `plan_total_ctx`.
+- Unit test updated (32768/0 -> 49152/24576 for the 8192+24576 plan).
+- Live r1184: slotPlan `small=1024`/`large=3072` loaded with actual
+  `total_ctx=6144` (`plan_total_ctx=4096`); long prompt 2522 tokens ran
+  concurrently with the short prompt on seq 0/1: `requests=2, drafted=9,
+  accepted=3, generated=7`, both `stop`. This confirms the large class can
+  prefill past the old 2048-token per-seq cap.
+
 ## [Unreleased — R1183: Qwen4 parallel MTP local, 2026-12-27]
 
 - Qwen4-35B-A3B (Q4_K_M) на worker r1182 с gate on, `parallel=2`, два

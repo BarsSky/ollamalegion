@@ -34,8 +34,8 @@ func TestR1101_NormalizeSlotPlanLoadOpts(t *testing.T) {
 	if err := NormalizeSlotPlanLoadOptsR1101(&opts); err != nil {
 		t.Fatalf("NormalizeSlotPlanLoadOptsR1101: %v", err)
 	}
-	if opts.ContextSize != 32768 || opts.ContextPerSeq != 0 || opts.Parallel != 2 {
-		t.Fatalf("opts context/parallel = (%d,%d,%d), want (32768,0,2)",
+	if opts.ContextSize != 49152 || opts.ContextPerSeq != 24576 || opts.Parallel != 2 {
+		t.Fatalf("opts context/parallel = (%d,%d,%d), want (49152,24576,2)",
 			opts.ContextSize, opts.ContextPerSeq, opts.Parallel)
 	}
 	if opts.Advanced == nil || opts.Advanced.KVUnified == nil || !*opts.Advanced.KVUnified {

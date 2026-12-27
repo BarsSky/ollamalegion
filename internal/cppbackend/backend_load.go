@@ -1198,7 +1198,8 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 		inst.info.ContextPerSeq = compiled.MaxSlotCtx()
 		inst.info.ContextSize = actualCtx
 		logger.Get().Infow("R1101: slot plan active",
-			"name", name, "slots", compiled.SlotCount(), "total_ctx", compiled.TotalCtx,
+			"name", name, "slots", compiled.SlotCount(),
+			"total_ctx", actualCtx, "plan_total_ctx", compiled.TotalCtx,
 			"max_slot_ctx", compiled.MaxSlotCtx(), "kv_unified", true,
 			"classes", len(compiled.Classes))
 	}

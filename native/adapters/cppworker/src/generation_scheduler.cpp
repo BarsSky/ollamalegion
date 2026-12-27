@@ -272,8 +272,27 @@ void GenerationScheduler::end_admin() noexcept {
 }
 
 bool GenerationScheduler::cancel_active(const std::string& model) {
+    return cancel_by_user("", model);
+}
+
+bool GenerationScheduler::cancel_by_id(const std::string& request_id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (request_id.empty() || !active_cancel_ ||
+        active_cancel_->load(std::memory_order_relaxed) ||
+        active_request_id_ != request_id) {
+        return false;
+    }
+    active_cancel_->store(true, std::memory_order_relaxed);
+    return true;
+}
+
+bool GenerationScheduler::cancel_by_user(const std::string& user_id,
+                                         const std::string& model) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!active_cancel_ || active_cancel_->load(std::memory_order_relaxed)) {
+        return false;
+    }
+    if (!user_id.empty() && active_user_id_ != user_id) {
         return false;
     }
     if (!model.empty() && active_model_ != model) {
@@ -313,6 +332,8 @@ void GenerationScheduler::run() {
             std::lock_guard<std::mutex> lock(mutex_);
             active_cancel_ = active_cancel;
             active_model_ = job.request.model;
+            active_request_id_ = job.request.request_id;
+            active_user_id_ = job.request.user_id;
         }
         job.request.cancelled = active_cancel;
 
@@ -346,6 +367,8 @@ void GenerationScheduler::run() {
                 if (active_cancel_ == active_cancel) {
                     active_cancel_.reset();
                     active_model_.clear();
+                    active_request_id_.clear();
+                    active_user_id_.clear();
                 }
             }
         } else {
@@ -370,6 +393,8 @@ void GenerationScheduler::run() {
                 if (active_cancel_ == active_cancel) {
                     active_cancel_.reset();
                     active_model_.clear();
+                    active_request_id_.clear();
+                    active_user_id_.clear();
                 }
             }
             // The engine work is complete before the HTTP completion callback

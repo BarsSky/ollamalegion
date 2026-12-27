@@ -131,6 +131,12 @@ public:
     // live active job was signalled.
     bool cancel_active(const std::string& model);
 
+    // Active-only cancellation by X-Request-Id or X-User-Id (optionally with a
+    // model filter). Queued jobs are not tracked by these helpers yet.
+    bool cancel_by_id(const std::string& request_id);
+    bool cancel_by_user(const std::string& user_id,
+                        const std::string& model);
+
     // Stop accepting work, cancel queued jobs (finishing streams honestly),
     // wait for the running job, and join the worker thread. Idempotent.
     void stop() noexcept;
@@ -166,6 +172,8 @@ private:
     std::size_t reserved_ = 0;
     std::shared_ptr<std::atomic<bool>> active_cancel_;
     std::string active_model_;
+    std::string active_request_id_;
+    std::string active_user_id_;
     bool stopping_ = false;
     bool admin_busy_ = false;
     bool stop_started_ = false;

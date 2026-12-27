@@ -90,11 +90,12 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/models/load-with-params` (subset: gpuLayers/contextSize/contextPerSeq/
   batchSize/parallel/nThreads), `/api/models/reload` (тот же subset с
   наследованием текущих параметров), `/api/tokenize` (exact при loaded модели,
-  иначе labelled estimate) и `/api/cancel` (active generation по all/model);
+  иначе labelled estimate) и `/api/cancel` (active generation по
+  all/model/user/id); queued/idle/cancel_load/disconnect ещё нет;
   reasoning output split (thinking/reasoning/reasoning_content, streaming) и
   output-level `think`/`reasoning_effort`/`chat_template_kwargs.enable_thinking`;
   нет tool calls, структурного parser, prompt-template `enable_thinking`,
-  cancel по id/user/load/disconnect, timeout, multi-slot, RPC, MoE/MTP, полного
+  cancel_load/queued/disconnect, timeout, multi-slot, RPC, MoE/MTP, полного
   model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
@@ -372,8 +373,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   что `/api/tokenize` отвечает во время активной генерации. Load/unload/
   shutdown берут tokenize mutex при замене/освобождении engine.
 - [x] `POST /api/cancel` (auth, active-only): кооперативная отмена текущей
-  генерации по all/model, `done_reason="cancelled"`; request_id/user_id/
-  cancel_load и отмена queued/disconnect — явный `501`/не реализованы.
+  генерации по all/model/user/id, `done_reason="cancelled"`; request_id/
+  user_id из `X-Request-Id`/`X-User-Id`, неизвестный id → 404; cancel_load,
+  queued и disconnect — не реализованы.
   Deterministic async test с gated generation подтверждает `cancelled=1`,
   пустой вывод и последующий `cancelled=0`; `/api/info.cancel_supported`
   теперь true при наличии scheduler. MinGW default CTest 3/3, MSVC route/async
@@ -389,7 +391,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   is now propagated from `EngineService` into generate/chat/OpenAI/completions;
   request `think` policy is still not wired.
   tests прошли.
-- [ ] cancel по id/user/load/disconnect, таймауты, полный OpenAI finish/usage
+- [ ] cancel queued/load/disconnect, таймауты, полный OpenAI finish/usage
   semantics.
 - [ ] Тесты сети и жизненного цикла.
 
@@ -418,7 +420,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 
 - [x] Частично (Stage 2a/2b): bounded generation queue + один worker thread +
   AsyncResponse + NDJSON streaming для `/api/generate`; queue full 429; admin
-  gate 409 busy; clean stop; client-disconnect cancel и timeout ещё нет.
+  gate 409 busy; clean stop; active id/user cancel сделан (gated tests);
+  queued/load/disconnect cancel и timeout ещё нет.
 - [ ] Слоты/классы/need, batched-декод, slotPlan (включая R1184
   `ContextPerSeq`/maxSlotCtx), приоритеты, несколько параллельных генераций,
   drain/reload.

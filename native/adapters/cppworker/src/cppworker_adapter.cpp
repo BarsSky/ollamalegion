@@ -687,6 +687,12 @@ std::string openai_text_completion_id() {
 std::string openai_finish_reason(const std::string& done_reason) {
     return done_reason == "length" ? "length" : "stop";
 }
+std::string request_header_value(const Request& request, const char* name) {
+    const auto it = request.find(name);
+    if (it == request.end()) return {};
+    return std::string(it->value());
+}
+
 std::string lower_trim(std::string value) {
     std::size_t begin = 0;
     while (begin < value.size() &&
@@ -1909,20 +1915,16 @@ Response CppWorkerAdapter::handle_cancel(const Request& request) {
             return error_response(http::status::bad_request, error);
         }
     }
-    for (const char* field : {"request_id", "user_id"}) {
-        if (body.contains(field) && !body.at(field).is_null()) {
-            if (!body.at(field).is_string()) {
-                return error_response(http::status::bad_request,
-                                      std::string("'") + field +
-                                          "' must be a string");
-            }
-            if (!body.at(field).get<std::string>().empty()) {
-                return error_response(
-                    http::status::not_implemented,
-                    std::string("cancel by ") + field +
-                        " is not implemented by the native worker yet");
-            }
-        }
+    std::string request_id;
+    bool request_id_present = false;
+    if (!read_string_field(body, "request_id", request_id_present,
+                           request_id, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string user_id;
+    bool user_id_present = false;
+    if (!read_string_field(body, "user_id", user_id_present, user_id, error)) {
+        return error_response(http::status::bad_request, error);
     }
     if (body.contains("cancel_load") && !body.at("cancel_load").is_null()) {
         if (!body.at("cancel_load").is_boolean()) {
@@ -1940,9 +1942,32 @@ Response CppWorkerAdapter::handle_cancel(const Request& request) {
     if (!read_string_field(body, "model", has_model, model, error)) {
         return error_response(http::status::bad_request, error);
     }
-    const bool cancelled = generation_scheduler_->cancel_active(model);
-    return ok_json(json{{"cancelled", cancelled ? 1 : 0},
-                        {"by", model.empty() ? "all" : "model"}});
+    const bool cancelled =
+        [&]() {
+            if (request_id_present && !request_id.empty()) {
+                return generation_scheduler_->cancel_by_id(request_id);
+            }
+            if (!model.empty()) {
+                return generation_scheduler_->cancel_by_user(user_id, model);
+            }
+            if (!user_id.empty()) {
+                return generation_scheduler_->cancel_by_user(user_id, "");
+            }
+            return generation_scheduler_->cancel_active("");
+        }();
+    if (request_id_present && !request_id.empty() && !cancelled) {
+        return error_response(http::status::not_found,
+                              "request_id not found: " + request_id);
+    }
+    const char* by = "all";
+    if (request_id_present && !request_id.empty()) {
+        by = "id";
+    } else if (!model.empty()) {
+        by = "model";
+    } else if (!user_id.empty()) {
+        by = "user";
+    }
+    return ok_json(json{{"cancelled", cancelled ? 1 : 0}, {"by", by}});
 }
 
 Response CppWorkerAdapter::handle_tokenize(const Request& request) {
@@ -2496,6 +2521,8 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
+    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
     const EngineGenerateResult validation =
@@ -2636,6 +2663,8 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
+    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
@@ -2778,6 +2807,8 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
+    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
@@ -2925,6 +2956,8 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
+    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
     engine_request.response_kind = EngineResponseKind::openai_completions;

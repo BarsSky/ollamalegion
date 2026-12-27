@@ -813,6 +813,74 @@ void test_cancel_active_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_cancel_by_request_id_and_user(const std::string& model_path,
+                                        const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate id_gate;
+    install_generation_gate(id_gate);
+    Headers id_headers = {{"X-Request-Id", "req-42"},
+                          {"X-User-Id", "user-7"}};
+    PendingHttpRequest by_id(port, "/api/generate", generate_json("tiny", 2),
+                             id_headers);
+    wait_for_gate(id_gate, 1, 1, "cancel-by-request-id start");
+    const HttpResponse id_cancel = post_json(
+        port, "/api/cancel", json{{"request_id", "req-42"}},
+        bearer_headers(), 2000);
+    const json id_cancel_body =
+        expect_json(id_cancel, 200, "POST /api/cancel by request_id");
+    check(id_cancel_body.at("cancelled") == 1 &&
+              id_cancel_body.at("by") == "id",
+          "cancel by request_id must signal the matching active generation");
+    release_generation_gate(id_gate);
+    const json id_finished = expect_json(
+        by_id.wait_for(std::chrono::seconds(10),
+                       "cancelled-by-id generation completion"),
+        200, "cancelled-by-id generation completion");
+    check(id_finished.at("done_reason") == "cancelled",
+          "cancelled-by-id generation must report cancelled");
+    clear_generation_gate();
+
+    const HttpResponse missing_id = post_json(
+        port, "/api/cancel", json{{"request_id", "does-not-exist"}},
+        bearer_headers(), 2000);
+    expect_json(missing_id, 404, "POST /api/cancel missing request_id");
+
+    GenerationGate user_gate;
+    install_generation_gate(user_gate);
+    Headers user_headers = {{"X-Request-Id", "req-43"},
+                            {"X-User-Id", "user-7"}};
+    PendingHttpRequest by_user(port, "/api/generate", generate_json("tiny", 2),
+                               user_headers);
+    wait_for_gate(user_gate, 1, 1, "cancel-by-user start");
+    const HttpResponse wrong_user = post_json(
+        port, "/api/cancel", json{{"user_id", "other-user"}},
+        bearer_headers(), 2000);
+    const json wrong_user_body =
+        expect_json(wrong_user, 200, "POST /api/cancel wrong user");
+    check(wrong_user_body.at("cancelled") == 0 &&
+              wrong_user_body.at("by") == "user",
+          "cancel by a different user must not signal the generation");
+    const HttpResponse user_cancel = post_json(
+        port, "/api/cancel", json{{"user_id", "user-7"}},
+        bearer_headers(), 2000);
+    const json user_cancel_body =
+        expect_json(user_cancel, 200, "POST /api/cancel by user_id");
+    check(user_cancel_body.at("cancelled") == 1 &&
+              user_cancel_body.at("by") == "user",
+          "cancel by user_id must signal the matching active generation");
+    release_generation_gate(user_gate);
+    const json user_finished = expect_json(
+        by_user.wait_for(std::chrono::seconds(10),
+                         "cancelled-by-user generation completion"),
+        200, "cancelled-by-user generation completion");
+    check(user_finished.at("done_reason") == "cancelled",
+          "cancelled-by-user generation must report cancelled");
+    clear_generation_gate();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -833,6 +901,7 @@ int main(int argc, char** argv) {
     test_streaming_unavailable_and_invalid(model_path, eos_path);
     test_tokenize_during_generation(model_path, eos_path);
     test_cancel_active_generation(model_path, eos_path);
+    test_cancel_by_request_id_and_user(model_path, eos_path);
     std::cout << "cppworker async generation tests passed\n";
     return 0;
 }

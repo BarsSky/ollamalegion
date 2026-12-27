@@ -41,6 +41,10 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native active `/api/cancel` by `request_id` and `user_id`: request identity
+  comes from `X-Request-Id`/`X-User-Id`, unknown id returns `404`, and gated
+  tests cover id/user cancellation and wrong-user no-op; queued/load/disconnect
+  cancellation remains pending.
 - Native lazy generation auto-load: generate/chat/OpenAI chat/completions load
   a requested configured model (or the default model) through the nonblocking
   admin gate when idle; unknown models return `404`, busy/stopping states map

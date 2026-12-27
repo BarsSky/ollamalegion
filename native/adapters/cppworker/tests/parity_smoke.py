@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Contract-level parity smoke: native cppworker vs the Docker/Go worker.
+
+Both workers must already be running and have the selected model loaded.
+The probe compares only documented/portable response structure; model text may
+differ because backends, sampling defaults and template implementations differ.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+
+FAILURES: list[str] = []
+
+
+def check(condition: bool, message: str) -> None:
+    if condition:
+        print(f"PASS  {message}")
+    else:
+        print(f"FAIL  {message}")
+        FAILURES.append(message)
+
+
+def request(base: str, method: str, path: str, token: str, body=None,
+            timeout: float = 120.0):
+    data = None
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["X-API-Token"] = token
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base.rstrip("/") + path, data=data,
+                                 headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            raw = response.read()
+            return response.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except ValueError:
+            parsed = {"_raw": raw.decode("utf-8", "replace")}
+        return error.code, parsed
+
+
+def require_ok(base: str, label: str, method: str, path: str, token: str,
+               body=None, expected: int = 200, timeout: float = 120.0):
+    status, payload = request(base, method, path, token, body, timeout)
+    check(status == expected, f"{label}: HTTP {status} (expected {expected})")
+    return payload
+
+
+def has_types(obj, spec, label: str) -> None:
+    for field, predicate in spec.items():
+        check(field in obj and predicate(obj[field]),
+              f"{label}: field '{field}' present with expected type")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--native-url", default="http://127.0.0.1:18231")
+    parser.add_argument("--go-url", default="http://127.0.0.1:18230")
+    parser.add_argument("--native-model", required=True)
+    parser.add_argument("--go-model", required=True)
+    parser.add_argument("--api-token", default="")
+    parser.add_argument("--max-tokens", type=int, default=4)
+    args = parser.parse_args()
+
+    sides = [("native", args.native_url, args.native_model),
+             ("go", args.go_url, args.go_model)]
+
+    for side, base, model in sides:
+        require_ok(base, f"{side} /health", "GET", "/health", args.api_token)
+        tags = require_ok(base, f"{side} /api/tags", "GET", "/api/tags",
+                          args.api_token)
+        names = [m.get("name") for m in tags.get("models", [])]
+        check(model in names, f"{side} /api/tags lists model '{model}'")
+        ps = require_ok(base, f"{side} /api/ps", "GET", "/api/ps",
+                        args.api_token)
+        check(any(m.get("name") == model for m in ps.get("models", [])),
+              f"{side} /api/ps lists loaded model '{model}'")
+        show = require_ok(base, f"{side} /api/show", "POST", "/api/show",
+                          args.api_token, {"name": model})
+        check(isinstance(show, dict) and show, f"{side} /api/show returns object")
+
+    for side, base, model in sides:
+        prompt = "Say hi in one word."
+        generated = require_ok(base, f"{side} /api/generate", "POST",
+                               "/api/generate", args.api_token,
+                               {"model": model, "prompt": prompt,
+                                "stream": False,
+                                "max_tokens": args.max_tokens})
+        has_types(generated, {
+            "model": lambda v: isinstance(v, str),
+            "response": lambda v: isinstance(v, str),
+            "done": lambda v: v is True,
+            "prompt_eval_count": lambda v: isinstance(v, int) and v > 0,
+            "context": lambda v: isinstance(v, list),
+            "tokens": lambda v: isinstance(v, int),
+            "durationMs": lambda v: isinstance(v, int),
+            "tokensPerSec": lambda v: isinstance(v, (int, float)),
+        }, f"{side} /api/generate")
+        for field in ("done_reason", "eval_count"):
+            if field in generated:
+                check(isinstance(generated[field], str) if field == "done_reason"
+                      else isinstance(generated[field], int),
+                      f"{side} /api/generate: optional {field} type")
+
+        chat = require_ok(base, f"{side} /api/chat", "POST", "/api/chat",
+                          args.api_token,
+                          {"model": model,
+                           "messages": [{"role": "user", "content": prompt}],
+                           "stream": False,
+                           "max_tokens": args.max_tokens})
+        message = chat.get("message", {})
+        check(isinstance(message.get("role"), str) and
+              isinstance(message.get("content"), str),
+              f"{side} /api/chat: message role/content strings")
+        check(chat.get("done") is True and
+              isinstance(chat.get("done_reason"), str),
+              f"{side} /api/chat: done/done_reason")
+        check(isinstance(chat.get("eval_count"), int) and
+              chat.get("eval_count") > 0,
+              f"{side} /api/chat: eval_count > 0")
+
+        oai = require_ok(base, f"{side} /v1/chat/completions", "POST",
+                         "/v1/chat/completions", args.api_token,
+                         {"model": model,
+                          "messages": [{"role": "user", "content": prompt}],
+                          "stream": False,
+                          "max_tokens": args.max_tokens})
+        check(oai.get("object") == "chat.completion",
+              f"{side} /v1/chat/completions: object")
+        choices = oai.get("choices", [])
+        if choices:
+            check(isinstance(choices[0].get("message", {}).get("content"),
+                             str),
+                  f"{side} /v1/chat/completions: message content")
+            check(choices[0].get("finish_reason") in ("stop", "length"),
+                  f"{side} /v1/chat/completions: finish_reason")
+        usage = oai.get("usage", {})
+        check(all(isinstance(usage.get(k), int) and usage.get(k) >= 0
+                  for k in ("prompt_tokens", "completion_tokens",
+                            "total_tokens")),
+              f"{side} /v1/chat/completions: usage ints")
+
+        comp = require_ok(base, f"{side} /v1/completions", "POST",
+                          "/v1/completions", args.api_token,
+                          {"model": model, "prompt": prompt,
+                           "stream": False, "max_tokens": args.max_tokens})
+        check(comp.get("object") == "text_completion",
+              f"{side} /v1/completions: object")
+        cchoices = comp.get("choices", [])
+        if cchoices:
+            check(isinstance(cchoices[0].get("text"), str),
+                  f"{side} /v1/completions: text")
+            check(cchoices[0].get("finish_reason") in ("stop", "length"),
+                  f"{side} /v1/completions: finish_reason")
+        check(isinstance(comp.get("usage", {}).get("total_tokens"), int),
+              f"{side} /v1/completions: usage total_tokens")
+
+        tokenized = require_ok(base, f"{side} /api/tokenize", "POST",
+                               "/api/tokenize", args.api_token,
+                               {"model": model, "text": "hello"})
+        check(isinstance(tokenized.get("tokens"), int) and
+              tokenized.get("tokens") > 0,
+              f"{side} /api/tokenize: tokens > 0")
+
+    print()
+    if FAILURES:
+        print(f"PARITY SMOKE FAILED: {len(FAILURES)} check(s)")
+        return 1
+    print("PARITY SMOKE PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

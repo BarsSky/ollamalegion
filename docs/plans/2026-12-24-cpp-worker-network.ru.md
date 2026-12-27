@@ -428,6 +428,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   изменений: target `ol_cppworker`; Qwen3.8 CUDA think=false/true сохраняет
   prompt-side thinking; Qwen3-4B Vulkan отдаёт чистый `Hi!` при max_tokens=4
   (частичный `<|im` не утекает). Полные GPU test-suites не выполнялись.
+- [x] Contract parity smoke native vs Docker/Go: `tests/parity_smoke.py`
+  сравнивает health/tags/ps/show(POST)/generate/chat/OpenAI chat/completions/
+  tokenize по структуре; прогон против `ollama-legion/cppworker:gpu-r1193` и
+  native CPU на одном Qwen3-4B GGUF прошёл (Go r1193: POST show, generate
+  done_reason/eval_count отсутствуют). Это не полный conformance и не CTest.
 - [x] Client stop strings: `/api/generate`/`/api/chat` `options.stop` (string
   или массив), OpenAI `stop` на chat/completions; mapped в engine stop-механизм
   с holdback; route tests покрывают generate/chat/OpenAI stop и non-matching

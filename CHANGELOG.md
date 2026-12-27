@@ -41,6 +41,10 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native-vs-Docker/Go contract parity smoke (`tests/parity_smoke.py`) passed
+  against a temporary `ollama-legion/cppworker:gpu-r1193` container and native
+  CPU Qwen3-4B for health/tags/ps/show/generate/chat/OpenAI chat/completions/
+  tokenize structure.
 - Client stop strings: Ollama `options.stop` on `/api/generate` and `/api/chat`
   plus OpenAI `stop` on chat/completions are mapped into the engine stop-string
   mechanism with streaming holdback.

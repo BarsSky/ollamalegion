@@ -43,9 +43,10 @@ the native port must eventually preserve:
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
 
-None of these parity items is implemented in this adapter yet; the current
-Stage 2b covers only health/identity, the explicit single-model engine and
-`/api/generate` non-stream/NDJSON on one worker.
+Most of these parity items remain unimplemented; the current Stage 2b+ adapter
+covers health/identity, the single-model engine with lazy auto-load, generate/
+chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, and the subset
+listed below. A contract-level native-vs-Go smoke now exists.
 
 ## Scope
 
@@ -1523,6 +1524,30 @@ help, registration).
   think=true reasoning, prompt=30); Qwen3-4B Vulkan smoke returned clean
   `Hi! ` with `done_reason=length` and `eval_count=4` instead of leaking a
   partial `<|im...` stop marker.
+
+## Native vs Go/Docker contract parity smoke
+
+`tests/parity_smoke.py` compares the native worker with a running Docker/Go
+worker on portable response structure (not model text): `/health`, `/api/tags`,
+`/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat`,
+`/v1/chat/completions`, `/v1/completions` and `/api/tokenize`. Both workers must
+already have their selected models loaded.
+
+```powershell
+python native/adapters/cppworker/tests/parity_smoke.py `
+  --native-url http://127.0.0.1:18231 `
+  --go-url http://127.0.0.1:18230 `
+  --native-model qwen3 `
+  --go-model Qwen3-4B-Instruct-2507-Q4_K_M `
+  --api-token parity-token
+```
+
+The probe was run against a temporary `ollama-legion/cppworker:gpu-r1193`
+container and the native CPU engine with the same Qwen3-4B GGUF; all checks
+passed. The r1193 Go image answers `POST /api/show` (not GET) and omits
+`done_reason`/`eval_count` on `/api/generate`, so the script uses POST show and
+treats those two generate fields as optional. This is a contract smoke, not a
+claim of full Go parity and not part of CTest.
 
 ## Limitations and next increments
 

@@ -522,6 +522,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Ollama `format`: `/api/chat` and `/api/generate` accept `"json"` or a
   JSON schema and attach it as grammar; route tests constrain tiny output to
   `true`. No prompt-side JSON instruction/fence stripping.
+- [x] Alias creation: `POST /api/create` writes a sidecar from `from`/modelfile
+  `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
+  state mutex) and makes the alias visible/loadable immediately; route test
+  covers create, tags, files, load and show. Copy/delete still absent.
 - [x] Explicit chat-template override: `/api/chat` and `/api/generate` accept
   `template`; LlamaEngine format_chat uses common_chat_templates_init override;
   engine test verifies prompt role/content/assistant prefix, route tests cover
@@ -642,8 +646,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   are added as catalog aliases at startup; `/api/tags`/`/api/show`/load work
   through the alias, and `/api/models/files` exposes `aliases`/`aliasCount`.
   Route test with a temporary copied GGUF + alias sidecar covers tags, load,
-  show and files; `/api/create`/copy/delete and refresh-time rescan remain
-  absent.
+  show and files; `/api/create` and refresh-time rescan were later added;
+  copy/delete remain absent.
 - [x] Model card surface: `GET /api/model?name=` returns a loaded model card
   (same geometry as `/api/models`, GGUF `capabilities` and Go-shaped
   `loadCapabilities`); `/api/models` and `/api/models/files` also carry

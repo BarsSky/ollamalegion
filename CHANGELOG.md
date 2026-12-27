@@ -17,6 +17,8 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native `POST /api/create` alias creation with immediate rescan and dynamic
+  model-catalog locking; route test included.
 - Native explicit chat-template override (`template`) on `/api/chat` and
   `/api/generate`; engine/route tests included.
 - Native `/api/show` and `/api/models/effective` loaded objects expose

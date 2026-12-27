@@ -151,6 +151,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; engine builds add `capabilities`/`loadCapabilities`, geometry, flat `kvPlan`, and loaded `operator_load`/`tensor_split`/`split_mode`; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry (n_heads/n_kv_heads/key/value/expert/nextn), flat `kvPlan`, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (GGUF geometry, flat `kvPlan`, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
+| `POST` | `/api/create` | `auth.wrap` | `200 {"status":"created","name":...}`; JSON `name`, `from` (or `modelfile` with a `FROM` line); creates a `<name>.gguf.json` alias sidecar in `models_dir`, rescans, and makes the alias available immediately; `400` invalid name/source; `404` source model; `409` name/sidecar conflict; `503` models directory/engine unavailable |
 | `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; loaded includes operator/split fields; profile is empty, a flat KV-size estimate is included when geometry is available, and memory-fit is reported unavailable; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
@@ -179,7 +180,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These thirty-nine method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These forty method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1113,11 +1114,13 @@ Service semantics:
   the same directory before calling llama.cpp. `/api/models/files` groups
   split parts into one card with summed size, present/complete flags and
   `splitPartPaths`.
-- **Alias discovery.** At startup, `<name>.gguf.json` sidecars in `models_dir`
-  with an existing `source` (including one-level alias chains) are added as
-  configured model aliases; `/api/tags`/`/api/show`/load work through the alias,
-  and `/api/models/files` reports `aliases`/`aliasCount`. Alias creation/copy/
-  delete and refresh-time alias rescan are not implemented.
+- **Alias discovery and creation.** At startup, `<name>.gguf.json` sidecars in
+  `models_dir` with an existing `source` (including one-level alias chains) are
+  added as configured model aliases; `/api/tags`/`/api/show`/load work through
+  the alias, and `/api/models/files` reports `aliases`/`aliasCount`.
+  `POST /api/create` (auth-wrapped) writes a new sidecar from `from` or a
+  `modelfile` `FROM` line and rescans immediately; `POST /api/models/refresh`
+  also rescans. Alias copy/delete and removal of stale aliases remain absent.
 - **Operator-only MoE load policy.** `/api/models/load-with-params` and
   `/api/models/reload` accept `operatorLoad` with `nCpuMoe`,
   `moeCacheMib`, `moeCacheCpuShare`, and `mtp=false`. `nCpuMoe` compiles to
@@ -1184,15 +1187,15 @@ Service semantics:
 - **GGUF capability cards.** With the engine enabled, file inventory entries
   include capabilities scraped from the GGUF header via the llama.cpp GGUF C
   API (`nLayers`, `architecture`, `reasoning`, `moe`/`mtpModel`,
-  `maxContext`, optional expert/nextn counts, `sizeLabel`). Results are cached
-  by path + mtime + size. Missing metadata emits no capability block; KV-plan
-  (`kvLayers`) and alias/split-part fields remain out of scope.
-- **Read-only model-dir inventory.** `/api/models/files` and
-  `/api/models/refresh` scan the explicitly configured `models_dir` and return
-  sorted `.gguf` entries (`name`, `size`, `sizeBytes`, `quantization`,
-  `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`. They do not
-  mutate the static configured catalog and do not implement aliases, model
-  capabilities/KV planning, downloads, import/export or delete.
+  `maxContext`, optional expert/nextn counts, `sizeLabel`), geometry and a
+  flat `kvPlan`; split-part fields are also present for split GGUFs. Results
+  are cached by path + mtime + size. Missing metadata emits no capability block.
+- **Model-dir inventory.** `/api/models/files` scans the explicitly configured
+  `models_dir` and returns sorted `.gguf` entries (`name`, `size`, `sizeBytes`,
+  `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;
+  entries include GGUF metadata and split grouping. `POST /api/models/refresh`
+  additionally rescans alias sidecars. Downloads, import/export, delete and
+  alias copy/delete are not implemented.
 - **At most one loaded model.** Loading the already-loaded name returns
   `200 {"status":"already_loaded",...}`; loading a different configured model
   returns `409` until the current one is explicitly unloaded. There is no
@@ -1780,7 +1783,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the thirty-nine method/path routes above exist; the Go middleware stack
+- only the forty method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;

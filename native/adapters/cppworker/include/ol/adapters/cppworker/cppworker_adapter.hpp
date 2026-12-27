@@ -205,6 +205,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_show(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_create_alias(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_models(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_model(

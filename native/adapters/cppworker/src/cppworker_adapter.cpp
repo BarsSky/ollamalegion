@@ -39,6 +39,7 @@ extern "C" {
 #include <mutex>
 #include <optional>
 #include <regex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -3141,6 +3142,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
         return handle_version(request);
     });
 
+    router.post("/api/create",
+                auth.wrap([this](const Request& request) {
+                    return handle_create_alias(request);
+                }));
     router.get("/api/tags", [this](const Request& request) {
         return handle_tags(request);
     });
@@ -3172,6 +3177,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
         return handle_models_files(request);
     });
     router.post("/api/models/refresh", [this](const Request& request) {
+        if (engine_service_) {
+            engine_service_->refresh_aliases();
+        }
         return handle_models_files(request);
     });
     router.get("/api/infer/active", [this](const Request& request) {
@@ -3500,6 +3508,168 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
         append_split_fields(out, engine_service_->loaded_load_options());
     }
     return ok_json(out);
+}
+
+bool string_ends_with_ci(const std::string& value,
+                         const std::string& suffix) {
+    if (value.size() < suffix.size()) return false;
+    return std::equal(suffix.begin(), suffix.end(),
+                      value.begin() +
+                          static_cast<std::ptrdiff_t>(value.size() - suffix.size()),
+                      [](char lhs, char rhs) {
+                          return std::tolower(static_cast<unsigned char>(lhs)) ==
+                                 std::tolower(static_cast<unsigned char>(rhs));
+                      });
+}
+
+Response CppWorkerAdapter::handle_create_alias(
+    const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string name;
+    bool has_name = false;
+    if (!read_string_field(body, "name", has_name, name, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!has_name || name.empty()) {
+        return error_response(http::status::bad_request,
+                              "'name' is required and must not be empty");
+    }
+    if (string_ends_with_ci(name, ".gguf")) {
+        name.resize(name.size() - 5);
+    }
+    if (name.empty() || name == "." || name == ".." ||
+        name.find('/') != std::string::npos ||
+        name.find('\\') != std::string::npos ||
+        name.find(':') != std::string::npos) {
+        return error_response(http::status::bad_request,
+                              "'name' must be a plain alias name");
+    }
+
+    std::string from;
+    bool has_from = false;
+    if (!read_string_field(body, "from", has_from, from, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string modelfile;
+    bool has_modelfile = false;
+    if (!read_string_field(body, "modelfile", has_modelfile, modelfile,
+                           error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (from.empty() && !modelfile.empty()) {
+        std::istringstream lines(modelfile);
+        std::string line;
+        while (std::getline(lines, line)) {
+            std::size_t begin = 0;
+            while (begin < line.size() &&
+                   std::isspace(static_cast<unsigned char>(line[begin]))) {
+                ++begin;
+            }
+            if (line.size() - begin >= 5 &&
+                lower_trim(line.substr(begin, 4)) == "from") {
+                std::size_t value_begin = begin + 4;
+                while (value_begin < line.size() &&
+                       std::isspace(
+                           static_cast<unsigned char>(line[value_begin]))) {
+                    ++value_begin;
+                }
+                from = line.substr(value_begin);
+                while (!from.empty() &&
+                       std::isspace(static_cast<unsigned char>(from.back()))) {
+                    from.pop_back();
+                }
+                break;
+            }
+        }
+    }
+    if (from.empty()) {
+        return error_response(
+            http::status::bad_request,
+            "source model is required (from field or FROM line in modelfile)");
+    }
+
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status != EngineServiceStatus::ok) {
+        return engine_error_response(list.status, list.error,
+                                     "failed to list models");
+    }
+    std::string source_name;
+    for (const auto& entry : list.models) {
+        if (entry.name == from ||
+            entry.path == from ||
+            std::filesystem::path(entry.path).filename().string() == from ||
+            std::filesystem::path(entry.path).filename().string() ==
+                from + ".gguf") {
+            source_name = entry.name;
+            break;
+        }
+    }
+    if (source_name.empty()) {
+        return error_response(http::status::not_found,
+                              "source model not found: " + from);
+    }
+    for (const auto& entry : list.models) {
+        if (entry.name == name) {
+            return error_response(http::status::conflict,
+                                  "model or alias already exists: " + name);
+        }
+    }
+    if (config_.engine.models_dir.empty()) {
+        return error_response(http::status::service_unavailable,
+                              "models directory is not configured");
+    }
+    const std::filesystem::path alias_path =
+        std::filesystem::path(config_.engine.models_dir) /
+        (name + ".gguf.json");
+    std::error_code exists_error;
+    if (std::filesystem::exists(alias_path, exists_error) && !exists_error) {
+        return error_response(http::status::conflict,
+                              "alias sidecar already exists: " + name);
+    }
+    const json sidecar = {
+        {"name", name},
+        {"source", source_name},
+        {"created_at", utc_timestamp()},
+        {"modelfile", modelfile},
+    };
+    const std::filesystem::path temp_path = alias_path.string() + ".tmp";
+    {
+        std::ofstream output(temp_path, std::ios::binary | std::ios::trunc);
+        if (!output) {
+            return error_response(http::status::internal_server_error,
+                                  "failed to write alias sidecar");
+        }
+        output << sidecar.dump(2) << '\n';
+        output.close();
+        if (!output) {
+            std::error_code remove_error;
+            std::filesystem::remove(temp_path, remove_error);
+            return error_response(http::status::internal_server_error,
+                                  "failed to write alias sidecar");
+        }
+    }
+    std::error_code rename_error;
+    std::filesystem::rename(temp_path, alias_path, rename_error);
+    if (rename_error) {
+        std::error_code remove_error;
+        std::filesystem::remove(temp_path, remove_error);
+        return error_response(http::status::internal_server_error,
+                              "failed to install alias sidecar");
+    }
+    const std::size_t added = engine_service_->refresh_aliases();
+    if (added == 0) {
+        return error_response(http::status::conflict,
+                              "alias was not added (source or name conflict)");
+    }
+    return ok_json(json{{"status", "created"}, {"name", name}});
 }
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)

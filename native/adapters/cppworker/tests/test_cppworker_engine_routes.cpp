@@ -1422,6 +1422,75 @@ void test_generation_timeout(const std::string& model_path,
     adapter.stop();
 }
 
+void test_create_alias(const std::string& model_path) {
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path() /
+        ("ol-cppworker-create-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(temp_dir);
+    const std::filesystem::path source_path = temp_dir / "tiny_llama.gguf";
+    std::filesystem::copy_file(model_path, source_path);
+    CppWorkerConfig config;
+    config.build_identity.service = "cppworker";
+    config.build_identity.version = "r261225-test";
+    config.build_identity.commit = "abc1234";
+    config.api_token = kToken;
+    config.engine.enabled = true;
+    config.engine.models = {{"tiny", source_path.string()}};
+    config.engine.models_dir = temp_dir.string();
+    config.engine.default_model = "tiny";
+    config.engine.n_ctx = 256;
+    config.engine.n_batch = 16;
+    config.engine.n_ubatch = 8;
+    config.engine.n_seq_max = 1;
+    config.engine.n_threads = 1;
+    config.engine.n_threads_batch = 1;
+    config.engine.default_max_tokens = 8;
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+
+    Response response = post_json(
+        router, "/api/create",
+        json{{"name", "tiny-created"}, {"from", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "POST /api/create alias");
+    const json created = parse_json(response, "POST /api/create alias");
+    check(created.at("status") == "created" &&
+              created.at("name") == "tiny-created",
+          "create must report the alias name");
+    check(std::filesystem::exists(temp_dir / "tiny-created.gguf.json"),
+          "create must write the alias sidecar");
+
+    response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "GET /api/tags after create");
+    const json created_tags =
+        parse_json(response, "GET /api/tags after create");
+    bool saw_alias = false;
+    for (const auto& model : created_tags.at("models")) {
+        if (model.at("name") == "tiny-created") saw_alias = true;
+    }
+    check(saw_alias, "created alias must appear in /api/tags immediately");
+
+    response = call(router, http::verb::get, "/api/models/files");
+    expect_status(response, http::status::ok, "GET /api/models/files after create");
+    check(parse_json(response, "GET /api/models/files after create")
+                  .at("aliasCount") == 1,
+          "created alias must appear in /api/models/files");
+
+    response = post_json(router, "/api/models/load",
+                         json{{"name", "tiny-created"}}, bearer_headers());
+    expect_status(response, http::status::ok, "load created alias");
+    response = call(router, http::verb::get, "/api/show?name=tiny-created");
+    expect_status(response, http::status::ok, "show created alias");
+    check(parse_json(response, "show created alias").at("loaded") == true,
+          "created alias must load and show as loaded");
+    adapter.stop();
+    std::error_code error;
+    std::filesystem::remove_all(temp_dir, error);
+}
+
 void test_model_alias(const std::string& model_path) {
     const std::filesystem::path temp_dir =
         std::filesystem::temp_directory_path() /
@@ -1501,6 +1570,7 @@ int main(int argc, char** argv) {
     test_generation_timeout(model_path, eos_path);
     test_split_path_normalization(model_path);
     test_model_alias(model_path);
+    test_create_alias(model_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;
 }

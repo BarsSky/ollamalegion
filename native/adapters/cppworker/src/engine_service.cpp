@@ -344,6 +344,33 @@ EngineService::EngineService(CppWorkerEngineConfig config)
     impl_->config = std::move(config);
     impl_->models = impl_->config.models;
     impl_->default_model = impl_->config.default_model;
+    refresh_aliases();
+
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    impl_->unavailable_error =
+        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+    return;
+#else
+    if (!impl_->config.enabled) {
+        impl_->unavailable_error =
+            "engine disabled: enable CppWorkerEngineConfig::enabled";
+        return;
+    }
+
+    const std::string validation = validate_config(impl_->config);
+    if (!validation.empty()) {
+        impl_->unavailable_error = "engine configuration invalid: " + validation;
+        return;
+    }
+
+    impl_->available = true;
+    impl_->version = llama_engine_version();
+#endif
+}
+
+std::size_t EngineService::refresh_aliases() {
+    std::size_t added = 0;
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
     if (!impl_->config.models_dir.empty()) {
         std::error_code error;
         std::filesystem::directory_iterator iterator(
@@ -373,31 +400,13 @@ EngineService::EngineService(CppWorkerEngineConfig config)
                 impl_->aliases.push_back(
                     EngineAliasInfo{alias_name, source, resolved});
                 impl_->models.push_back(CppWorkerModelSpec{alias_name, resolved});
+                ++added;
             }
         }
     }
-
-#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
-    impl_->unavailable_error =
-        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
-    return;
-#else
-    if (!impl_->config.enabled) {
-        impl_->unavailable_error =
-            "engine disabled: enable CppWorkerEngineConfig::enabled";
-        return;
-    }
-
-    const std::string validation = validate_config(impl_->config);
-    if (!validation.empty()) {
-        impl_->unavailable_error = "engine configuration invalid: " + validation;
-        return;
-    }
-
-    impl_->available = true;
-    impl_->version = llama_engine_version();
-#endif
+    return added;
 }
+
 
 EngineService::~EngineService() {
     shutdown();
@@ -432,16 +441,18 @@ EngineModelListResult EngineService::list_models() const {
 
     std::string loaded_name;
     std::uint64_t loaded_at_unix = 0;
+    std::vector<CppWorkerModelSpec> models;
     {
         std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        models = impl_->models;
         if (impl_->loaded) {
             loaded_name = impl_->loaded_name;
             loaded_at_unix = impl_->loaded_at_unix;
         }
     }
 
-    result.models.reserve(impl_->models.size());
-    for (const auto& model : impl_->models) {
+    result.models.reserve(models.size());
+    for (const auto& model : models) {
         EngineModelInfo info;
         info.name = model.name;
         info.path = model.path;
@@ -489,8 +500,15 @@ EngineShowResult EngineService::show(const std::string& requested_name) const {
         return result;
     }
 
-    const CppWorkerModelSpec* model = find_model(impl_->models, name);
-    if (model == nullptr) {
+    std::optional<CppWorkerModelSpec> model;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        if (const CppWorkerModelSpec* found =
+                find_model(impl_->models, name)) {
+            model = *found;
+        }
+    }
+    if (!model) {
         result.status = EngineServiceStatus::not_found;
         result.error = "model not found: " + name;
         return result;
@@ -561,52 +579,60 @@ EngineOperationResult EngineService::load(
         return result;
     }
 
-    const CppWorkerModelSpec* model = nullptr;
+    std::optional<CppWorkerModelSpec> model;
     std::string name = requested_name;
-
-    if (!name.empty()) {
-        model = find_model(impl_->models, name);
-        if (model == nullptr) {
-            result.status = EngineServiceStatus::not_found;
-            result.error = "model not found: " + name;
-            return result;
-        }
-        if (!requested_path.empty() && requested_path != model->path) {
-            result.status = EngineServiceStatus::invalid_argument;
-            result.error = "path does not match configured model '" + name + "'";
-            return result;
-        }
-    } else if (!requested_path.empty()) {
-        int matches = 0;
-        for (const auto& candidate : impl_->models) {
-            if (candidate.path == requested_path) {
-                model = &candidate;
-                ++matches;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        if (!name.empty()) {
+            if (const CppWorkerModelSpec* found =
+                    find_model(impl_->models, name)) {
+                model = *found;
             }
-        }
-        if (matches == 0) {
-            result.status = EngineServiceStatus::not_found;
-            result.error = "model path not found in catalog: " + requested_path;
-            return result;
-        }
-        if (matches > 1) {
-            result.status = EngineServiceStatus::invalid_argument;
-            result.error = "model path matches multiple configured entries";
-            return result;
-        }
-        name = model->name;
-    } else {
-        name = impl_->default_model;
-        if (name.empty()) {
-            result.status = EngineServiceStatus::invalid_argument;
-            result.error = "model name is required (or configure default_model)";
-            return result;
-        }
-        model = find_model(impl_->models, name);
-        if (model == nullptr) {
-            result.status = EngineServiceStatus::not_found;
-            result.error = "model not found: " + name;
-            return result;
+            if (!model) {
+                result.status = EngineServiceStatus::not_found;
+                result.error = "model not found: " + name;
+                return result;
+            }
+            if (!requested_path.empty() && requested_path != model->path) {
+                result.status = EngineServiceStatus::invalid_argument;
+                result.error = "path does not match configured model '" + name + "'";
+                return result;
+            }
+        } else if (!requested_path.empty()) {
+            int matches = 0;
+            for (const auto& candidate : impl_->models) {
+                if (candidate.path == requested_path) {
+                    model = candidate;
+                    ++matches;
+                }
+            }
+            if (matches == 0) {
+                result.status = EngineServiceStatus::not_found;
+                result.error = "model path not found in catalog: " + requested_path;
+                return result;
+            }
+            if (matches > 1) {
+                result.status = EngineServiceStatus::invalid_argument;
+                result.error = "model path matches multiple configured entries";
+                return result;
+            }
+            name = model->name;
+        } else {
+            name = impl_->default_model;
+            if (name.empty()) {
+                result.status = EngineServiceStatus::invalid_argument;
+                result.error = "model name is required (or configure default_model)";
+                return result;
+            }
+            if (const CppWorkerModelSpec* found =
+                    find_model(impl_->models, name)) {
+                model = *found;
+            }
+            if (!model) {
+                result.status = EngineServiceStatus::not_found;
+                result.error = "model not found: " + name;
+                return result;
+            }
         }
     }
 
@@ -746,7 +772,12 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
         result.error = "model name is required (or configure default_model)";
         return result;
     }
-    if (find_model(impl_->models, name) == nullptr) {
+    bool model_exists = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        model_exists = find_model(impl_->models, name) != nullptr;
+    }
+    if (!model_exists) {
         result.status = EngineServiceStatus::not_found;
         result.error = "model not found: " + name;
         return result;
@@ -830,7 +861,12 @@ EngineGenerateResult EngineService::validate_generate(
         result.error = "model name is required (or configure default_model)";
         return result;
     }
-    if (find_model(impl_->models, name) == nullptr) {
+    bool model_exists = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        model_exists = find_model(impl_->models, name) != nullptr;
+    }
+    if (!model_exists) {
         result.status = EngineServiceStatus::not_found;
         result.error = "model not found: " + name;
         return result;
@@ -908,7 +944,12 @@ EngineGenerateResult EngineService::generate(
         result.error = "model name is required (or configure default_model)";
         return result;
     }
-    if (find_model(impl_->models, name) == nullptr) {
+    bool model_exists = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        model_exists = find_model(impl_->models, name) != nullptr;
+    }
+    if (!model_exists) {
         result.status = EngineServiceStatus::not_found;
         result.error = "model not found: " + name;
         return result;
@@ -1205,7 +1246,12 @@ EngineEmbeddingResult EngineService::embed(
         result.error = "model name is required";
         return result;
     }
-    if (find_model(impl_->models, name) == nullptr) {
+    bool model_exists = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        model_exists = find_model(impl_->models, name) != nullptr;
+    }
+    if (!model_exists) {
         result.status = EngineServiceStatus::not_found;
         result.error = "model not found: " + name;
         return result;
@@ -1311,7 +1357,12 @@ EngineTokenizeResult EngineService::tokenize(
         result.error = "model name is required";
         return result;
     }
-    if (find_model(impl_->models, name) == nullptr) {
+    bool model_exists = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        model_exists = find_model(impl_->models, name) != nullptr;
+    }
+    if (!model_exists) {
         result.status = EngineServiceStatus::not_found;
         result.error = "model not found: " + name;
         return result;

@@ -277,6 +277,9 @@ public:
     EngineServiceHealth health() const;
     EngineModelListResult list_models() const;
     std::vector<EngineAliasInfo> aliases() const;
+    // Rescan sidecar aliases and append newly discovered ones. Returns the
+    // number of aliases added; existing entries and the loaded model are kept.
+    std::size_t refresh_aliases();
     EngineShowResult show(const std::string& requested_name) const;
     EngineOperationResult load(
         const std::string& requested_name,

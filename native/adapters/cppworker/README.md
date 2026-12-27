@@ -107,7 +107,7 @@ Explicitly out of scope in this increment:
   cancellation (stream disconnect is detected via `StreamWriter::closed()`),
   model registry beyond the
   explicit catalog, model profiles,
-  `/load`; `/api/models/load-with-params` and `/api/models/reload` support the
+  `/api/models/load-with-params` and `/api/models/reload` support the
   explicit subset below (including flashAttn/useMmap/kvCacheType and
   `operatorLoad.nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`);
   unsupported semantic fields return `501`, invalid/unsupported operatorLoad
@@ -154,7 +154,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; profile is empty, a flat KV-size estimate is included when geometry is available, and memory-fit is reported unavailable; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
-| `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
+| `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded with `applied`; accepts the legacy name/path body plus the load-with-params option subset (`gpuLayers`, context/batch/parallel/nThreads, flashAttn/useMmap/kvCacheType, splitMode/tensorSplit, MoE operatorLoad); `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`, `splitMode`, `tensorSplit`, and MoE `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`); `501` other load fields; `400` invalid/MoE-on-dense/MTP-enable/MoE-cache-share-without-cache; `404`/`409`/`500`/`503` errors |
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
@@ -1228,8 +1228,12 @@ Model routes (in addition to the table above):
   optional `path`. A provided name/model must exist in the catalog; if both
   `name` and `model` are present they must match. A path, if provided, must
   match the selected catalog entry; a path-only request may resolve a unique
-  catalog entry. An absent name/path falls back to `default_model`. Success is
-  `{"status":"loaded"|"already_loaded","name":...,"model":...}`. Auth-wrapped.
+  catalog entry. An absent name/path falls back to `default_model`. The legacy
+  endpoint also accepts the extended runtime option subset shared with
+  load-with-params (including context/batch/parallel, flashAttn/useMmap/
+  kvCacheType, splitMode/tensorSplit and operatorLoad) and returns `applied`.
+  Success is `{"status":"loaded"|"already_loaded","name":...,"model":...,"applied":...}`.
+  Auth-wrapped.
 - `POST /api/models/unload`: accepts `name` or `model` from the query string or
   a JSON body (or falls back to `default_model`). Query/body aliases must
   agree. Success is `{"status":"unloaded","name":...}`. Unloading an

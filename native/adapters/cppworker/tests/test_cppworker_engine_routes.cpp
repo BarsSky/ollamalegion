@@ -1061,11 +1061,18 @@ void test_available_engine(const std::string& model_path,
                          bearer_headers());
     expect_status(response, http::status::ok, "unload after lazy auto-load");
 
-    response = post_json(router, "/api/models/load", json{{"name", "tiny"}},
+    response = post_json(router, "/api/models/load",
+                         json{{"name", "tiny"},
+                              {"contextSize", 256},
+                              {"batchSize", 8},
+                              {"kvCacheType", "f16"}},
                          x_api_token_headers());
     expect_status(response, http::status::ok, "reload by name");
-    check(parse_json(response, "reload by name").at("status") == "loaded",
-          "reload must succeed");
+    const json legacy_loaded = parse_json(response, "reload by name");
+    check(legacy_loaded.at("status") == "loaded" &&
+              legacy_loaded.at("applied").at("batchSize") == 8 &&
+              legacy_loaded.at("applied").at("kvCacheType") == "f16",
+          "legacy load must accept and report extended options");
 
     response = post_json(router, "/api/models/unload", json{{"model", "tiny"}},
                          bearer_headers());

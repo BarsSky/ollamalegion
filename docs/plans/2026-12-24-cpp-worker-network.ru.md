@@ -522,6 +522,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Ollama `format`: `/api/chat` and `/api/generate` accept `"json"` or a
   JSON schema and attach it as grammar; route tests constrain tiny output to
   `true`. No prompt-side JSON instruction/fence stripping.
+- [x] Legacy `/api/models/load` extended options: shares the load-with-params
+  option parser (ctx/batch/parallel/flash/useMmap/kv/split/operatorLoad),
+  validates MoE/MTP gates, returns `applied`; route test covers batchSize and
+  kvCacheType on legacy load.
 - [x] Model-card geometry/KV plan: `/api/models` and `/api/model` expose
   top-level n_heads/n_kv_heads/key/value/expert/nextn fields and flat `kvPlan`
   from loaded context/KV type; route tests cover both cards.

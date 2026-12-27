@@ -1614,6 +1614,75 @@ bool read_operator_load_options(const json& body, EngineLoadOptions& options,
     return true;
 }
 
+bool read_load_options_body(const json& body, EngineLoadOptions& options,
+                            std::string& error) {
+    if (body.contains("gpuLayers")) {
+        const auto& value = body.at("gpuLayers");
+        if (!value.is_number_integer()) {
+            error = "'gpuLayers' must be an integer";
+            return false;
+        }
+        const std::int64_t requested = value.get<std::int64_t>();
+        if (requested < std::numeric_limits<std::int32_t>::min() ||
+            requested > std::numeric_limits<std::int32_t>::max()) {
+            error = "'gpuLayers' is out of range";
+            return false;
+        }
+        options.n_gpu_layers = static_cast<std::int32_t>(requested);
+    }
+    const auto read_positive_option = [&](const char* field,
+                                          std::optional<std::uint32_t>& out) {
+        if (!body.contains(field)) return true;
+        std::uint32_t value = 0;
+        if (!parse_positive_u32(body.at(field), field, value, error)) {
+            return false;
+        }
+        out = value;
+        return true;
+    };
+    if (!read_positive_option("contextSize", options.n_ctx) ||
+        !read_positive_option("contextPerSeq", options.n_ctx) ||
+        !read_positive_option("batchSize", options.n_batch) ||
+        !read_positive_option("parallel", options.n_seq_max)) {
+        return false;
+    }
+    if (body.contains("contextSize") && body.contains("contextPerSeq")) {
+        error = "'contextSize' and 'contextPerSeq' are mutually exclusive";
+        return false;
+    }
+    if (body.contains("contextPerSeq")) {
+        const std::uint64_t parallel =
+            body.contains("parallel") ? options.n_seq_max.value_or(1) : 1;
+        const std::uint64_t product =
+            static_cast<std::uint64_t>(*options.n_ctx) * parallel;
+        const std::uint64_t padded = ((product + 255) / 256) * 256;
+        if (padded > std::numeric_limits<std::uint32_t>::max()) {
+            error = "contextPerSeq * parallel is out of range";
+            return false;
+        }
+        options.n_ctx = static_cast<std::uint32_t>(padded);
+    }
+    if (body.contains("nThreads")) {
+        const auto& value = body.at("nThreads");
+        if (!value.is_number_integer()) {
+            error = "'nThreads' must be an integer";
+            return false;
+        }
+        const std::int64_t requested = value.get<std::int64_t>();
+        if (requested < 0 ||
+            requested > std::numeric_limits<std::int32_t>::max()) {
+            error = "'nThreads' must be a non-negative 32-bit integer";
+            return false;
+        }
+        options.n_threads = static_cast<std::int32_t>(requested);
+    }
+    if (!read_engine_runtime_options(body, options, error) ||
+        !read_operator_load_options(body, options, error)) {
+        return false;
+    }
+    return true;
+}
+
 void merge_operator_load_options(EngineOperatorLoadOptions& target,
                                  const EngineOperatorLoadOptions& override) {
     if (override.n_cpu_moe) target.n_cpu_moe = override.n_cpu_moe;
@@ -4633,6 +4702,24 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
                               "'path' must not be empty");
     }
 
+    EngineLoadOptions options;
+    if (!read_load_options_body(body, options, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    if (options.operator_load) {
+        GgufCapabilities caps;
+        if (find_model_capabilities(*engine_service_, name, path, caps)) {
+            std::string validation_error;
+            if (!validate_operator_load_caps(*options.operator_load, caps,
+                                             validation_error)) {
+                return error_response(http::status::bad_request,
+                                      validation_error);
+            }
+        }
+    }
+#endif
+
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
                               "generation worker is unavailable");
@@ -4650,15 +4737,40 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
     }
     AdminOperationGuard admin_guard(*generation_scheduler_);
 
-    const EngineOperationResult result = engine_service_->load(name, path);
+    const EngineOperationResult result =
+        engine_service_->load(name, path, options);
     if (result.status != EngineServiceStatus::ok) {
         return engine_error_response(result.status, result.error,
                                      "failed to load model");
+    }
+    json applied = json::object();
+    if (options.n_ctx) applied["contextSize"] = *options.n_ctx;
+    if (options.n_batch) applied["batchSize"] = *options.n_batch;
+    if (options.n_seq_max) applied["parallel"] = *options.n_seq_max;
+    if (options.n_gpu_layers) applied["gpuLayers"] = *options.n_gpu_layers;
+    if (options.n_threads) applied["nThreads"] = *options.n_threads;
+    if (options.use_mmap) applied["useMmap"] = *options.use_mmap;
+    if (options.flash_attn_type) {
+        applied["flashAttn"] = *options.flash_attn_type;
+    }
+    if (options.kv_cache_type) {
+        applied["kvCacheType"] = *options.kv_cache_type;
+    }
+    if (options.tensor_split) {
+        applied["tensorSplit"] = *options.tensor_split;
+    }
+    if (options.split_mode) {
+        applied["splitMode"] = *options.split_mode;
+    }
+    if (options.operator_load) {
+        const json operator_json = operator_load_json(*options.operator_load);
+        if (!operator_json.empty()) applied["operatorLoad"] = operator_json;
     }
     return ok_json(json{
         {"status", result.already_loaded ? "already_loaded" : "loaded"},
         {"name", result.name},
         {"model", result.name},
+        {"applied", applied},
     });
 }
 
@@ -5110,68 +5222,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     }
 
     EngineLoadOptions options;
-    if (body.contains("gpuLayers")) {
-        const auto& value = body.at("gpuLayers");
-        if (!value.is_number_integer()) {
-            return error_response(http::status::bad_request,
-                                  "'gpuLayers' must be an integer");
-        }
-        const std::int64_t requested = value.get<std::int64_t>();
-        if (requested < std::numeric_limits<std::int32_t>::min() ||
-            requested > std::numeric_limits<std::int32_t>::max()) {
-            return error_response(http::status::bad_request,
-                                  "'gpuLayers' is out of range");
-        }
-        options.n_gpu_layers = static_cast<std::int32_t>(requested);
-    }
-    const auto read_positive_option = [&](const char* field,
-                                          std::optional<std::uint32_t>& out) {
-        if (!body.contains(field)) return true;
-        std::uint32_t value = 0;
-        if (!parse_positive_u32(body.at(field), field, value, error)) {
-            return false;
-        }
-        out = value;
-        return true;
-    };
-    if (!read_positive_option("contextSize", options.n_ctx) ||
-        !read_positive_option("contextPerSeq", options.n_ctx) ||
-        !read_positive_option("batchSize", options.n_batch) ||
-        !read_positive_option("parallel", options.n_seq_max)) {
-        return error_response(http::status::bad_request, error);
-    }
-    if (body.contains("contextSize") && body.contains("contextPerSeq")) {
-        return error_response(http::status::bad_request,
-                              "'contextSize' and 'contextPerSeq' are mutually exclusive");
-    }
-    if (body.contains("contextPerSeq")) {
-        const std::uint64_t parallel =
-            body.contains("parallel") ? options.n_seq_max.value_or(1) : 1;
-        const std::uint64_t product =
-            static_cast<std::uint64_t>(*options.n_ctx) * parallel;
-        const std::uint64_t padded = ((product + 255) / 256) * 256;
-        if (padded > std::numeric_limits<std::uint32_t>::max()) {
-            return error_response(http::status::bad_request,
-                                  "contextPerSeq * parallel is out of range");
-        }
-        options.n_ctx = static_cast<std::uint32_t>(padded);
-    }
-    if (body.contains("nThreads")) {
-        const auto& value = body.at("nThreads");
-        if (!value.is_number_integer()) {
-            return error_response(http::status::bad_request,
-                                  "'nThreads' must be an integer");
-        }
-        const std::int64_t requested = value.get<std::int64_t>();
-        if (requested < 0 ||
-            requested > std::numeric_limits<std::int32_t>::max()) {
-            return error_response(http::status::bad_request,
-                                  "'nThreads' must be a non-negative 32-bit integer");
-        }
-        options.n_threads = static_cast<std::int32_t>(requested);
-    }
-    if (!read_engine_runtime_options(body, options, error) ||
-        !read_operator_load_options(body, options, error)) {
+    if (!read_load_options_body(body, options, error)) {
         return error_response(http::status::bad_request, error);
     }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)

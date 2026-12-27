@@ -1041,6 +1041,12 @@ R1183: Qwen4-35B-A3B local (RPC disabled), `parallel=2`, MTP: `requests=2,
 drafted=39, accepted=3, generated=17`, оба ответа `stop`. RPC + parallel MTP
 для Qwen4 ещё требует отдельного прогона.
 
+Попытка Qwen4 RPC + parallel MTP (2026-12-27) не дала результата: load
+request завершился `timed out`, а worker r1134 при старте получил
+`context deadline exceeded` при версионной пробе донора
+`192.168.13.34:50052`. Донор в этот момент не отвечал; это не подтверждает
+и не опровергает RPC+parallel MTP — нужен доступный донор.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
 prefill/begin; gate выключен; длинные запросы у `large`-класса и Qwen4
 параллельно ещё не проверялись.

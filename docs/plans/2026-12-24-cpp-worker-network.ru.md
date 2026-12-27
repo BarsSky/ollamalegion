@@ -546,6 +546,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Export surface: authenticated `/api/models/export/manifest` and chunked
+  `/api/models/export` serve single/split managed files under `models_dir`;
+  async HTTP test verifies manifest size/parts and byte-identical download.
+  No Range/HEAD/Content-Length; import/HF remain out of scope.
 - [x] Split copy: `/api/copy` duplicates every part of a complete split model
   under the destination prefix, writes a sidecar pointing at part 1 and
   reports `split`/`filesCopied`; dummy split route test covers destination

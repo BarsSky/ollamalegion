@@ -14,6 +14,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <future>
 #include <iostream>
 #include <memory>
@@ -1005,6 +1007,49 @@ void test_nonstream_disconnect_cancels(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_export_endpoints(const std::string& model_path,
+                            const std::string& eos_path) {
+    CppWorkerConfig config = make_config(model_path, eos_path, 0);
+    config.engine.models_dir =
+        std::filesystem::path(model_path).parent_path().string();
+    RunningRuntime runtime(config);
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    HttpResponse manifest_response = get(
+        port, "/api/models/export/manifest?name=tiny", bearer_headers(),
+        5000);
+    const json manifest = expect_json(
+        manifest_response, 200, "GET /api/models/export/manifest");
+    check(manifest.at("split") == false &&
+              manifest.at("complete") == true &&
+              manifest.at("fileCount") == 1 &&
+              manifest.at("totalBytes").get<std::uintmax_t>() ==
+                  std::filesystem::file_size(model_path) &&
+              manifest.at("parts").at(0).at("name") ==
+                  std::filesystem::path(model_path).filename().string(),
+          "export manifest must describe the single model file");
+
+    HttpResponse export_response =
+        get(port, "/api/models/export?name=tiny", bearer_headers(), 5000);
+    check(export_response.ok && export_response.status == 200,
+          "GET /api/models/export: HTTP failed: " + export_response.error);
+    std::ifstream input(model_path, std::ios::binary);
+    std::string expected;
+    input.seekg(0, std::ios::end);
+    expected.resize(static_cast<std::size_t>(input.tellg()));
+    input.seekg(0, std::ios::beg);
+    input.read(expected.data(),
+               static_cast<std::streamsize>(expected.size()));
+    check(export_response.body == expected,
+          "exported bytes must match the model file");
+    check(header_value(export_response, "X-Model-Filename") ==
+              std::filesystem::path(model_path).filename().string() &&
+              header_value(export_response, "X-Model-SizeBytes") ==
+                  std::to_string(expected.size()),
+          "export headers must describe the model file");
+}
+
 void test_cancel_active_generation(const std::string& model_path,
                                    const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1333,6 +1378,7 @@ int main(int argc, char** argv) {
     test_load_progress_stream(model_path, eos_path);
     test_nonstream_disconnect_cancels(model_path, eos_path);
     test_cancel_active_generation(model_path, eos_path);
+    test_export_endpoints(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);
     test_openai_stream_usage(model_path, eos_path);
     test_activity_endpoints(model_path, eos_path);

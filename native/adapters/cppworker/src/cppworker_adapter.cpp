@@ -3442,6 +3442,14 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_last_prompt(request);
                }));
+    router.get("/api/models/export/manifest",
+               auth.wrap([this](const Request& request) {
+                   return handle_export_manifest(request);
+               }));
+    router.stream_get("/api/models/export",
+                      auth.wrap_stream([this](const Request& request) {
+                          return handle_export_model(request);
+                      }));
     router.post("/api/v1/cppworker/capacity/plan",
                 auth.wrap([this](const Request& request) {
                     return handle_capacity_plan(request);
@@ -4082,6 +4090,295 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
             utc_timestamp_value(std::time(nullptr) + 60);
     }
     return ok_json(response);
+}
+
+namespace {
+
+struct ExportPartInfo {
+    std::filesystem::path path;
+    std::string name;
+    std::uintmax_t size = 0;
+    int index = 0;
+    bool exists = false;
+};
+
+struct ExportModelInfo {
+    std::filesystem::path path;
+    std::string filename;
+    bool split = false;
+    bool complete = true;
+    std::uintmax_t total_bytes = 0;
+    std::vector<ExportPartInfo> parts;
+};
+
+std::vector<ExportPartInfo> collect_export_parts(
+    const std::filesystem::path& model_path, bool& split, bool& complete,
+    std::uintmax_t& total_bytes) {
+    std::vector<ExportPartInfo> parts;
+    const std::string filename = model_path.filename().string();
+    std::string base;
+    int part = 0;
+    int total = 0;
+    split = parse_split_gguf_filename(filename, base, part, total);
+    complete = true;
+    total_bytes = 0;
+    const auto add_part = [&](const std::filesystem::path& path, int index) {
+        ExportPartInfo item;
+        item.path = path;
+        item.name = path.filename().string();
+        item.index = index;
+        std::error_code size_error;
+        if (std::filesystem::is_regular_file(path, size_error) &&
+            !size_error) {
+            std::error_code file_size_error;
+            item.size = std::filesystem::file_size(path, file_size_error);
+            item.exists = !file_size_error;
+            if (!item.exists) item.size = 0;
+        } else {
+            complete = false;
+        }
+        total_bytes += item.size;
+        parts.push_back(std::move(item));
+    };
+    if (split) {
+        const std::string prefix =
+            filename.substr(0, filename.size() - 20);
+        const auto pad5 = [](int value) {
+            std::string text = std::to_string(value);
+            return std::string(5 - text.size(), '0') + text;
+        };
+        for (int index = 1; index <= total; ++index) {
+            add_part(model_path.parent_path() /
+                         (prefix + "-" + pad5(index) + "-of-" +
+                          pad5(total) + ".gguf"),
+                     index);
+        }
+    } else {
+        add_part(model_path, 1);
+    }
+    return parts;
+}
+
+std::string export_model_name(const EngineModelListResult& list,
+                              const std::string& requested,
+                              std::filesystem::path& path, bool& found) {
+    found = false;
+    for (const auto& entry : list.models) {
+        if (entry.name == requested ||
+            std::filesystem::path(entry.path).filename().string() ==
+                requested ||
+            std::filesystem::path(entry.path).filename().string() ==
+                requested + ".gguf") {
+            path = entry.path;
+            found = true;
+            return entry.name;
+        }
+    }
+    return {};
+}
+
+bool export_path_is_managed(const CppWorkerAdapter*,
+                            const std::string& models_dir,
+                            const std::filesystem::path& path,
+                            std::filesystem::path& canonical) {
+    if (models_dir.empty()) return false;
+    std::error_code error;
+    const std::filesystem::path canonical_dir =
+        std::filesystem::weakly_canonical(models_dir, error);
+    canonical = std::filesystem::weakly_canonical(path, error);
+    if (error) return false;
+    const std::filesystem::path relative =
+        std::filesystem::relative(canonical, canonical_dir, error);
+    return !error && !relative.empty() &&
+           relative.string().rfind("..", 0) != 0;
+}
+
+} // namespace
+
+Response CppWorkerAdapter::handle_export_manifest(
+    const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    std::string name;
+    query_parameter(request, "name", name);
+    if (name.empty()) {
+        return error_response(http::status::bad_request,
+                              "name query parameter is required");
+    }
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status != EngineServiceStatus::ok) {
+        return engine_error_response(list.status, list.error,
+                                     "failed to list models");
+    }
+    std::filesystem::path path;
+    bool found = false;
+    export_model_name(list, name, path, found);
+    if (!found) {
+        return error_response(http::status::not_found,
+                              "model not found: " + name);
+    }
+    std::filesystem::path canonical;
+    if (!export_path_is_managed(this, config_.engine.models_dir, path,
+                                canonical)) {
+        return error_response(
+            http::status::forbidden,
+            "model path escapes the models directory");
+    }
+    bool split = false;
+    bool complete = true;
+    std::uintmax_t total_bytes = 0;
+    const std::vector<ExportPartInfo> parts =
+        collect_export_parts(canonical, split, complete, total_bytes);
+    json part_list = json::array();
+    for (const auto& part : parts) {
+        part_list.push_back(json{{"name", part.name},
+                                 {"size", part.size},
+                                 {"index", part.index},
+                                 {"exists", part.exists}});
+    }
+    return ok_json(json{
+        {"name", canonical.filename().string()},
+        {"model", canonical.filename().string()},
+        {"split", split},
+        {"complete", complete},
+        {"fileCount", parts.size()},
+        {"totalBytes", total_bytes},
+        {"parts", std::move(part_list)},
+    });
+}
+
+StreamResponse CppWorkerAdapter::handle_export_model(
+    const Request& request) const {
+    const auto stream_json = [](http::status status, const json& body) {
+        StreamResponse response;
+        response.status = status;
+        response.content_type = "application/json";
+        const std::string payload = body.dump();
+        response.start = [payload](StreamWriter writer) {
+            writer.write(payload);
+            writer.finish();
+        };
+        return response;
+    };
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        json body;
+        try {
+            body = json::parse(unavailable.body());
+        } catch (...) {
+            body = json{{"error", "engine unavailable"}};
+        }
+        return stream_json(unavailable.result(), body);
+    }
+    std::string name;
+    query_parameter(request, "name", name);
+    if (name.empty()) {
+        return stream_json(http::status::bad_request,
+                           json{{"error", "name query parameter is required"}});
+    }
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status != EngineServiceStatus::ok) {
+        return stream_json(engine_status_to_http(list.status),
+                           json{{"error", list.error}});
+    }
+    std::filesystem::path path;
+    bool found = false;
+    export_model_name(list, name, path, found);
+    if (!found) {
+        return stream_json(http::status::not_found,
+                           json{{"error", "model not found: " + name}});
+    }
+    std::filesystem::path canonical;
+    if (!export_path_is_managed(this, config_.engine.models_dir, path,
+                                canonical)) {
+        return stream_json(
+            http::status::forbidden,
+            json{{"error", "model path escapes the models directory"}});
+    }
+    bool split = false;
+    bool complete = true;
+    std::uintmax_t total_bytes = 0;
+    const std::vector<ExportPartInfo> parts =
+        collect_export_parts(canonical, split, complete, total_bytes);
+    if (split && !complete) {
+        return stream_json(http::status::conflict,
+                           json{{"error", "split model is incomplete"}});
+    }
+    int chosen = 0;
+    std::string part_text;
+    if (query_parameter(request, "part", part_text) && !part_text.empty()) {
+        if (!split) {
+            return stream_json(
+                http::status::not_found,
+                json{{"error", "this model is a single file: no parts to select"}});
+        }
+        try {
+            chosen = std::stoi(part_text);
+        } catch (...) {
+            chosen = 0;
+        }
+        if (chosen < 1 || chosen > static_cast<int>(parts.size())) {
+            return stream_json(
+                http::status::not_found,
+                json{{"error", "part is out of range"},
+                     {"parts", parts.size()}});
+        }
+    } else if (split) {
+        return stream_json(
+            http::status::conflict,
+            json{{"error", "split model requires part=1..N"},
+                 {"parts", parts.size()}});
+    } else {
+        chosen = 1;
+    }
+    const ExportPartInfo& selected =
+        parts[static_cast<std::size_t>(chosen - 1)];
+    if (!selected.exists) {
+        return stream_json(http::status::not_found,
+                           json{{"error", "selected part is missing"}});
+    }
+    {
+        std::ifstream probe(selected.path, std::ios::binary);
+        if (!probe) {
+            return stream_json(http::status::not_found,
+                               json{{"error", "cannot open model file"}});
+        }
+    }
+    StreamResponse response;
+    response.status = http::status::ok;
+    response.content_type = "application/octet-stream";
+    response.headers.emplace_back("X-Model-Filename", selected.name);
+    response.headers.emplace_back(
+        "X-Model-SizeBytes", std::to_string(selected.size));
+    if (split) {
+        response.headers.emplace_back("X-Model-Part",
+                                      std::to_string(selected.index));
+        response.headers.emplace_back(
+            "X-Model-Parts", std::to_string(parts.size()));
+    }
+    const std::filesystem::path selected_path = selected.path;
+    response.start = [selected_path](StreamWriter writer) {
+        std::thread([selected_path, writer = std::move(writer)]() mutable {
+            std::ifstream input(selected_path, std::ios::binary);
+            if (!input) {
+                writer.finish();
+                return;
+            }
+            std::vector<char> buffer(64 * 1024);
+            while (!writer.closed()) {
+                input.read(buffer.data(),
+                           static_cast<std::streamsize>(buffer.size()));
+                const std::streamsize count = input.gcount();
+                if (count <= 0) break;
+                writer.write(std::string(buffer.data(),
+                                         static_cast<std::size_t>(count)));
+            }
+            writer.finish();
+        }).detach();
+    };
+    return response;
 }
 
 Response CppWorkerAdapter::handle_last_prompt(

@@ -27,7 +27,11 @@ func LoadCapabilitiesForR1115(cfg Config, expertCount, nextn int) *types.LoadCap
 	case !caps.MTPFeature:
 		caps.Reason = "mtp feature is disabled (CPPWORKER_ENABLE_MTP=false)"
 	default:
-		caps.Reason = "mtp helper available (single sequence, n_parallel=1, no slotPlan; draft reserve 256 MiB in fit)"
+		if MTPParallelEnabledR1177() {
+			caps.Reason = "mtp helper available (parallel MTP gate on; greedy BatchedScheduler path; draft reserve 256 MiB/slot)"
+		} else {
+			caps.Reason = "mtp helper available (single sequence, n_parallel=1, no slotPlan; draft reserve 256 MiB in fit)"
+		}
 	}
 	return caps
 }

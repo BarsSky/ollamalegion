@@ -3767,6 +3767,12 @@ Response CppWorkerAdapter::handle_tags(const Request&) const {
             details["family"] = architecture;
             details["families"] = json::array({architecture});
         }
+        for (const auto& alias : engine_service_->aliases()) {
+            if (alias.name != entry.name) continue;
+            details["parent_model"] =
+                std::filesystem::path(alias.source).stem().string();
+            break;
+        }
         item["details"] = std::move(details);
         models.push_back(std::move(item));
     }
@@ -3891,6 +3897,12 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
             if (!show_architecture.empty()) {
                 details["family"] = show_architecture;
                 details["families"] = json::array({show_architecture});
+            }
+            for (const auto& alias : engine_service_->aliases()) {
+                if (alias.name != entry.name) continue;
+                details["parent_model"] =
+                    std::filesystem::path(alias.source).stem().string();
+                break;
             }
             out["details"] = std::move(details);
             if (caps.has_capabilities) {

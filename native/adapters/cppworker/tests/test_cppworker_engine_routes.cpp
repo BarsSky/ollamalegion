@@ -1929,6 +1929,11 @@ void test_create_alias(const std::string& model_path) {
         if (model.at("name") == "tiny-created") saw_alias = true;
     }
     check(saw_alias, "created alias must appear in /api/tags immediately");
+    for (const auto& model : created_tags.at("models")) {
+        if (model.at("name") != "tiny-created") continue;
+        check(model.at("details").at("parent_model") == "tiny",
+              "alias tags must identify the parent model");
+    }
 
     response = call(router, http::verb::get, "/api/models/files");
     expect_status(response, http::status::ok, "GET /api/models/files after create");

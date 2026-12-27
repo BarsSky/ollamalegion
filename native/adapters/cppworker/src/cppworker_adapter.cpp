@@ -744,7 +744,9 @@ void stream_generate_response(EngineService& engine_service,
 } // namespace
 
 CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
-    : config_(std::move(config)), state_(std::move(state)) {
+    : config_(std::move(config)),
+      state_(std::move(state)),
+      started_at_(std::chrono::steady_clock::now()) {
     engine_service_ = std::make_unique<EngineService>(config_.engine);
     if (engine_service_->health().available) {
         generation_scheduler_ = std::make_shared<GenerationScheduler>(
@@ -807,6 +809,12 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     });
     router.get("/api/show", [this](const Request& request) {
         return handle_show(request);
+    });
+    router.post("/api/show", [this](const Request& request) {
+        return handle_show(request);
+    });
+    router.get("/api/info", [this](const Request& request) {
+        return handle_info(request);
     });
     router.get("/api/models", [this](const Request& request) {
         return handle_models(request);
@@ -924,6 +932,25 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
     if (!read_query_alias(request, name, present, error)) {
         return error_response(http::status::bad_request, error);
     }
+    if (!request.body().empty()) {
+        json body;
+        if (!parse_json_object(request.body(), body, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        std::string body_name;
+        bool has_body_name = false;
+        if (!read_json_alias(body, body_name, has_body_name, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        if (has_body_name) {
+            if (present && name != body_name) {
+                return error_response(http::status::bad_request,
+                                      "'name' and 'model' values must match");
+            }
+            name = body_name;
+            present = true;
+        }
+    }
 
     const EngineShowResult result = engine_service_->show(name);
     if (result.status != EngineServiceStatus::ok) {
@@ -980,12 +1007,28 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
             {"state", "loaded"},
             {"loaded", true},
             {"default", entry.is_default},
+            {"max_slots", 1},
+            {"batched_parallel", false},
         };
         if (entry.has_size) {
             item["size"] = entry.size_bytes;
             item["size_bytes"] = entry.size_bytes;
         }
         if (entry.loaded_at_unix != 0) item["loaded_at"] = entry.loaded_at_unix;
+        const EngineShowResult show = engine_service_->show(entry.name);
+        if (show.status == EngineServiceStatus::ok && show.has_metadata) {
+            const auto& meta = show.metadata;
+            item["architecture"] = meta.architecture;
+            item["n_layers"] = meta.n_layer;
+            item["n_embd"] = meta.n_embd;
+            item["n_vocab"] = meta.n_vocab;
+            item["context_size"] = meta.n_ctx;
+            item["gguf_context_length"] = meta.n_ctx_train;
+            item["parallel"] = meta.n_seq_max;
+            item["batch_size"] = meta.n_batch;
+            item["context_per_seq"] =
+                meta.n_seq_max == 0 ? 0 : meta.n_ctx / meta.n_seq_max;
+        }
         models.push_back(std::move(item));
     }
     return ok_json(json{{"models", models}, {"count", models.size()}});
@@ -1072,6 +1115,46 @@ Response CppWorkerAdapter::handle_ps(const Request&) const {
         models.push_back(std::move(item));
     }
     return ok_json(json{{"models", models}});
+}
+
+Response CppWorkerAdapter::handle_info(const Request&) const {
+    json out = build_identity_fields(config_.build_identity);
+    out["version"] = reported_version();
+    const EngineServiceHealth health = engine_service_->health();
+    out["engine"] = json{
+        {"available", health.available},
+        {"loaded", health.loaded},
+        {"state", health.state},
+        {"loaded_model", health.loaded_model},
+        {"version", health.version},
+    };
+    out["cancel_supported"] = false;
+    const double uptime =
+        std::chrono::duration_cast<std::chrono::duration<double>>(
+            std::chrono::steady_clock::now() - started_at_)
+            .count();
+    out["uptimeSeconds"] = uptime;
+    out["totalModels"] = config_.engine.models.size();
+
+    json models = json::array();
+    std::size_t loaded_count = 0;
+    if (health.available) {
+        const EngineModelListResult list = engine_service_->list_models();
+        if (list.status == EngineServiceStatus::ok) {
+            for (const auto& entry : list.models) {
+                if (!entry.loaded) continue;
+                ++loaded_count;
+                models.push_back(json{
+                    {"name", entry.name},
+                    {"model", entry.name},
+                    {"state", "loaded"},
+                });
+            }
+        }
+    }
+    out["loadedModels"] = loaded_count;
+    out["models"] = models;
+    return ok_json(out);
 }
 
 Response CppWorkerAdapter::handle_load_model(const Request& request) {

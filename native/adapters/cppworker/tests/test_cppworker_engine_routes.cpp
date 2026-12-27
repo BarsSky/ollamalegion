@@ -333,6 +333,10 @@ void test_available_engine(const std::string& model_path,
           "/api/models must identify the loaded model");
     check(native_models.at("models").at(0).at("state") == "loaded",
           "/api/models must report loaded state");
+    check(native_models.at("models").at(0).at("architecture") == "llama" &&
+              native_models.at("models").at(0).at("n_layers") == 1 &&
+              native_models.at("models").at(0).at("context_size") == 256,
+          "/api/models must expose loaded GGUF geometry");
 
     response = call(router, http::verb::get, "/v1/models");
     expect_status(response, http::status::ok, "GET /v1/models loaded");
@@ -341,6 +345,14 @@ void test_available_engine(const std::string& model_path,
               openai_models.at("data").size() == 1 &&
               openai_models.at("data").at(0).at("id") == "tiny",
           "/v1/models must expose the loaded model list");
+
+    response = call(router, http::verb::get, "/api/info");
+    expect_status(response, http::status::ok, "GET /api/info loaded");
+    const json info_body = parse_json(response, "GET /api/info loaded");
+    check(info_body.at("loadedModels") == 1 &&
+              info_body.at("models").at(0).at("name") == "tiny" &&
+              info_body.at("cancel_supported") == false,
+          "/api/info must expose loaded model state and cancel capability");
 
     response = call(router, http::verb::get, "/api/ps");
     expect_status(response, http::status::ok, "GET /api/ps loaded");
@@ -369,6 +381,11 @@ void test_available_engine(const std::string& model_path,
           "/api/show must expose the loaded engine metadata");
     check(response.body().find(model_path) == std::string::npos,
           "/api/show must not expose the local model path");
+
+    response = post_json(router, "/api/show", json{{"name", "tiny"}});
+    expect_status(response, http::status::ok, "POST /api/show loaded");
+    check(parse_json(response, "POST /api/show loaded").at("name") == "tiny",
+          "POST /api/show must accept the Go request body");
 
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},

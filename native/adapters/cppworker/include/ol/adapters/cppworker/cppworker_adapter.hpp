@@ -173,8 +173,8 @@ public:
 
     // Registers:
     //   GET  /health, /api/health, /api/v1/cppworker/health, /api/version
-    //   GET  /api/tags, GET /api/show, GET /api/models, GET /api/ps,
-    //   GET /v1/models, POST /api/generate
+    //   GET  /api/tags, GET/POST /api/show, GET /api/models, GET /api/ps,
+    //   GET /api/info, GET /v1/models, POST /api/generate
     //   POST /api/models/load, POST /api/models/unload (auth.wrap)
     // POST /api/generate is a dispatch route: stream=false uses AsyncResponse,
     // stream=true uses StreamResponse/NDJSON on the same worker. When the engine
@@ -211,6 +211,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_ps(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_info(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_load_model(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_unload_model(
@@ -224,6 +226,7 @@ private:
     CppWorkerConfig config_;
     CppWorkerState state_;
     mutable std::mutex state_mutex_;
+    std::chrono::steady_clock::time_point started_at_;
     std::unique_ptr<ol::worker_runtime::RegistrationSession> registration_;
     std::unique_ptr<EngineService> engine_service_;
     std::shared_ptr<GenerationScheduler> generation_scheduler_;

@@ -97,7 +97,7 @@ Explicitly out of scope in this increment:
   (the single worker serializes accepted requests), lazy auto-load, automatic
   model replacement, load progress/cancel/force, per-request cancellation or
   timeout, model registry beyond the explicit catalog, model profiles,
-  `/api/info`, `/load`, `/api/models/reload` and
+  `/load`, `/api/models/reload` and
   `/api/models/load-with-params`;
 - full Go cppworker parity, OpenAI/Ollama chat surfaces, tool calling/reasoning,
   chat templates, grammars, embeddings/tokenize routes and
@@ -129,7 +129,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/health` | public | same as `/health` |
 | `GET` | `/api/version` | public | `200` bridge version + build identity JSON |
 | `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
-| `GET` | `/api/show` | public | `200` configured model state; metadata when loaded; `404` unknown; `503` engine unavailable |
+| `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`); empty list when none loaded; `503` engine unavailable |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
@@ -137,7 +137,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These twelve routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These fourteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -145,7 +145,10 @@ reports GGUF architecture/parameter size/quantization with a weights-only
 uses OpenAI id/object/created/owned_by/capabilities. None carries the full Go
 memory/fit/operator fields. `/api/tags` lists the configured catalog. Unlike Go,
 `/api/show` uses `GET` (with `?name=` or `?model=`) rather than `POST`. All
-other Go surfaces remain `404`.
+other Go surfaces remain `404`. `/api/info` is a deliberately documented subset:
+build identity, `version`, `engine`, `loadedModels`, `totalModels`, `models`,
+`cancel_supported` and `uptimeSeconds`; Go GPU/network/query/USAGE metrics are
+not yet implemented.
 
 When the engine is available, `POST /api/generate` is registered through the
 common dispatch route. A valid `stream=false` request returns `AsyncResponse`;
@@ -172,14 +175,14 @@ The common router is exact-path and method-aware:
   advertise `POST`, while `POST /api/tags` and `POST /api/show` advertise
   `GET`;
 - unknown paths and out-of-scope Go routes (`/api/info`, `/api/chat`,
-  `/api/ollama/generate`, `/api/info`, `/metrics`, the debug
+  `/api/ollama/generate`, `/metrics`, the debug
   bundle, etc.) return `404`;
 - trailing-slash variants and `HEAD` are not registered.
 
 ## Auth decision
 
-The four health/version routes, `/api/tags`, `/api/show`, `/api/models`,
-`/api/ps`, `/v1/models` and `/api/generate` are public. This matches Go's public health/version/generate/tags/show surface
+The four health/version routes, `/api/info`, `/api/tags`, `/api/show`,
+`/api/models`, `/api/ps`, `/v1/models` and `/api/generate` are public. This matches Go's public health/version/generate/tags/show surface
 (Go's `/api/show` is POST, while this adapter's GET variant is public). The
 adapter wraps only `POST /api/models/load` and `POST /api/models/unload` with
 `ol::worker_runtime::ApiAuth`, matching Go's use of `authMiddleware` around
@@ -1425,17 +1428,18 @@ spike. The default CTest set is three tests (adapter, CLI help, registration).
 
 Known differences from the Go worker in this increment:
 
-- only the twelve routes above exist; the Go middleware stack (CORS, access
-  logging, recover, request IDs, error-response wrapping), `/api/chat`,
-  `/api/embed`/`/api/embeddings`, `/api/tokenize`, `/api/info`,
+- only the fourteen method/path routes above exist; the Go middleware stack
+  (CORS, access logging, recover, request IDs, error-response wrapping),
+  `/api/chat`, `/api/embed`/`/api/embeddings`, `/api/tokenize`,
   `/api/ollama/generate`, `/api/ollama/tags`, `/load`, `/api/models/reload`,
   `/api/models/load-with-params` and the other Go handlers are absent;
 - no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the
-  load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views;
+  load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views
+  and `/api/info` is a subset;
 - the `"build"`-on-empty deviation described in the version contract;
 - the common router's compact `404`/`405` bodies and method-aware 405s differ
-  from Go `ServeMux` handler dispatch; `/api/show` is `GET` here rather than
-  Go's `POST`;
+  from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
+  Go-compatible `POST` JSON here;
 - no model registry, multi-slot scheduler, queue classes/priorities, parallel
   engine generation, lazy/auto-load, load progress/cancel/force, reload or
   automatic replacement; the service holds at most one loaded model and returns

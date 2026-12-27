@@ -79,11 +79,11 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   сторона балансера, не Cline-эвристика в core.
 - **Текущий native baseline (по README):** Stage 2b NDJSON streaming для
   `/api/generate` на одном worker; `/api/tags`, минимальный `/api/show`,
-  `/api/models/load|unload`, loaded-only `/api/models`, `/api/ps` (digest,
-  architecture, parameter size/quantization, weights-only `size_vram`) и
-  `/v1/models` (минимальные поля без полной Go memory/fit/operator-семантики);
-  нет `/api/info`, chat/OpenAI chat, cancel/timeout, multi-slot, RPC, MoE/MTP,
-  полного model lifecycle.
+  `/api/models/load|unload`, loaded-only `/api/models` с GGUF geometry,
+  `/api/ps` (digest, architecture, parameter size/quantization, weights-only
+  `size_vram`), `/v1/models`, `/api/info` (подмножество: identity/engine/
+  loadedModels/uptime, без GPU/net/perf) и `POST /api/show`; нет chat/OpenAI
+  chat, cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -317,6 +317,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW default CTest 3/3, MSVC opt-in route test и standalone smoke с tiny
   GGUF прошли. Полные Go memory/fit/operator/model-lifecycle поля и `/api/info`
   ещё не реализованы; `size_vram` пока не учитывает KV/buffer reserve.
+- [x] `/api/models` дополнен GGUF geometry (`architecture`, `n_layers`, `n_embd`,
+  `n_vocab`, `context_size`, `parallel`, `batch_size`); добавлены
+  `GET /api/info` (identity/engine/loadedModels/uptime subset) и
+  `POST /api/show`; MinGW default CTest 3/3, MSVC route test прошёл.
+  Полный Go `/api/info` (GPU/net/query metrics) и model lifecycle/chat ещё нет.
 - [ ] Streaming chat/OpenAI/SSE, cancel по disconnect, таймауты, usage и
   OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.

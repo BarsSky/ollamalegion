@@ -300,10 +300,15 @@ void test_config_state_and_direct_routes() {
                           "direct GET /api/version");
     check_no_token_leak(version, kTestToken, "direct GET /api/version");
 
-    // Other Go routes remain unregistered in this increment.
+    // /api/info is available without an engine and reports the native identity;
+    // it is a documented subset of Go's diagnostics status, not a 404.
     const Response info = router.handle(Request{http::verb::get, "/api/info", 11});
-    check(info.result() == http::status::not_found,
-          "GET /api/info must not be registered in this increment");
+    check(info.result() == http::status::ok,
+          "GET /api/info must return 200");
+    const json info_body = parse_json(info, "direct GET /api/info");
+    check(info_body.at("loadedModels") == 0 && info_body.at("totalModels") == 0 &&
+              info_body.at("cancel_supported") == false,
+          "/api/info without an engine must report an empty engine state");
 
     // The engine routes are always registered, but with the default disabled
     // engine config (and in the default LLAMA-OFF build) they must report 503.
@@ -356,7 +361,6 @@ void test_config_state_and_direct_routes() {
 
     for (const auto& method_path :
          {std::pair<http::verb, std::string>{http::verb::post, "/api/tags"},
-          std::pair<http::verb, std::string>{http::verb::post, "/api/show"},
           std::pair<http::verb, std::string>{http::verb::get, "/api/models/load"},
           std::pair<http::verb, std::string>{http::verb::get, "/api/generate"}}) {
         const Response wrong_method =
@@ -594,7 +598,6 @@ void test_runtime_http() {
     // Remaining Go surfaces stay absent in this increment. All are exact-path
     // 404s (the engine routes above are the only added surfaces).
     const std::vector<std::string> absent_paths{
-        "/api/info",
         "/api/chat",
         "/api/ollama/generate",
         "/api/ollama/tags",

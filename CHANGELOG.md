@@ -8,6 +8,8 @@
 - Native scheduler now releases its single worker slot before posting a
   non-stream AsyncResponse completion, removing a spurious 429 race between
   consecutive requests; route test repeated 10/10 after the fix.
+- Native `/api/info` (identity/engine/loadedModels/uptime subset), Go-style
+  `POST /api/show`, and richer `/api/models` GGUF geometry fields.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

@@ -1050,6 +1050,61 @@ void test_export_endpoints(const std::string& model_path,
           "export headers must describe the model file");
 }
 
+void test_export_split_endpoints(const std::string& model_path,
+                                  const std::string& eos_path) {
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path() /
+        ("cppworker-export-split-" + std::to_string(std::time(nullptr)));
+    std::filesystem::create_directories(temp_dir, std::error_code{});
+    const std::filesystem::path first =
+        temp_dir / "exportsplit-00001-of-00002.gguf";
+    const std::filesystem::path second =
+        temp_dir / "exportsplit-00002-of-00002.gguf";
+    std::filesystem::copy_file(
+        model_path, first, std::filesystem::copy_options::overwrite_existing);
+    std::string filler(256, 'z');
+    {
+        std::ofstream output(second, std::ios::binary);
+        output.write(filler.data(),
+                     static_cast<std::streamsize>(filler.size()));
+    }
+    {
+        CppWorkerConfig config = make_config(model_path, eos_path, 0);
+        config.engine.models_dir = temp_dir.string();
+        config.engine.models.push_back({"exportsplit", first.string()});
+        RunningRuntime runtime(config);
+        const std::uint16_t port = runtime.port();
+        HttpResponse manifest_response = get(
+            port, "/api/models/export/manifest?name=exportsplit",
+            bearer_headers(), 5000);
+        const json manifest = expect_json(
+            manifest_response, 200, "GET split export manifest");
+        check(manifest.at("split") == true &&
+                  manifest.at("complete") == true &&
+                  manifest.at("fileCount") == 2 &&
+                  manifest.at("parts").at(1).at("size") == filler.size(),
+              "split export manifest must report both parts");
+        HttpResponse missing_part = get(
+            port, "/api/models/export?name=exportsplit", bearer_headers(),
+            5000);
+        expect_error(missing_part, 409, "split export without part",
+                     "requires part");
+        HttpResponse part_response = get(
+            port, "/api/models/export?name=exportsplit&part=2",
+            bearer_headers(), 5000);
+        check(part_response.ok && part_response.status == 200,
+              "GET split export part 2: HTTP failed: " + part_response.error);
+        check(part_response.body == filler,
+              "split export part 2 must match the source part");
+        check(header_value(part_response, "X-Model-Part") == "2" &&
+                  header_value(part_response, "X-Model-Parts") == "2" &&
+                  header_value(part_response, "X-Model-SizeBytes") ==
+                      std::to_string(filler.size()),
+              "split export headers must identify part 2 of 2");
+    }
+    std::filesystem::remove_all(temp_dir, std::error_code{});
+}
+
 void test_cancel_active_generation(const std::string& model_path,
                                    const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1379,6 +1434,7 @@ int main(int argc, char** argv) {
     test_nonstream_disconnect_cancels(model_path, eos_path);
     test_cancel_active_generation(model_path, eos_path);
     test_export_endpoints(model_path, eos_path);
+    test_export_split_endpoints(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);
     test_openai_stream_usage(model_path, eos_path);
     test_activity_endpoints(model_path, eos_path);

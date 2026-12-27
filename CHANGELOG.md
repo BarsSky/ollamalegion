@@ -42,6 +42,7 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Async export tests now also cover split manifest/part selection and headers.
 - Native `/api/models/export/manifest` and chunked `/api/models/export` for
   managed single/split models; async HTTP test covers bytes and headers.
 - `/api/copy` now supports complete split-GGUF sets (`split`/`filesCopied`)

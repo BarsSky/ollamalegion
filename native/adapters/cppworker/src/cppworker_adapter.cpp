@@ -662,6 +662,11 @@ struct SamplingPenalties {
     std::optional<double> top_n_sigma;
     std::optional<double> xtc_probability;
     std::optional<double> xtc_threshold;
+    std::optional<double> dry_multiplier;
+    std::optional<double> dry_base;
+    std::optional<std::int32_t> dry_allowed_length;
+    std::optional<std::int32_t> dry_penalty_last_n;
+    std::optional<std::vector<std::string>> dry_sequence_breakers;
 };
 
 bool read_sampling_repeat_last_n(const json& object,
@@ -722,6 +727,27 @@ bool read_sampling_nonnegative_int(const json& object, const char* field,
     return true;
 }
 
+bool read_sampling_string_array(const json& object, const char* field,
+                                std::optional<std::vector<std::string>>& out,
+                                std::string& error) {
+    if (!object.contains(field) || object.at(field).is_null()) return true;
+    const auto& value = object.at(field);
+    if (!value.is_array()) {
+        error = std::string("'") + field + "' must be an array of strings";
+        return false;
+    }
+    std::vector<std::string> items;
+    for (const auto& item : value) {
+        if (!item.is_string()) {
+            error = std::string("'") + field + "' must contain only strings";
+            return false;
+        }
+        items.push_back(item.get<std::string>());
+    }
+    out = std::move(items);
+    return true;
+}
+
 bool read_sampling_penalties(const json& object, SamplingPenalties& out,
                              std::string& error) {
     if (!read_sampling_number(object, "repeat_penalty",
@@ -748,7 +774,17 @@ bool read_sampling_penalties(const json& object, SamplingPenalties& out,
         !read_sampling_number(object, "xtc_probability",
                               out.xtc_probability, 0.0, 1.0, error) ||
         !read_sampling_number(object, "xtc_threshold", out.xtc_threshold,
-                              0.0, 1.0, error)) {
+                              0.0, 1.0, error) ||
+        !read_sampling_number(object, "dry_multiplier",
+                              out.dry_multiplier, 0.0, 100.0, error) ||
+        !read_sampling_number(object, "dry_base", out.dry_base, 0.0,
+                              100.0, error) ||
+        !read_sampling_nonnegative_int(object, "dry_allowed_length",
+                                       out.dry_allowed_length, error) ||
+        !read_sampling_nonnegative_int(object, "dry_penalty_last_n",
+                                       out.dry_penalty_last_n, error) ||
+        !read_sampling_string_array(object, "dry_sequence_breakers",
+                                    out.dry_sequence_breakers, error)) {
         return false;
     }
     if (out.mirostat && *out.mirostat > 2) {
@@ -6992,6 +7028,11 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.top_n_sigma = penalties.top_n_sigma;
     engine_request.xtc_probability = penalties.xtc_probability;
     engine_request.xtc_threshold = penalties.xtc_threshold;
+    engine_request.dry_multiplier = penalties.dry_multiplier;
+    engine_request.dry_base = penalties.dry_base;
+    engine_request.dry_allowed_length = penalties.dry_allowed_length;
+    engine_request.dry_penalty_last_n = penalties.dry_penalty_last_n;
+    engine_request.dry_sequence_breakers = penalties.dry_sequence_breakers;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -7198,6 +7239,11 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.top_n_sigma = penalties.top_n_sigma;
     engine_request.xtc_probability = penalties.xtc_probability;
     engine_request.xtc_threshold = penalties.xtc_threshold;
+    engine_request.dry_multiplier = penalties.dry_multiplier;
+    engine_request.dry_base = penalties.dry_base;
+    engine_request.dry_allowed_length = penalties.dry_allowed_length;
+    engine_request.dry_penalty_last_n = penalties.dry_penalty_last_n;
+    engine_request.dry_sequence_breakers = penalties.dry_sequence_breakers;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -7409,6 +7455,11 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.top_n_sigma = penalties.top_n_sigma;
     engine_request.xtc_probability = penalties.xtc_probability;
     engine_request.xtc_threshold = penalties.xtc_threshold;
+    engine_request.dry_multiplier = penalties.dry_multiplier;
+    engine_request.dry_base = penalties.dry_base;
+    engine_request.dry_allowed_length = penalties.dry_allowed_length;
+    engine_request.dry_penalty_last_n = penalties.dry_penalty_last_n;
+    engine_request.dry_sequence_breakers = penalties.dry_sequence_breakers;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -7611,6 +7662,11 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.top_n_sigma = penalties.top_n_sigma;
     engine_request.xtc_probability = penalties.xtc_probability;
     engine_request.xtc_threshold = penalties.xtc_threshold;
+    engine_request.dry_multiplier = penalties.dry_multiplier;
+    engine_request.dry_base = penalties.dry_base;
+    engine_request.dry_allowed_length = penalties.dry_allowed_length;
+    engine_request.dry_penalty_last_n = penalties.dry_penalty_last_n;
+    engine_request.dry_sequence_breakers = penalties.dry_sequence_breakers;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);

@@ -1040,6 +1040,8 @@ LlamaGenerationResult LlamaEngine::generate(
          *options.frequency_penalty != 0.0) ||
         (options.presence_penalty.has_value() &&
          *options.presence_penalty != 0.0);
+    const bool has_dry =
+        options.dry_multiplier.has_value() && *options.dry_multiplier > 0.0;
     const bool has_distribution_filters =
         (options.min_p.has_value() && *options.min_p > 0.0) ||
         (options.typical_p.has_value() && *options.typical_p > 0.0);
@@ -1093,6 +1095,28 @@ LlamaGenerationResult LlamaEngine::generate(
                     static_cast<float>(repeat),
                     static_cast<float>(frequency),
                     static_cast<float>(presence)));
+        }
+        if (has_dry) {
+            const std::vector<std::string> breakers =
+                options.dry_sequence_breakers.value_or(
+                    std::vector<std::string>{"\n", ":", "\"", "*"});
+            std::vector<const char*> breaker_ptrs;
+            breaker_ptrs.reserve(breakers.size());
+            for (const auto& breaker : breakers) {
+                breaker_ptrs.push_back(breaker.c_str());
+            }
+            llama_sampler* dry = llama_sampler_init_dry(
+                vocab_, static_cast<float>(*options.dry_multiplier),
+                static_cast<float>(options.dry_base.value_or(1.75)),
+                options.dry_allowed_length.value_or(2),
+                options.dry_penalty_last_n.value_or(64),
+                breaker_ptrs.empty() ? nullptr : breaker_ptrs.data(),
+                breaker_ptrs.size());
+            if (dry == nullptr) {
+                result.error = "failed to initialize dry sampler";
+                return result;
+            }
+            llama_sampler_chain_add(sampler.get(), dry);
         }
         if (!options.grammar.empty()) {
             llama_sampler* grammar = llama_sampler_init_grammar(

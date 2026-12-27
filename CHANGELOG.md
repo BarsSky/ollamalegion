@@ -42,6 +42,9 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Native DRY sampler controls (`dry_multiplier`, `dry_base`,
+  `dry_allowed_length`, `dry_penalty_last_n`, `dry_sequence_breakers`);
+  route test included.
 - Distribution filters (top_k/top_p/min_p/typical_p/top_n_sigma/XTC) now
   apply in the no-temperature greedy fallback; mirostat bypasses them.
 - Native `top_n_sigma` and XTC sampler controls (`xtc_probability`/

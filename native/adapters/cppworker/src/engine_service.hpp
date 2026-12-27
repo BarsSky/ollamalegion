@@ -248,6 +248,11 @@ struct EngineGenerateRequest {
     std::optional<double> top_n_sigma;
     std::optional<double> xtc_probability;
     std::optional<double> xtc_threshold;
+    std::optional<double> dry_multiplier;
+    std::optional<double> dry_base;
+    std::optional<std::int32_t> dry_allowed_length;
+    std::optional<std::int32_t> dry_penalty_last_n;
+    std::optional<std::vector<std::string>> dry_sequence_breakers;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

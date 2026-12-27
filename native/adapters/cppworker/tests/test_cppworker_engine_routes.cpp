@@ -759,6 +759,28 @@ void test_available_engine(const std::string& model_path,
                        {"options", json{{"xtc_probability", 2.0}}}}),
         http::status::bad_request,
         "POST /api/generate invalid xtc_probability");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
+                              {"max_tokens", 2},
+                              {"options", json{{"temperature", 0.7},
+                                               {"seed", 7},
+                                               {"dry_multiplier", 0.8},
+                                               {"dry_base", 1.75},
+                                               {"dry_allowed_length", 2},
+                                               {"dry_penalty_last_n", 32},
+                                               {"dry_sequence_breakers",
+                                                json::array({"\n", ":"})}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate dry sampling");
+    expect_error(
+        post_json(router, "/api/generate",
+                  json{{"model", "tiny"},
+                       {"prompt", "a"},
+                       {"options", json{{"dry_multiplier", -1.0}}}}),
+        http::status::bad_request,
+        "POST /api/generate invalid dry_multiplier");
 
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},

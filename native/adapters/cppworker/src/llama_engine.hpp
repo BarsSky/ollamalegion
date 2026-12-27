@@ -174,6 +174,11 @@ struct LlamaGenerationOptions {
     std::optional<double> top_n_sigma;
     std::optional<double> xtc_probability;
     std::optional<double> xtc_threshold;
+    std::optional<double> dry_multiplier;
+    std::optional<double> dry_base;
+    std::optional<std::int32_t> dry_allowed_length;
+    std::optional<std::int32_t> dry_penalty_last_n;
+    std::optional<std::vector<std::string>> dry_sequence_breakers;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

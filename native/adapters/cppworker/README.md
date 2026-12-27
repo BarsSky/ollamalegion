@@ -122,7 +122,8 @@ Explicitly out of scope in this increment:
 - context continuation and sampling controls beyond
   `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`/
   `mirostat`/`mirostat_tau`/`mirostat_eta`/`min_keep`/`top_n_sigma`/
-  `xtc_probability`/`xtc_threshold`
+  `xtc_probability`/`xtc_threshold`/`dry_multiplier`/`dry_base`/
+  `dry_allowed_length`/`dry_penalty_last_n`/`dry_sequence_breakers`
   (generation defaults to deterministic greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
@@ -1495,6 +1496,11 @@ Scheduling and validation:
   the no-temperature fallback is greedy over the remaining tokens. Order is
   top_k → typical → top_p → top_n_sigma → min_p → XTC → temperature/dist (or
   greedy). `mirostat` bypasses these filters.
+- **DRY repetition penalty.** Ollama/OpenAI request fields accept
+  `dry_multiplier` (0..100; >0 activates), `dry_base` (0..100), non-negative
+  `dry_allowed_length` and `dry_penalty_last_n`, and a string array
+  `dry_sequence_breakers` (default newline, colon, quote, asterisk). The DRY
+  sampler is inserted after penalties and before grammar/filters.
 - **Top-n-sigma and XTC.** Ollama/OpenAI request fields accept `top_n_sigma`
   (-1..100, applied when >0), `xtc_probability` and `xtc_threshold` (0..1);
   XTC is added to the sampler chain only when probability >0 and uses

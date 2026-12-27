@@ -1314,6 +1314,11 @@ EngineGenerateResult EngineService::generate(
     options.top_n_sigma = request.top_n_sigma;
     options.xtc_probability = request.xtc_probability;
     options.xtc_threshold = request.xtc_threshold;
+    options.dry_multiplier = request.dry_multiplier;
+    options.dry_base = request.dry_base;
+    options.dry_allowed_length = request.dry_allowed_length;
+    options.dry_penalty_last_n = request.dry_penalty_last_n;
+    options.dry_sequence_breakers = request.dry_sequence_breakers;
     const std::uint32_t timeout_ms = impl_->config.generation_timeout_ms;
     std::shared_ptr<std::atomic<bool>> timed_out;
     if (request.cancelled || timeout_ms > 0) {

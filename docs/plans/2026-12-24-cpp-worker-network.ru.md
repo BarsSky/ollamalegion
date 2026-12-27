@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] DRY sampling: `dry_multiplier`/`dry_base`/`dry_allowed_length`/
+  `dry_penalty_last_n`/`dry_sequence_breakers` wired to
+  `llama_sampler_init_dry`; route test covers valid and invalid values.
 - [x] Greedy-filter correctness: top_k/top_p/min_p/typical_p/top_n_sigma/XTC
   are attached before the no-temperature greedy fallback; mirostat bypasses
   them. Existing route tests pass.

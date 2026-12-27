@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- `If-Range` now rejects weak ETags (requires a strong ETag or date); async
+  test extended.
 - `If-None-Match` now takes precedence over Range on export; weak/list/`*`
   matching is tested.
 - Export ETag/If-None-Match conditionals now return `304`, and ETag-form

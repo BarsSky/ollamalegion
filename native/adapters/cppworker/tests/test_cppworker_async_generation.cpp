@@ -1134,6 +1134,14 @@ void test_export_endpoints(const std::string& model_path,
     check(stale_etag_response.status == 200 &&
               stale_etag_response.body == expected,
           "stale ETag If-Range must return the full representation");
+    Headers weak_if_range_headers = bearer_headers();
+    weak_if_range_headers.emplace_back("Range", "bytes=0-3");
+    weak_if_range_headers.emplace_back("If-Range", "W/" + etag);
+    HttpResponse weak_if_range_response = get(
+        port, "/api/models/export?name=tiny", weak_if_range_headers, 5000);
+    check(weak_if_range_response.status == 200 &&
+              weak_if_range_response.body == expected,
+          "weak ETag If-Range must not be treated as a strong validator");
     const std::filesystem::path scratch_dir =
         std::filesystem::temp_directory_path() /
         ("cppworker-export-outside-" + std::to_string(std::time(nullptr)));

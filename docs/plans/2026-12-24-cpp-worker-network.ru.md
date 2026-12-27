@@ -546,6 +546,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] If-Range validator strength: weak ETags no longer satisfy If-Range
+  (only strong ETag or matching date); async test covers W/ + Range fallback.
 - [x] If-None-Match precedence: ETag matching now runs before Range and returns
   `304`; async tests cover weak/list tags, `*`, and ETag+Range.
 - [x] Export ETag conditionals: `200/206/304` carry a size+mtime ETag;

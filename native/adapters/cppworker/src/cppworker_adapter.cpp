@@ -4412,7 +4412,8 @@ StreamResponse CppWorkerAdapter::handle_export_model(
     const std::string selected_etag =
         "\"" + std::to_string(selected.size) + "-" +
         std::to_string(selected_modified) + "\"";
-    const auto etag_matches = [&](const std::string& header) {
+    const auto etag_matches = [&](const std::string& header,
+                                  bool allow_weak) {
         if (header == "*") return true;
         std::size_t start = 0;
         while (start <= header.size()) {
@@ -4427,6 +4428,11 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                             ? std::string()
                             : candidate.substr(first, last - first + 1);
             if (candidate.rfind("W/", 0) == 0) {
+                if (!allow_weak) {
+                    if (comma == std::string::npos) break;
+                    start = comma + 1;
+                    continue;
+                }
                 candidate = candidate.substr(2);
             }
             if (candidate == selected_etag) return true;
@@ -4437,7 +4443,8 @@ StreamResponse CppWorkerAdapter::handle_export_model(
     };
     if (!if_none_match_header.empty() &&
         etag_matches(std::string(if_none_match_header.begin(),
-                                 if_none_match_header.end()))) {
+                                 if_none_match_header.end()),
+                     true)) {
         StreamResponse not_modified;
         not_modified.status = http::status::not_modified;
         not_modified.content_type.clear();
@@ -4460,7 +4467,7 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                                        if_range_header.end());
         if (if_range_text.rfind("\"", 0) == 0 ||
             if_range_text.rfind("W/", 0) == 0) {
-            matches = etag_matches(if_range_text);
+            matches = etag_matches(if_range_text, false);
         } else {
             std::time_t if_range_time = 0;
             matches =

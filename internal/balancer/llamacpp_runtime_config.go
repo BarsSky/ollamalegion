@@ -34,7 +34,7 @@ func (lr *LlamaCppRouter) handleRuntimeConfig(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	backends := lr.getLlamaCppBackends()
+	backends := lr.getLlamaCppBackendsAll()
 	if len(backends) == 0 {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"loaded_models": []interface{}{},

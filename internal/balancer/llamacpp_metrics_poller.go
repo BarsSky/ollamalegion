@@ -217,7 +217,7 @@ func (p *llamaCppMetricsPoller) pollAll() {
 		logger.Get().Debugw("llamaCppMetricsPoller: router is nil, skipping")
 		return
 	}
-	backends := p.proxy.llamaCppRouter.getLlamaCppBackends()
+	backends := p.proxy.llamaCppRouter.getLlamaCppBackendsAll()
 	if len(backends) == 0 {
 		return
 	}

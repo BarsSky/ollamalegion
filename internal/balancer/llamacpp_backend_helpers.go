@@ -16,9 +16,10 @@ import (
 
 // backendInfo — информация о бэкенде для внутреннего использования.
 type backendInfo struct {
-	id   string
-	host string
-	port int
+	id       string
+	host     string
+	port     int
+	Disabled bool
 }
 
 // lastKnownModelsMu + lastKnownModels + lastKnownModelsAt — кэш последнего
@@ -33,14 +34,13 @@ type backendInfo struct {
 
 // ---------- Backend helpers (llama.cpp specific) ----------
 
-// getLlamaCppBackends возвращает все healthy/degraded llama.cpp бэкенды
-func (lr *LlamaCppRouter) getLlamaCppBackends() []backendInfo {
+// getLlamaCppBackendsAll возвращает все healthy/degraded llama.cpp бэкенды
+// для наблюдения (поллер, runtime-конфиг). Disabled остаётся здесь: иначе
+// оператор перестал бы видеть метрики выключенного узла и его нагрузку.
+func (lr *LlamaCppRouter) getLlamaCppBackendsAll() []backendInfo {
 	allBackends := lr.proxy.GetAllBackends()
 	result := make([]backendInfo, 0, len(allBackends))
 	for _, b := range allBackends {
-		if backendDisabledGloballyBackend(b) {
-			continue
-		}
 		if b.Status != types.StatusHealthy && string(b.Status) != "degraded" {
 			continue
 		}
@@ -50,13 +50,27 @@ func (lr *LlamaCppRouter) getLlamaCppBackends() []backendInfo {
 		}
 		port := lr.proxy.getBackendPort(&b)
 		result = append(result, backendInfo{
-			id:   b.ID,
-			host: b.Host,
-			port: port,
+			id:       b.ID,
+			host:     b.Host,
+			port:     port,
+			Disabled: backendDisabledGloballyBackend(b),
 		})
 	}
+	return result
+}
+
+// getLlamaCppBackends — клиентский список llama.cpp-узлов (only eligible).
+func (lr *LlamaCppRouter) getLlamaCppBackends() []backendInfo {
+	all := lr.getLlamaCppBackendsAll()
+	result := make([]backendInfo, 0, len(all))
+	for _, b := range all {
+		if b.Disabled {
+			continue
+		}
+		result = append(result, b)
+	}
 	logger.Get().Debugw("getLlamaCppBackends",
-		"total_backends", len(allBackends),
+		"total_backends", len(all),
 		"llamacpp_count", len(result),
 	)
 	return result

@@ -6,6 +6,14 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1209: backend exclusion P4 split llama observation/client lists, 2026-12-27]
+
+- Split `getLlamaCppBackends` into `getLlamaCppBackendsAll` (poller and runtime
+  observation, includes disabled) and eligible client list (`getLlamaCppBackends`).
+  Previously the poller lost metrics for disabled nodes after R1198.
+- Poller and runtime-config now use the observation list; tags/models/openai/
+  vision keep the eligible list.
+
 ## [Unreleased — R1208: backend exclusion P5 rollback flag, 2026-12-27]
 
 - `LB_BACKEND_DISABLED_SCOPE=selection` is the one-release rollback: selection

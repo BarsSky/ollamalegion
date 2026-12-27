@@ -107,7 +107,8 @@ Explicitly out of scope in this increment:
   the explicit subset below (including flashAttn/useMmap/kvCacheType) and reject
   other semantic fields with `501`;
 - full Go cppworker parity, native chat tool calls, prompt-template
-  `enable_thinking` policy and structured output, OpenAI `echo`/logprobs/stop,
+  `enable_thinking` for templates without embedded Jinja support and
+  structured output, OpenAI `echo`/logprobs/stop,
   grammars, embeddings routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, streaming chat
@@ -625,7 +626,7 @@ The wrapper sets these normal CMake variables before adding llama.cpp:
 
 ```text
 BUILD_SHARED_LIBS=OFF
-LLAMA_BUILD_COMMON=OFF
+LLAMA_BUILD_COMMON=ON   # chat templates/enable_thinking; tools/server stay off
 LLAMA_BUILD_TESTS=OFF
 LLAMA_BUILD_EXAMPLES=OFF
 LLAMA_BUILD_TOOLS=OFF
@@ -1218,9 +1219,13 @@ Scheduling and validation:
   implied-open handling is propagated from `EngineService::generate()` after
   template rendering to `/api/generate`, `/api/chat` and OpenAI chat/completions.
   `/api/chat` and `/v1/chat/completions` parse `think` (bool/string) and OpenAI
-  `chat_template_kwargs.enable_thinking` / `reasoning_effort` as output-level
-  reasoning visibility; `llama_chat_apply_template` has no enable_thinking
-  kwarg, so prompt-side reasoning disabling remains pending.
+  `chat_template_kwargs.enable_thinking` / `reasoning_effort`. When the model
+  embeds a chat template, `common_chat_templates_apply` renders the prompt with
+  `enable_thinking` for prompt-side reasoning control (verified with Qwen3.8:
+  think=false produced a visible answer and prompt_eval_count=32; think=true
+  produced reasoning and prompt_eval_count=30). Models without an embedded
+  template keep the direct `llama_chat_apply_template`/manual fallback, where
+  prompt-side enable_thinking is unavailable and reasoning is only hidden.
 - **Tokenize during generation.** `/api/tokenize` takes a separate tokenize
   mutex instead of the engine operation mutex, so exact counts do not wait for a
   running generation (Go R722/D2). Load, unload and shutdown still take the
@@ -1544,7 +1549,7 @@ Known differences from the Go worker in this increment:
   are not implemented. `/api/chat` is text-only, splits reasoning output into
   `thinking`/`reasoning` (or `reasoning_content` on OpenAI), and parses
   output-level `think`/reasoning controls; tools, prompt-template
-  `enable_thinking` policy, grammar/format, logit bias, template overrides and
+  fallback-template `enable_thinking`, grammar/format, logit bias, template overrides and
   owner-specific reasoning policy are not implemented; generation is greedy and uses the
   embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;

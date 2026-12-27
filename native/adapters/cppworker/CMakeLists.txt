@@ -96,12 +96,12 @@ if(OL_CPPWORKER_ENABLE_LLAMA)
     endif()
 
     if(NOT TARGET llama)
-        # Keep the opt-in llama build self-contained: static llama/ggml,
-        # CPU-only unless CUDA or Vulkan is enabled, without
-        # common/tools/server/examples/tests/
-        # app/mtmd or the other GPU backends.
+        # Keep the opt-in llama build self-contained: static llama/ggml and
+        # the common chat-template library, CPU-only unless CUDA or Vulkan is
+        # enabled, without tools/server/examples/tests/app/mtmd or other GPU
+        # backends.
         set(BUILD_SHARED_LIBS OFF)
-        set(LLAMA_BUILD_COMMON OFF)
+        set(LLAMA_BUILD_COMMON ON)
         set(LLAMA_BUILD_TESTS OFF)
         set(LLAMA_BUILD_EXAMPLES OFF)
         set(LLAMA_BUILD_TOOLS OFF)
@@ -159,7 +159,7 @@ if(OL_CPPWORKER_ENABLE_LLAMA)
     target_include_directories(ol_cppworker_llama_engine PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
     )
-    target_link_libraries(ol_cppworker_llama_engine PRIVATE llama)
+    target_link_libraries(ol_cppworker_llama_engine PRIVATE llama llama-common)
     target_compile_features(ol_cppworker_llama_engine PRIVATE cxx_std_17)
 
     # The adapter's owned engine service is compiled into the adapter library.

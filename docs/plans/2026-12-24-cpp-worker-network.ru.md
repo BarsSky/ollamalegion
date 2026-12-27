@@ -95,9 +95,9 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   all/model/user/id); queued/idle/cancel_load/disconnect ещё нет;
   reasoning output split (thinking/reasoning/reasoning_content, streaming) и
   output-level `think`/`reasoning_effort`/`chat_template_kwargs.enable_thinking`;
-  нет tool calls, структурного parser, prompt-template `enable_thinking`,
-  cancel_load/queued/disconnect, timeout, multi-slot, RPC, MoE/MTP, полного
-  model lifecycle.
+  нет tool calls, структурного parser, prompt-template `enable_thinking` для
+  моделей без embedded Jinja (common templates подключён), cancel_load/queued/
+  disconnect, timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -415,16 +415,24 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `stream_options.include_usage` (default true, false опускает usage).
   Async tests проверяют generate usage и OpenAI SSE usage on/off; CTest 4/4 и
   route/async прошли.
+- [x] Prompt-side `enable_thinking`: подключён `LLAMA_BUILD_COMMON=ON` и
+  `llama-common`; `LlamaEngine::format_chat` использует
+  `common_chat_templates_apply` при embedded chat template и передаёт
+  `request.include_reasoning` как `enable_thinking`; без шаблона сохранён
+  `llama_chat_apply_template`/manual fallback. Qwen3.8 smoke: think=false →
+  видимый ответ, prompt_eval_count=32; think=true → reasoning, prompt=30.
+  CTest 4/4 и MSVC route/async прошли.
 - [x] Output-level reasoning control: `/api/chat` `think` (bool/string),
   `/v1/chat/completions` `think` / `chat_template_kwargs.enable_thinking` /
   `reasoning_effort`; reasoning fields hidden when disabled; prompt-side
-  enable_thinking still unavailable through llama_chat_apply_template.
+  enable_thinking now goes through the common template path above, with the
+  direct C API fallback still unable to carry it.
   Route tests cover think true/false/low and reasoning_effort=none; default
   CTest 4/4; route/async tests passed.
 - [ ] Ollama/OpenAI chat tools/options; R1124/R1126-совместимый структурный
   chat parser и special-token filter.
-- [ ] Tool calls/prompt-side think policy/chat templates; conformance против
-  Go-воркера.
+- [ ] Tool calls/prompt-side think policy для fallback-шаблонов; conformance
+  против Go-воркера.
 - [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
   metrics/диагностика; совместимость с балансером.
 - [ ] Profile/reasoning defaults и model-family data без model-specific env.

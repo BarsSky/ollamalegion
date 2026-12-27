@@ -2,6 +2,7 @@
 
 #include "llama.h"
 #include "ggml.h"
+#include "chat.h"
 
 #include <algorithm>
 #include <cctype>
@@ -396,7 +397,7 @@ LlamaEngineMetadata LlamaEngine::metadata() const {
 
 LlamaChatPromptResult LlamaEngine::format_chat(
     const std::vector<LlamaChatMessage>& messages,
-    bool add_assistant) const {
+    bool add_assistant, bool enable_thinking) const {
     LlamaChatPromptResult result;
     if (!is_loaded()) {
         result.error = "engine is not loaded";
@@ -407,9 +408,44 @@ LlamaChatPromptResult LlamaEngine::format_chat(
         return result;
     }
 
+    const char* tmpl = llama_model_chat_template(model_, nullptr);
+    // Prefer llama.cpp's Jinja/common chat templates when the model embeds a
+    // template: this carries enable_thinking and is the same path used by the
+    // Go worker. Models without a template (and the tiny test fixture) keep the
+    // direct llama_chat_apply_template/manual fallback below.
+    if (tmpl != nullptr && tmpl[0] != '\0') {
+        try {
+            common_chat_templates_ptr templates =
+                common_chat_templates_init(model_, "", "", "");
+            if (templates) {
+                common_chat_templates_inputs inputs;
+                for (const auto& message : messages) {
+                    common_chat_msg chat_message;
+                    chat_message.role = message.role;
+                    chat_message.content = message.content;
+                    inputs.messages.push_back(std::move(chat_message));
+                }
+                inputs.add_generation_prompt = add_assistant;
+                inputs.use_jinja = true;
+                inputs.enable_thinking = enable_thinking;
+                const common_chat_params params =
+                    common_chat_templates_apply(templates.get(), inputs);
+                const std::string prompt = params.prompt.str();
+                if (!prompt.empty()) {
+                    result.ok = true;
+                    result.used_template = true;
+                    result.prompt = prompt;
+                    return result;
+                }
+            }
+        } catch (const std::exception&) {
+            // Fall through to llama_chat_apply_template and the manual fallback.
+        } catch (...) {
+        }
+    }
+
     const bool gemma =
         metadata_.architecture.rfind("gemma", 0) == 0;
-    const char* tmpl = llama_model_chat_template(model_, nullptr);
     if (tmpl != nullptr && tmpl[0] != '\0') {
         std::vector<llama_chat_message> chat;
         chat.reserve(messages.size());

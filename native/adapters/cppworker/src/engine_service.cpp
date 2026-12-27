@@ -640,8 +640,8 @@ EngineGenerateResult EngineService::generate(
         for (const auto& message : request.chat_messages) {
             messages.push_back(LlamaChatMessage{message.role, message.content});
         }
-        LlamaChatPromptResult formatted =
-            impl_->engine->format_chat(std::move(messages));
+        LlamaChatPromptResult formatted = impl_->engine->format_chat(
+            std::move(messages), true, request.include_reasoning);
         if (!formatted.ok) {
             result.status = EngineServiceStatus::invalid_argument;
             result.error = formatted.error.empty()

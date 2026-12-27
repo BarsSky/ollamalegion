@@ -41,6 +41,11 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native common chat templates: opt-in llama builds now link `llama-common`
+  and use `common_chat_templates_apply` for embedded chat templates, passing
+  `think`/reasoning visibility into `enable_thinking`; models without a
+  template keep the direct C API/manual fallback. Qwen3.8 smoke demonstrated
+  enable_thinking prompt-side behavior.
 - Native generate usage fields: `/api/generate` (non-stream and final NDJSON)
   now reports `context: []`, `tokens`, `durationMs`, `tokensPerSec`; OpenAI SSE
   honors `stream_options.include_usage` (default true).

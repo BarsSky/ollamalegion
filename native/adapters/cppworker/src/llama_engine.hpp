@@ -159,7 +159,7 @@ public:
     // The caller must hold engine serialization.
     LlamaChatPromptResult format_chat(
         const std::vector<LlamaChatMessage>& messages,
-        bool add_assistant = true) const;
+        bool add_assistant = true, bool enable_thinking = true) const;
 
     // Tokenizes text into the model vocabulary. Returns false and sets error
     // on failure; tokens is cleared first.

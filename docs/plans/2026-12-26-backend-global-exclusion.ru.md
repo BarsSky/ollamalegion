@@ -2,9 +2,10 @@
 
 **Дата:** 2026-12-26
 **Статус:** P0 shadow-классификация (R1196/R1197/R1199); P1 (R1198, R1199);
-P2 (R1200, R1201); P3 начат (R1202); P4 (R1203 client inventory, R1204
-replication/model-instance/prewarm); P5 ещё впереди; необходим полный live-
-прогон drain/relayout и capacity aggregates.
+P2 (R1200, R1201, R1205 image/media VRAM pools); P3 начат (R1202);
+P4 (R1203 client inventory, R1204 replication/model-instance/prewarm);
+P5 ещё впереди; необходим полный live-прогон drain/relayout и capacity
+aggregates.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

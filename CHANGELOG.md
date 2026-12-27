@@ -6,6 +6,13 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1205: backend exclusion P2 image/media VRAM pools, 2026-12-27]
+
+- `imageResources.poolFreeVRAM` ignores metrics from disabled backends (same
+  single-GPU UUID rule as before).
+- `textNeighbourIDs` ignores disabled image/text neighbours.
+- Tests for image gate/neighbours pass; balancer r1205 deployed.
+
 ## [Unreleased — R1204: backend exclusion P4 background schedulers, 2026-12-27]
 
 - Disabled backends are skipped by replication candidates

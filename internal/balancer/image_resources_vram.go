@@ -155,9 +155,20 @@ func (r *imageResources) poolFreeVRAM() (int, string) {
 	now := time.Now()
 	p.metricsMgr.mu.RLock()
 	defer p.metricsMgr.mu.RUnlock()
+	disabled := map[string]bool{}
+	p.mu.RLock()
+	for id, st := range p.backends {
+		if st != nil && st.Backend != nil && st.Backend.Disabled {
+			disabled[id] = true
+		}
+	}
+	p.mu.RUnlock()
 	uuids := map[string]bool{}
 	free := 0
-	for _, bm := range p.metricsMgr.metrics {
+	for id, bm := range p.metricsMgr.metrics {
+		if disabled[id] {
+			continue
+		}
 		if bm == nil || bm.Timestamp.IsZero() || now.Sub(bm.Timestamp) > maxTextVramSnapshotAge {
 			continue
 		}
@@ -265,6 +276,9 @@ func (r *imageResources) textNeighbourIDs(host string) []string {
 		if st == nil || st.Backend == nil {
 			continue
 		}
+		if st.Backend.Disabled {
+			continue
+		}
 		if normalizeBackendType(st.Backend.Type) != types.BackendTypeImage {
 			continue
 		}
@@ -286,6 +300,9 @@ func (r *imageResources) textNeighbourIDs(host string) []string {
 			continue
 		}
 		if normalizeBackendType(st.Backend.Type) == types.BackendTypeImage {
+			continue
+		}
+		if st.Backend.Disabled {
 			continue
 		}
 		if st.Backend.Status == types.StatusOffline {

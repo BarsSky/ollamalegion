@@ -149,7 +149,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string as output-level reasoning control; `400` invalid messages; `501` unsupported tools/structured-output/template override; `409` model conflict; `503` engine unavailable |
-| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort` as output-level reasoning control; `501` tools/response-format; `400`/`409`/`503` errors |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stream_options.include_usage` and output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`; `501` tools/response-format; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; `501` echo/logprobs/best_of/suffix/stop; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
@@ -1089,13 +1089,21 @@ Model routes (in addition to the table above):
   "response": "aaaaaa",
   "done": true,
   "done_reason": "length",
+  "context": [],
+  "tokens": 6,
+  "durationMs": 12,
+  "tokensPerSec": 500.0,
   "prompt_eval_count": 2,
   "eval_count": 6
 }
 ```
 
   `done_reason` is `"stop"` for EOG and `"length"` for the token/context bound.
-  Generation is deterministic greedy only; temperature/top-k/top-p, stop
+  `/api/generate` (non-stream and the final NDJSON frame) also reports
+  `context: []`, `tokens`, `durationMs` and `tokensPerSec`; OpenAI SSE final
+  chunks include `usage` by default and honor
+  `stream_options.include_usage=false`. Generation is deterministic greedy only;
+  temperature/top-k/top-p, stop
   strings, context input/output continuation, chat tool calls/reasoning-request
   policy, grammar
   and keepalive are not implemented; `/api/chat` itself supports text-only

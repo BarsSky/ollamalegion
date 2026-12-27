@@ -410,6 +410,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   configured-модель (или default_model) через nonblocking admin gate; ошибки
   маппятся в 404/409/500/503; model replacement по-прежнему запрещён. Route test
   покрывает auto-load generate + unload; CTest 4/4 и MSVC route/async прошли.
+- [x] R1123 usage-поля `/api/generate` (non-stream и финальный NDJSON):
+  `context: []`, `tokens`, `durationMs`, `tokensPerSec`; OpenAI SSE
+  `stream_options.include_usage` (default true, false опускает usage).
+  Async tests проверяют generate usage и OpenAI SSE usage on/off; CTest 4/4 и
+  route/async прошли.
 - [x] Output-level reasoning control: `/api/chat` `think` (bool/string),
   `/v1/chat/completions` `think` / `chat_template_kwargs.enable_thinking` /
   `reasoning_effort`; reasoning fields hidden when disabled; prompt-side

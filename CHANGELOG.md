@@ -41,6 +41,9 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native generate usage fields: `/api/generate` (non-stream and final NDJSON)
+  now reports `context: []`, `tokens`, `durationMs`, `tokensPerSec`; OpenAI SSE
+  honors `stream_options.include_usage` (default true).
 - Native load/reload runtime options: `flashAttn` (-1/0/1), `useMmap` and
   `kvCacheType` are parsed and applied to llama model/context params, stored in
   effective reload options and returned in `applied`; route test covers

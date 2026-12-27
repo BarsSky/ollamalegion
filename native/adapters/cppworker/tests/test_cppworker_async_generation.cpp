@@ -189,6 +189,48 @@ std::vector<json> expect_stream_frames(const HttpResponse& response,
     return frames;
 }
 
+std::vector<json> expect_sse_frames(const HttpResponse& response,
+                                    const std::string& what) {
+    check(response.ok, what + ": HTTP request failed: " + response.error);
+    check(response.status == 200,
+          what + ": expected HTTP 200, got " +
+              std::to_string(response.status));
+    check(header_value(response, "Content-Type") == "text/event-stream",
+          what + ": Content-Type must be text/event-stream");
+    check(header_value(response, "Transfer-Encoding").find("chunked") !=
+              std::string::npos,
+          what + ": SSE response must be chunked");
+
+    std::vector<json> frames;
+    bool done = false;
+    std::size_t start = 0;
+    while (start < response.body.size()) {
+        const std::size_t end = response.body.find("\n\n", start);
+        check(end != std::string::npos,
+              what + ": SSE frame is not terminated by a blank line");
+        const std::string event = response.body.substr(start, end - start);
+        start = end + 2;
+        if (event.rfind("data: ", 0) != 0) {
+            fail(what + ": SSE frame does not start with 'data: ': " + event);
+        }
+        const std::string payload = event.substr(6);
+        if (payload == "[DONE]") {
+            done = true;
+            break;
+        }
+        try {
+            frames.push_back(json::parse(payload));
+        } catch (const std::exception& error) {
+            fail(what + ": invalid SSE JSON: " + error.what() +
+                 " payload='" + payload + "'");
+        }
+    }
+    check(done, what + ": SSE stream must end with [DONE]");
+    check(start == response.body.size(), what + ": SSE content after [DONE]");
+    check(!frames.empty(), what + ": SSE stream had no JSON frames");
+    return frames;
+}
+
 void check_stream_frames(const std::vector<json>& frames,
                          int expected_tokens, const std::string& what) {
     check(frames.size() == static_cast<std::size_t>(expected_tokens + 1),
@@ -209,6 +251,14 @@ void check_stream_frames(const std::vector<json>& frames,
                   what + ": prompt_eval_count");
             check(frame.at("eval_count") == expected_tokens,
                   what + ": eval_count");
+            check(frame.at("tokens") == expected_tokens, what + ": tokens");
+            check(frame.at("context").is_array() &&
+                      frame.at("context").empty(),
+                  what + ": context");
+            check(frame.at("durationMs").is_number_integer(),
+                  what + ": durationMs");
+            check(frame.at("tokensPerSec").is_number(),
+                  what + ": tokensPerSec");
         } else {
             check(frame.at("done") == false, what + ": token done flag");
             check(frame.at("response").is_string(),
@@ -363,6 +413,14 @@ void check_generate_body(const json& generated, int expected_tokens,
           what + ": prompt_eval_count");
     check(generated.at("eval_count") == expected_tokens,
           what + ": eval_count");
+    check(generated.at("tokens") == expected_tokens, what + ": tokens");
+    check(generated.at("context").is_array() &&
+              generated.at("context").empty(),
+          what + ": context must be the empty Ollama-compatible array");
+    check(generated.at("durationMs").is_number_integer(),
+          what + ": durationMs");
+    check(generated.at("tokensPerSec").is_number(),
+          what + ": tokensPerSec");
     check(generated.contains("created_at") && generated.at("created_at").is_string() &&
               !generated.at("created_at").get<std::string>().empty(),
           what + ": created_at");
@@ -813,6 +871,50 @@ void test_cancel_active_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_openai_stream_usage(const std::string& model_path,
+                              const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    const json request_base = {
+        {"model", "tiny"},
+        {"messages",
+         json::array({json{{"role", "user"}, {"content", "a"}}})},
+        {"stream", true},
+        {"max_tokens", 2},
+    };
+    json no_usage = request_base;
+    no_usage["stream_options"] = json{{"include_usage", false}};
+    const HttpResponse without = post_json(port, "/v1/chat/completions",
+                                            no_usage, {}, 5000);
+    const std::vector<json> frames_without =
+        expect_sse_frames(without, "OpenAI stream without usage");
+    check(!frames_without.back().contains("usage"),
+          "include_usage=false must omit the final usage object");
+    check(frames_without.back().at("choices").at(0).at("finish_reason") ==
+              "length",
+          "include_usage=false must still finish the chat completion");
+    std::string content;
+    for (const auto& frame : frames_without) {
+        const auto& delta = frame.at("choices").at(0).at("delta");
+        if (delta.contains("content")) {
+            content += delta.at("content").get<std::string>();
+        }
+    }
+    check(content == "aa", "OpenAI stream content must still be delivered");
+
+    json with_usage = request_base;
+    with_usage["stream_options"] = json{{"include_usage", true}};
+    const HttpResponse with = post_json(port, "/v1/chat/completions",
+                                         with_usage, {}, 5000);
+    const std::vector<json> frames_with =
+        expect_sse_frames(with, "OpenAI stream with usage");
+    check(frames_with.back().contains("usage") &&
+              frames_with.back().at("usage").at("completion_tokens") == 2,
+          "include_usage=true must include the final usage object");
+}
+
 void test_cancel_by_request_id_and_user(const std::string& model_path,
                                         const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -902,6 +1004,7 @@ int main(int argc, char** argv) {
     test_tokenize_during_generation(model_path, eos_path);
     test_cancel_active_generation(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);
+    test_openai_stream_usage(model_path, eos_path);
     std::cout << "cppworker async generation tests passed\n";
     return 0;
 }

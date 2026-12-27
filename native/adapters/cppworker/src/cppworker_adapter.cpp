@@ -687,6 +687,28 @@ std::string openai_text_completion_id() {
 std::string openai_finish_reason(const std::string& done_reason) {
     return done_reason == "length" ? "length" : "stop";
 }
+bool read_openai_stream_usage(const json& body, bool& include_usage,
+                              std::string& error) {
+    include_usage = true;
+    if (!body.contains("stream_options") || body.at("stream_options").is_null()) {
+        return true;
+    }
+    if (!body.at("stream_options").is_object()) {
+        error = "'stream_options' must be an object";
+        return false;
+    }
+    const auto& stream_options = body.at("stream_options");
+    if (stream_options.contains("include_usage") &&
+        !stream_options.at("include_usage").is_null()) {
+        if (!stream_options.at("include_usage").is_boolean()) {
+            error = "'stream_options.include_usage' must be a boolean";
+            return false;
+        }
+        include_usage = stream_options.at("include_usage").get<bool>();
+    }
+    return true;
+}
+
 std::string lower_trim(std::string value);
 
 bool read_engine_runtime_options(const json& body, EngineLoadOptions& options,
@@ -986,6 +1008,7 @@ void stream_generate_response(EngineService& engine_service,
     if (!sink) {
         return;
     }
+    const auto started = std::chrono::steady_clock::now();
     const std::string model = request.model;
     const std::string created_at = utc_timestamp();
     const auto write_frame = [&sink](const json& frame) {
@@ -1033,6 +1056,15 @@ void stream_generate_response(EngineService& engine_service,
             auto [thinking, response] = parser.finalize_for_stream();
             emit(thinking, response);
         }
+        const auto duration_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - started)
+                .count();
+        const double tokens_per_sec =
+            duration_ms > 0
+                ? static_cast<double>(result.generated_token_count) /
+                      (static_cast<double>(duration_ms) / 1000.0)
+                : 0.0;
         write_frame(json{
             {"model", result.model.empty() ? model : result.model},
             {"created_at", created_at},
@@ -1041,6 +1073,10 @@ void stream_generate_response(EngineService& engine_service,
             {"done_reason",
              result.done_reason.empty() ? std::string("stop")
                                         : result.done_reason},
+            {"context", json::array()},
+            {"tokens", result.generated_token_count},
+            {"durationMs", duration_ms},
+            {"tokensPerSec", tokens_per_sec},
             {"prompt_eval_count", result.prompt_token_count},
             {"eval_count", result.generated_token_count},
         });
@@ -1238,7 +1274,7 @@ void stream_openai_chat_response(EngineService& engine_service,
             std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - started)
                 .count();
-        write_frame(json{
+        json final_frame = {
             {"id", id},
             {"object", "chat.completion.chunk"},
             {"created", created},
@@ -1248,12 +1284,16 @@ void stream_openai_chat_response(EngineService& engine_service,
                                            {"finish_reason",
                                             openai_finish_reason(
                                                 result.done_reason)}}})},
-            {"usage", json{{"prompt_tokens", result.prompt_token_count},
-                           {"completion_tokens", result.generated_token_count},
-                           {"total_tokens", result.prompt_token_count +
-                                                result.generated_token_count}}},
             {"duration_ms", duration},
-        });
+        };
+        if (request.include_usage) {
+            final_frame["usage"] = json{
+                {"prompt_tokens", result.prompt_token_count},
+                {"completion_tokens", result.generated_token_count},
+                {"total_tokens", result.prompt_token_count +
+                                     result.generated_token_count}};
+        }
+        write_frame(final_frame);
         write_done();
     } catch (const std::exception& error) {
         try {
@@ -1341,7 +1381,7 @@ void stream_openai_completions_response(EngineService& engine_service,
             std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - started)
                 .count();
-        write_frame(json{
+        json final_frame = {
             {"id", id},
             {"object", "text_completion"},
             {"created", created},
@@ -1350,12 +1390,16 @@ void stream_openai_completions_response(EngineService& engine_service,
                 {"text", ""},
                 {"index", 0},
                 {"finish_reason", openai_finish_reason(result.done_reason)}}})},
-            {"usage", json{{"prompt_tokens", result.prompt_token_count},
-                           {"completion_tokens", result.generated_token_count},
-                           {"total_tokens", result.prompt_token_count +
-                                                result.generated_token_count}}},
             {"duration_ms", duration},
-        });
+        };
+        if (request.include_usage) {
+            final_frame["usage"] = json{
+                {"prompt_tokens", result.prompt_token_count},
+                {"completion_tokens", result.generated_token_count},
+                {"total_tokens", result.prompt_token_count +
+                                     result.generated_token_count}};
+        }
+        write_frame(final_frame);
         write_done();
     } catch (const std::exception& error) {
         try {
@@ -2868,6 +2912,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     if (!openai_include_reasoning(body, include_reasoning, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    bool include_usage = true;
+    if (!read_openai_stream_usage(body, include_usage, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -2888,6 +2936,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
+    engine_request.include_usage = include_usage;
     engine_request.response_kind = EngineResponseKind::openai_chat;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -3017,6 +3066,10 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     if (!read_openai_max_tokens(body, max_tokens, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    bool include_usage = true;
+    if (!read_openai_stream_usage(body, include_usage, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -3036,6 +3089,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
+    engine_request.include_usage = include_usage;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -3209,11 +3263,21 @@ Response CppWorkerAdapter::make_chat_response(
 
 Response CppWorkerAdapter::make_generate_response(
     const EngineGenerateRequest& request) {
+    const auto started = std::chrono::steady_clock::now();
     const EngineGenerateResult result = engine_service_->generate(request);
     if (result.status != EngineServiceStatus::ok) {
         return engine_error_response(result.status, result.error,
                                      "generation failed");
     }
+    const auto duration_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started)
+            .count();
+    const double tokens_per_sec =
+        duration_ms > 0
+            ? static_cast<double>(result.generated_token_count) /
+                  (static_cast<double>(duration_ms) / 1000.0)
+            : 0.0;
 
     const ReasoningSplit parsed =
         split_reasoning_content_from_prompt(request.prompt, result.text);
@@ -3224,6 +3288,10 @@ Response CppWorkerAdapter::make_generate_response(
         {"done", true},
         {"done_reason",
          result.done_reason.empty() ? std::string("stop") : result.done_reason},
+        {"context", json::array()},
+        {"tokens", result.generated_token_count},
+        {"durationMs", duration_ms},
+        {"tokensPerSec", tokens_per_sec},
         {"prompt_eval_count", result.prompt_token_count},
         {"eval_count", result.generated_token_count},
     };

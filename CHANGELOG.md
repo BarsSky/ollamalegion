@@ -1,3 +1,10 @@
+## [Unreleased — R1197: backend exclusion P0 role reasons, 2026-12-27]
+
+- Shadow classification now also reports operator-visible role reasons:
+  `donor_role`, `group_worker`, and `empty_status` (distinct from
+  `not_healthy`). No decisions change.
+- `TestR1196_BackendUseShadowClassification` expanded to all reasons.
+
 ## [Unreleased — R1196: backend exclusion P0 shadow classification, 2026-12-27]
 
 - First safe P0 slice: `/api/v1/cluster` now exposes shadow aggregate

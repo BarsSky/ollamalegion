@@ -80,7 +80,9 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		if status == types.StatusHealthy {
 			state.HealthyBackends++
 		}
-		shadowExcluded, shadowReasons := classifyBackendUseShadow(status, backendConfig.Disabled)
+		donorRole := p.isDonorR304(id) || p.isSelfDeclaredDonorR824(id)
+		groupWorker := p.isGroupWorkerR92(id)
+		shadowExcluded, shadowReasons := classifyBackendUseShadow(status, backendConfig.Disabled, donorRole, groupWorker)
 		if shadowExcluded {
 			state.ShadowExcludedBackends++
 		} else {

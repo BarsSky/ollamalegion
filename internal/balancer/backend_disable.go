@@ -138,14 +138,27 @@ func (p *Proxy) backendDisabled(backendID string) bool {
 const (
 	exclusionReasonDisabledByOperator = "disabled_by_operator"
 	exclusionReasonNotHealthy         = "not_healthy"
+	exclusionReasonEmptyStatus        = "empty_status"
+	exclusionReasonDonorRole          = "donor_role"
+	exclusionReasonGroupWorker        = "group_worker"
 )
 
-func classifyBackendUseShadow(status types.BackendStatus, disabled bool) (excluded bool, reasons []string) {
+func classifyBackendUseShadow(status types.BackendStatus, disabled, donorRole, groupWorker bool) (excluded bool, reasons []string) {
 	if disabled {
 		reasons = append(reasons, exclusionReasonDisabledByOperator)
 	}
-	if status != types.StatusHealthy {
+	switch status {
+	case types.StatusHealthy:
+	case "":
+		reasons = append(reasons, exclusionReasonEmptyStatus)
+	default:
 		reasons = append(reasons, exclusionReasonNotHealthy)
+	}
+	if donorRole {
+		reasons = append(reasons, exclusionReasonDonorRole)
+	}
+	if groupWorker {
+		reasons = append(reasons, exclusionReasonGroupWorker)
 	}
 	return len(reasons) > 0, reasons
 }

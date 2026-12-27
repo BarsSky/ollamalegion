@@ -1048,6 +1048,16 @@ void test_export_endpoints(const std::string& model_path,
               header_value(export_response, "X-Model-SizeBytes") ==
                   std::to_string(expected.size()),
           "export headers must describe the model file");
+    Headers range_headers = bearer_headers();
+    range_headers.emplace_back("Range", "bytes=10-25");
+    HttpResponse range_response = get(
+        port, "/api/models/export?name=tiny", range_headers, 5000);
+    check(range_response.ok && range_response.status == 206 &&
+              range_response.body == expected.substr(10, 16) &&
+              header_value(range_response, "Content-Range") ==
+                  "bytes 10-25/" + std::to_string(expected.size()) &&
+              header_value(range_response, "Accept-Ranges") == "bytes",
+          "export Range request must return 206 and the requested bytes");
 }
 
 void test_export_split_endpoints(const std::string& model_path,

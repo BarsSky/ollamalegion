@@ -4346,12 +4346,78 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                                json{{"error", "cannot open model file"}});
         }
     }
+    std::uintmax_t range_start = 0;
+    std::uintmax_t range_end = selected.size == 0 ? 0 : selected.size - 1;
+    bool partial = false;
+    const auto range_header = request["Range"];
+    if (!range_header.empty()) {
+        const std::string range(range_header.begin(), range_header.end());
+        const std::string prefix = "bytes=";
+        if (range.rfind(prefix, 0) == 0 && range.find(',') == std::string::npos) {
+            const std::string spec = range.substr(prefix.size());
+            const std::size_t dash = spec.find('-');
+            if (dash == std::string::npos) {
+                return stream_json(http::status::range_not_satisfiable,
+                                   json{{"error", "invalid Range header"}});
+            }
+            const std::string left = spec.substr(0, dash);
+            const std::string right = spec.substr(dash + 1);
+            try {
+                if (left.empty()) {
+                    if (right.empty()) {
+                        return stream_json(
+                            http::status::range_not_satisfiable,
+                            json{{"error", "invalid Range header"}});
+                    }
+                    const std::uintmax_t suffix = std::stoull(right);
+                    if (suffix == 0 || selected.size == 0) {
+                        return stream_json(
+                            http::status::range_not_satisfiable,
+                            json{{"error", "range not satisfiable"}});
+                    }
+                    range_start =
+                        suffix >= selected.size ? 0 : selected.size - suffix;
+                    range_end = selected.size - 1;
+                } else {
+                    range_start = std::stoull(left);
+                    if (!right.empty()) range_end = std::stoull(right);
+                    if (range_start >= selected.size ||
+                        range_end < range_start) {
+                        return stream_json(
+                            http::status::range_not_satisfiable,
+                            json{{"error", "range not satisfiable"}});
+                    }
+                    if (range_end >= selected.size) {
+                        range_end = selected.size - 1;
+                    }
+                }
+            } catch (...) {
+                return stream_json(http::status::range_not_satisfiable,
+                                   json{{"error", "invalid Range header"}});
+            }
+            partial = true;
+        } else {
+            return stream_json(http::status::range_not_satisfiable,
+                               json{{"error", "unsupported Range header"}});
+        }
+    }
+    const std::uintmax_t range_length =
+        range_end >= range_start ? range_end - range_start + 1 : 0;
     StreamResponse response;
-    response.status = http::status::ok;
+    response.status =
+        partial ? http::status::partial_content : http::status::ok;
     response.content_type = "application/octet-stream";
+    response.headers.emplace_back("Accept-Ranges", "bytes");
     response.headers.emplace_back("X-Model-Filename", selected.name);
     response.headers.emplace_back(
         "X-Model-SizeBytes", std::to_string(selected.size));
+    if (partial) {
+        response.headers.emplace_back(
+            "Content-Range",
+            "bytes " + std::to_string(range_start) + "-" +
+                std::to_string(range_end) + "/" +
+                std::to_string(selected.size));
+    }
     if (split) {
         response.headers.emplace_back("X-Model-Part",
                                       std::to_string(selected.index));
@@ -4359,21 +4425,29 @@ StreamResponse CppWorkerAdapter::handle_export_model(
             "X-Model-Parts", std::to_string(parts.size()));
     }
     const std::filesystem::path selected_path = selected.path;
-    response.start = [selected_path](StreamWriter writer) {
-        std::thread([selected_path, writer = std::move(writer)]() mutable {
+    response.start = [selected_path, range_start, range_length](
+                         StreamWriter writer) {
+        std::thread([selected_path, range_start, range_length,
+                     writer = std::move(writer)]() mutable {
             std::ifstream input(selected_path, std::ios::binary);
             if (!input) {
                 writer.finish();
                 return;
             }
+            input.seekg(static_cast<std::streamoff>(range_start),
+                        std::ios::beg);
+            std::uintmax_t remaining = range_length;
             std::vector<char> buffer(64 * 1024);
-            while (!writer.closed()) {
+            while (!writer.closed() && remaining > 0) {
+                const std::size_t to_read = static_cast<std::size_t>(
+                    std::min<std::uintmax_t>(buffer.size(), remaining));
                 input.read(buffer.data(),
-                           static_cast<std::streamsize>(buffer.size()));
+                           static_cast<std::streamsize>(to_read));
                 const std::streamsize count = input.gcount();
                 if (count <= 0) break;
                 writer.write(std::string(buffer.data(),
                                          static_cast<std::size_t>(count)));
+                remaining -= static_cast<std::uintmax_t>(count);
             }
             writer.finish();
         }).detach();

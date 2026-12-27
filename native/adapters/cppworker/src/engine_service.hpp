@@ -82,6 +82,13 @@ struct EngineShowResult {
     EngineModelMetadata metadata;
 };
 
+struct EngineOperatorLoadOptions {
+    std::optional<std::int32_t> n_cpu_moe;
+    std::optional<std::uint64_t> moe_cache_mib;
+    std::optional<double> moe_cache_cpu_share;
+    std::optional<bool> mtp;
+};
+
 struct EngineLoadOptions {
     std::optional<std::int32_t> n_gpu_layers;
     std::optional<std::uint32_t> n_ctx;
@@ -93,6 +100,7 @@ struct EngineLoadOptions {
     std::optional<bool> use_mmap;
     std::optional<std::int32_t> flash_attn_type;
     std::optional<std::string> kv_cache_type;
+    std::optional<EngineOperatorLoadOptions> operator_load;
 };
 
 struct EngineTokenizeResult {

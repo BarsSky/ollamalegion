@@ -934,6 +934,50 @@ void test_available_engine(const std::string& model_path,
     check(parse_json(response, "GET /api/show after reload")
                   .at("metadata").at("n_batch") == 16,
           "reload must apply batchSize while keeping the model");
+    response = post_json(
+        router, "/api/models/load-with-params",
+        json{{"name", "tiny"},
+             {"operatorLoad", json{{"nCpuMoe", 0},
+                                    {"moeCacheMib", 0},
+                                    {"mtp", false}}}},
+        bearer_headers());
+    expect_status(response, http::status::ok,
+                  "load-with-params operatorLoad zeros");
+    const json operator_loaded =
+        parse_json(response, "load-with-params operatorLoad zeros");
+    check(operator_loaded.at("applied").at("operatorLoad").at("nCpuMoe") ==
+                  0 &&
+              operator_loaded.at("applied").at("operatorLoad").at("mtp") ==
+                  false,
+          "operatorLoad zeros must be accepted and reported as applied");
+    expect_error(
+        post_json(router, "/api/models/load-with-params",
+                  json{{"name", "tiny"},
+                       {"operatorLoad", json{{"nCpuMoe", 1}}}},
+                  bearer_headers()),
+        http::status::bad_request, "operatorLoad nCpuMoe dense",
+        "requires a MoE model");
+    expect_error(
+        post_json(router, "/api/models/load-with-params",
+                  json{{"name", "tiny"},
+                       {"operatorLoad", json{{"moeCacheMib", 1}}}},
+                  bearer_headers()),
+        http::status::bad_request, "operatorLoad moeCache dense",
+        "requires a MoE model");
+    expect_error(
+        post_json(router, "/api/models/load-with-params",
+                  json{{"name", "tiny"},
+                       {"operatorLoad", json{{"moeCacheCpuShare", 0.5}}}},
+                  bearer_headers()),
+        http::status::bad_request, "operatorLoad share without cache",
+        "moeCacheCpuShare");
+    expect_error(
+        post_json(router, "/api/models/load-with-params",
+                  json{{"name", "tiny"},
+                       {"operatorLoad", json{{"mtp", true}}}},
+                  bearer_headers()),
+        http::status::bad_request, "operatorLoad mtp", "mtp");
+
     response = post_json(router, "/api/models/load-with-params",
                          json{{"name", "tiny"}, {"slotPlan", json::object()}},
                          bearer_headers());

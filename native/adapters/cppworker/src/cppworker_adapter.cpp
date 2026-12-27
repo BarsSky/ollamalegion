@@ -1265,6 +1265,92 @@ bool read_engine_runtime_options(const json& body, EngineLoadOptions& options,
     return true;
 }
 
+json operator_load_json(const EngineOperatorLoadOptions& options) {
+    json out = json::object();
+    if (options.n_cpu_moe) out["nCpuMoe"] = *options.n_cpu_moe;
+    if (options.moe_cache_mib) out["moeCacheMib"] = *options.moe_cache_mib;
+    if (options.moe_cache_cpu_share) {
+        out["moeCacheCpuShare"] = *options.moe_cache_cpu_share;
+    }
+    if (options.mtp) out["mtp"] = *options.mtp;
+    return out;
+}
+
+bool read_operator_load_options(const json& body, EngineLoadOptions& options,
+                                std::string& error) {
+    if (!body.contains("operatorLoad") || body.at("operatorLoad").is_null()) {
+        return true;
+    }
+    if (!body.at("operatorLoad").is_object()) {
+        error = "'operatorLoad' must be an object";
+        return false;
+    }
+    EngineOperatorLoadOptions parsed;
+    for (const auto& [key, value] : body.at("operatorLoad").items()) {
+        if (value.is_null()) continue;
+        if (key == "nCpuMoe") {
+            if (!value.is_number_integer()) {
+                error = "operatorLoad.nCpuMoe must be an integer";
+                return false;
+            }
+            const auto number = value.get<std::int64_t>();
+            if (number < 0 ||
+                number > std::numeric_limits<std::int32_t>::max()) {
+                error = "operatorLoad.nCpuMoe must be a non-negative 32-bit integer";
+                return false;
+            }
+            parsed.n_cpu_moe = static_cast<std::int32_t>(number);
+        } else if (key == "moeCacheMib") {
+            if (!value.is_number_integer()) {
+                error = "operatorLoad.moeCacheMib must be an integer";
+                return false;
+            }
+            const auto number = value.get<std::int64_t>();
+            if (number < 0) {
+                error = "operatorLoad.moeCacheMib must be >= 0";
+                return false;
+            }
+            parsed.moe_cache_mib = static_cast<std::uint64_t>(number);
+        } else if (key == "moeCacheCpuShare") {
+            if (!value.is_number()) {
+                error = "operatorLoad.moeCacheCpuShare must be a number";
+                return false;
+            }
+            const double number = value.get<double>();
+            if (number < 0.0 || number > 1.0) {
+                error = "operatorLoad.moeCacheCpuShare must be in [0,1]";
+                return false;
+            }
+            parsed.moe_cache_cpu_share = number;
+        } else if (key == "mtp") {
+            if (!value.is_boolean()) {
+                error = "operatorLoad.mtp must be a boolean";
+                return false;
+            }
+            if (value.get<bool>()) {
+                error = "operatorLoad.mtp is not supported by the native worker yet";
+                return false;
+            }
+            parsed.mtp = false;
+        } else {
+            error = "unsupported operatorLoad field '" + key + "'";
+            return false;
+        }
+    }
+    options.operator_load = std::move(parsed);
+    return true;
+}
+
+void merge_operator_load_options(EngineOperatorLoadOptions& target,
+                                 const EngineOperatorLoadOptions& override) {
+    if (override.n_cpu_moe) target.n_cpu_moe = override.n_cpu_moe;
+    if (override.moe_cache_mib) target.moe_cache_mib = override.moe_cache_mib;
+    if (override.moe_cache_cpu_share) {
+        target.moe_cache_cpu_share = override.moe_cache_cpu_share;
+    }
+    if (override.mtp) target.mtp = override.mtp;
+}
+
 std::string request_header_value(const Request& request, const char* name) {
     const auto it = request.find(name);
     if (it == request.end()) return {};
@@ -2387,6 +2473,64 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
     return capabilities;
 }
 
+bool find_model_capabilities(EngineService& engine_service,
+                             const std::string& name,
+                             const std::string& explicit_path,
+                             GgufCapabilities& caps) {
+    std::string path = explicit_path;
+    if (path.empty()) {
+        const EngineModelListResult list = engine_service.list_models();
+        if (list.status == EngineServiceStatus::ok) {
+            for (const auto& entry : list.models) {
+                if (entry.name == name) {
+                    path = entry.path;
+                    break;
+                }
+            }
+        }
+    }
+    if (path.empty()) return false;
+    caps = read_gguf_capabilities(path);
+    return caps.has_capabilities;
+}
+
+bool validate_operator_load_caps(const EngineOperatorLoadOptions& options,
+                                 const GgufCapabilities& caps,
+                                 std::string& error) {
+    if (options.n_cpu_moe && *options.n_cpu_moe > 0) {
+        if (caps.expert_count == 0) {
+            error = "operatorLoad.nCpuMoe requires a MoE model";
+            return false;
+        }
+        if (caps.n_layers > 0 &&
+            static_cast<std::uint64_t>(*options.n_cpu_moe) > caps.n_layers) {
+            error = "operatorLoad.nCpuMoe exceeds the model layer count";
+            return false;
+        }
+    }
+    if (options.moe_cache_mib && *options.moe_cache_mib > 0 &&
+        caps.expert_count == 0) {
+        error = "operatorLoad.moeCacheMib requires a MoE model";
+        return false;
+    }
+    if (options.moe_cache_cpu_share) {
+        if (*options.moe_cache_cpu_share < 0.0 ||
+            *options.moe_cache_cpu_share > 1.0) {
+            error = "operatorLoad.moeCacheCpuShare must be in [0,1]";
+            return false;
+        }
+        if (!options.moe_cache_mib || *options.moe_cache_mib == 0) {
+            error = "operatorLoad.moeCacheCpuShare requires moeCacheMib > 0";
+            return false;
+        }
+    }
+    if (options.mtp && *options.mtp) {
+        error = "operatorLoad.mtp is not supported by the native worker yet";
+        return false;
+    }
+    return true;
+}
+
 json gguf_capabilities_json(const GgufCapabilities& caps) {
     json capabilities = {
         {"nLayers", caps.n_layers},
@@ -2409,15 +2553,16 @@ json gguf_capabilities_json(const GgufCapabilities& caps) {
 }
 
 json gguf_load_capabilities_json(const GgufCapabilities& caps) {
+    const bool has_moe = caps.expert_count > 0;
     json load = {
-        {"moe", caps.expert_count > 0},
-        {"moeCache", false},
-        {"nCpuMoe", false},
+        {"moe", has_moe},
+        {"moeCache", has_moe},
+        {"nCpuMoe", has_moe},
         {"mtpModel", caps.nextn_predict_layers > 0},
         {"mtpFeature", false},
         {"mtp", false},
         {"source", "model+worker"},
-        {"mode", "off"},
+        {"mode", has_moe ? "on" : "off"},
     };
     if (caps.nextn_predict_layers > 0) {
         load["reason"] =
@@ -4063,7 +4208,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         "path", "plan_id", "tensorSplit", "numa",
         "placementPolicy", "splitMode", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
-        "enableReasoning", "mmprojPath", "advanced", "slotPlan", "operatorLoad"};
+        "enableReasoning", "mmprojPath", "advanced", "slotPlan"};
     for (const auto& field : unsupported_fields) {
         if (body.contains(field) && !body.at(field).is_null()) {
             return error_response(
@@ -4134,7 +4279,8 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         }
         requested.n_threads = static_cast<std::int32_t>(value64);
     }
-    if (!read_engine_runtime_options(body, requested, error)) {
+    if (!read_engine_runtime_options(body, requested, error) ||
+        !read_operator_load_options(body, requested, error)) {
         return error_response(http::status::bad_request, error);
     }
 
@@ -4176,6 +4322,26 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     if (requested.kv_cache_type) {
         effective.kv_cache_type = *requested.kv_cache_type;
     }
+    if (requested.operator_load) {
+        if (!effective.operator_load) {
+            effective.operator_load = EngineOperatorLoadOptions{};
+        }
+        merge_operator_load_options(*effective.operator_load,
+                                    *requested.operator_load);
+    }
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    if (effective.operator_load) {
+        GgufCapabilities caps;
+        if (find_model_capabilities(*engine_service_, name, "", caps)) {
+            std::string validation_error;
+            if (!validate_operator_load_caps(*effective.operator_load, caps,
+                                             validation_error)) {
+                return error_response(http::status::bad_request,
+                                      validation_error);
+            }
+        }
+    }
+#endif
 
     const EngineOperationResult unloaded = engine_service_->unload(name);
     if (unloaded.status != EngineServiceStatus::ok) {
@@ -4199,6 +4365,10 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     }
     if (effective.kv_cache_type) {
         applied["kvCacheType"] = *effective.kv_cache_type;
+    }
+    if (effective.operator_load) {
+        const json operator_json = operator_load_json(*effective.operator_load);
+        if (!operator_json.empty()) applied["operatorLoad"] = operator_json;
     }
     return ok_json(json{{"status", "loaded"},
                         {"name", loaded.name},
@@ -4241,7 +4411,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         "plan_id", "tensorSplit", "numa",
         "placementPolicy", "splitMode", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
-        "enableReasoning", "mmprojPath", "advanced", "slotPlan", "operatorLoad"};
+        "enableReasoning", "mmprojPath", "advanced", "slotPlan"};
     for (const auto& field : unsupported_fields) {
         if (body.contains(field) && !body.at(field).is_null()) {
             return error_response(
@@ -4312,9 +4482,23 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         }
         options.n_threads = static_cast<std::int32_t>(requested);
     }
-    if (!read_engine_runtime_options(body, options, error)) {
+    if (!read_engine_runtime_options(body, options, error) ||
+        !read_operator_load_options(body, options, error)) {
         return error_response(http::status::bad_request, error);
     }
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    if (options.operator_load) {
+        GgufCapabilities caps;
+        if (find_model_capabilities(*engine_service_, name, path, caps)) {
+            std::string validation_error;
+            if (!validate_operator_load_caps(*options.operator_load, caps,
+                                             validation_error)) {
+                return error_response(http::status::bad_request,
+                                      validation_error);
+            }
+        }
+    }
+#endif
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
@@ -4351,6 +4535,10 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     }
     if (options.kv_cache_type) {
         applied["kvCacheType"] = *options.kv_cache_type;
+    }
+    if (options.operator_load) {
+        const json operator_json = operator_load_json(*options.operator_load);
+        if (!operator_json.empty()) applied["operatorLoad"] = operator_json;
     }
     return ok_json(json{
         {"status", result.already_loaded ? "already_loaded" : "loaded"},

@@ -3,6 +3,7 @@
 #include "llama.h"
 #include "special_token_filter.hpp"
 #include "ggml.h"
+#include "ggml-backend.h"
 #include "chat.h"
 
 #include <algorithm>
@@ -318,6 +319,15 @@ bool LlamaEngine::load(std::string& error) {
         error = "flashAttn must be -1 (auto), 0 (disabled), or 1 (enabled)";
         return false;
     }
+    if (config_.n_cpu_moe < 0) {
+        error = "nCpuMoe must not be negative";
+        return false;
+    }
+    if (config_.moe_cache_cpu_share < 0.0f ||
+        config_.moe_cache_cpu_share > 1.0f) {
+        error = "moeCacheCpuShare must be between 0 and 1";
+        return false;
+    }
     ggml_type kv_cache_type = GGML_TYPE_F16;
     const bool has_kv_cache_type = !config_.kv_cache_type.empty();
     if (has_kv_cache_type &&
@@ -336,6 +346,25 @@ bool LlamaEngine::load(std::string& error) {
     }
     model_params.check_tensors = config_.check_tensors;
 
+    std::vector<std::string> moe_override_patterns;
+    std::vector<llama_model_tensor_buft_override> moe_overrides;
+    if (config_.n_cpu_moe > 0) {
+        moe_override_patterns.reserve(
+            static_cast<std::size_t>(config_.n_cpu_moe));
+        for (std::int32_t i = 0; i < config_.n_cpu_moe; ++i) {
+            moe_override_patterns.push_back(
+                "blk\\." + std::to_string(i) +
+                "\\.ffn_(up|down|gate|gate_up)_(ch|)exps");
+        }
+        moe_overrides.reserve(moe_override_patterns.size() + 1);
+        for (const auto& pattern : moe_override_patterns) {
+            moe_overrides.push_back(
+                {pattern.c_str(), ggml_backend_cpu_buffer_type()});
+        }
+        moe_overrides.push_back({nullptr, nullptr});
+        model_params.tensor_buft_overrides = moe_overrides.data();
+    }
+
     llama_context_params context_params = llama_context_default_params();
     // The same context serves both generation and embeddings; generation
     // disables embedding mode at entry and embed() enables it again.
@@ -344,6 +373,8 @@ bool LlamaEngine::load(std::string& error) {
     context_params.n_batch = config_.n_batch;
     context_params.n_ubatch = config_.n_ubatch;
     context_params.n_seq_max = config_.n_seq_max;
+    context_params.moe_cache_size = config_.moe_cache_size_bytes;
+    context_params.moe_cache_cpu_share = config_.moe_cache_cpu_share;
     if (config_.n_threads > 0) {
         context_params.n_threads = config_.n_threads;
     }

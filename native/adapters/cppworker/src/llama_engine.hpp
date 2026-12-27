@@ -40,6 +40,12 @@ struct LlamaEngineConfig {
     std::string kv_cache_type;
     bool check_tensors = false;
 
+    // Operator-only MoE policy (R1115): keep expert tensors of the first
+    // n_cpu_moe blocks in CPU memory and optionally cache host experts on GPU.
+    std::int32_t n_cpu_moe = 0;
+    std::uint64_t moe_cache_size_bytes = 0;
+    float moe_cache_cpu_share = 0.0f;
+
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round the effective context/batch values; metadata()
     // reports the actual values after context creation.

@@ -129,7 +129,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 полный разбор — [R1118 §0.1](../../plans/2026-12-24-cpp-worker-network.ru.md).
 
 - **OperatorLoad/capability:** operator-only `moeCacheMib`, `moeCacheCpuShare`,
-  `nCpuMoe`, `mtp`; `/api/models` — `operator_load`, `planned`, `applied`,
+  `nCpuMoe`, `mtp`; native: nCpuMoe/moeCache применены, MTP и advisor
+  memory-fit ещё нет; `/api/models` — `operator_load`, `planned`, `applied`,
   `load_capabilities`, `expert_count`, `nextn_predict_layers`, `mtp_stats`;
   `/api/models/files` — capability после ленивого header;
   `/api/v1/cppworker/operator-load/advice` — рекомендация без автоприменения.

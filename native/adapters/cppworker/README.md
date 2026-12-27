@@ -107,9 +107,11 @@ Explicitly out of scope in this increment:
   cancellation (stream disconnect is detected via `StreamWriter::closed()`),
   load/queue timeouts, model registry beyond the
   explicit catalog, model profiles,
-  `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
-  the explicit subset below (including flashAttn/useMmap/kvCacheType) and reject
-  other semantic fields with `501`;
+  `/load`; `/api/models/load-with-params` and `/api/models/reload` support the
+  explicit subset below (including flashAttn/useMmap/kvCacheType and
+  `operatorLoad.nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`);
+  unsupported semantic fields return `501`, invalid/unsupported operatorLoad
+  values return `400`;
 - full Go cppworker parity, full R1124/R1126 structured chat parsing,
   prompt-template `enable_thinking` for templates without embedded Jinja
   support and structured output, OpenAI
@@ -151,7 +153,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
-| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
+| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`, and MoE `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`); `501` other load fields; `400` invalid/MoE-on-dense/MTP-enable/MoE-cache-share-without-cache; `404`/`409`/`500`/`503` errors |
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
@@ -1095,6 +1097,15 @@ Service semantics:
   configured model aliases; `/api/tags`/`/api/show`/load work through the alias,
   and `/api/models/files` reports `aliases`/`aliasCount`. Alias creation/copy/
   delete and refresh-time alias rescan are not implemented.
+- **Operator-only MoE load policy.** `/api/models/load-with-params` and
+  `/api/models/reload` accept `operatorLoad` with `nCpuMoe`,
+  `moeCacheMib`, `moeCacheCpuShare`, and `mtp=false`. `nCpuMoe` compiles to
+  first-N-layer expert tensor buffer overrides (`CPU`); `moeCacheMib` /
+  `moeCacheCpuShare` map to llama.cpp context MoE-cache parameters. MoE fields
+  on a dense model, `nCpuMoe` above the layer count, or
+  `moeCacheCpuShare` without a positive `moeCacheMib` are rejected with `400`;
+  `mtp=true` is rejected because native MTP is not implemented. Applied fields
+  are echoed in `applied.operatorLoad`; values are not auto-selected.
 - **Operator-load advice (degraded).** `/api/v1/cppworker/operator-load/advice`
   reports MoE/MTP model facts and the requested context/gpu layers, but native
   memory-fit/RPC budget probing is not implemented. It therefore returns
@@ -1110,10 +1121,10 @@ Service semantics:
   model profiles, profile overrides, KV plan or memory-fit verdict yet.
 - **Load capabilities.** Model cards and file inventory include Go-shaped
   `loadCapabilities` (`moe`, `moeCache`, `nCpuMoe`, `mtpModel`, `mtpFeature`,
-  `mtp`, `source`, `mode`, `reason`). Native reports model MoE/MTP facts but
-  `moeCache`/`nCpuMoe`/`mtpFeature`/`mtp` are currently false (operatorLoad and
-  MTP are not implemented); `/api/model` exposes the same card for a loaded
-  model.
+  `mtp`, `source`, `mode`, `reason`). For MoE models native now reports
+  `moeCache`/`nCpuMoe` available and `mode="on"`; dense models keep them off.
+  MTP (`mtpModel` is a model fact) remains feature-disabled and
+  `operatorLoad.mtp=true` is rejected.
 - **GGUF capability cards.** With the engine enabled, file inventory entries
   include capabilities scraped from the GGUF header via the llama.cpp GGUF C
   API (`nLayers`, `architecture`, `reasoning`, `moe`/`mtpModel`,

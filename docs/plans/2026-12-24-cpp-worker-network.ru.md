@@ -515,6 +515,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `done_reason="timeout"`; timer starts at engine execution (queue wait
   excluded). Route test covers tiny generation timeout; load/queue timeout and
   `cancel_load` remain absent.
+- [x] OperatorLoad MoE subset: load-with-params/reload accept
+  `operatorLoad.nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` (mtp=false) and map
+  to llama.cpp tensor overrides / context MoE cache; MoE-on-dense, excessive
+  nCpuMoe, share-without-cache and mtp=true are rejected. Dense-route tests
+  cover zeros and rejection paths; actual MoE load was not exercised because no
+  small MoE fixture is available. loadCapabilities now reports MoE cache/nCpuMoe
+  availability for MoE models; MTP remains off.
 - [x] Operator-load advice surface (degraded): GET/POST
   `/api/v1/cppworker/operator-load/advice` returns GGUF MoE/MTP facts and
   context/gpu layers with `estimated=false`, `estimatedFit=false`, no

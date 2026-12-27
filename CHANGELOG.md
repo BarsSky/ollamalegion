@@ -15,6 +15,10 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native operatorLoad subset: nCpuMoe/moeCacheMib/moeCacheCpuShare accepted in
+  load-with-params/reload, mapped to llama.cpp tensor overrides and MoE cache;
+  MoE-on-dense and MTP enable are rejected. MoE loadCapabilities now reflect
+  availability; MTP remains off.
 - Native degraded `/api/v1/cppworker/operator-load/advice` (GET/POST) with
   MoE/MTP model facts, no-memory-fit reason, and no fabricated recommendation;
   actual operatorLoad application remains unimplemented.

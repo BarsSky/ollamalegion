@@ -556,6 +556,26 @@ EngineOperationResult EngineService::load(
     engine_config.use_mmap = options.use_mmap;
     engine_config.flash_attn_type = options.flash_attn_type;
     if (options.kv_cache_type) engine_config.kv_cache_type = *options.kv_cache_type;
+    if (options.operator_load) {
+        const EngineOperatorLoadOptions& operator_load = *options.operator_load;
+        if (operator_load.n_cpu_moe) {
+            engine_config.n_cpu_moe = *operator_load.n_cpu_moe;
+        }
+        if (operator_load.moe_cache_mib) {
+            if (*operator_load.moe_cache_mib >
+                std::numeric_limits<std::uint64_t>::max() / (1024u * 1024u)) {
+                result.status = EngineServiceStatus::invalid_argument;
+                result.error = "operatorLoad.moeCacheMib is too large";
+                return result;
+            }
+            engine_config.moe_cache_size_bytes =
+                *operator_load.moe_cache_mib * 1024u * 1024u;
+        }
+        if (operator_load.moe_cache_cpu_share) {
+            engine_config.moe_cache_cpu_share = static_cast<float>(
+                *operator_load.moe_cache_cpu_share);
+        }
+    }
 
     auto engine = std::make_unique<LlamaEngine>(std::move(engine_config));
     std::string load_error;
@@ -592,6 +612,7 @@ EngineOperationResult EngineService::load(
         if (!engine_config.kv_cache_type.empty()) {
             impl_->loaded_options.kv_cache_type = engine_config.kv_cache_type;
         }
+        impl_->loaded_options.operator_load = options.operator_load;
         impl_->loaded_metadata = std::move(metadata);
         std::lock_guard<std::mutex> metrics_lock(impl_->metrics_mutex);
         ++impl_->models_loaded_total;

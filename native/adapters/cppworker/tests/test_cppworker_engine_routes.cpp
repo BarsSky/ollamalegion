@@ -450,6 +450,25 @@ void test_available_engine(const std::string& model_path,
     expect_status(response, http::status::not_implemented,
                   "POST /v1/chat/completions tools must be explicit");
 
+    response = post_json(router, "/v1/completions",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"max_tokens", 4}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/completions");
+    const json oai_completion =
+        parse_json(response, "POST /v1/completions");
+    check(oai_completion.at("object") == "text_completion" &&
+              oai_completion.at("choices").at(0).at("text") == "aaaa" &&
+              oai_completion.at("usage").at("total_tokens") == 6,
+          "/v1/completions must return completion text and usage");
+    response = post_json(router, "/v1/completions",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"echo", true}});
+    expect_status(response, http::status::not_implemented,
+                  "POST /v1/completions echo must be explicit");
+
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},
                               {"messages",

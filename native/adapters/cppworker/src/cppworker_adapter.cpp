@@ -674,6 +674,15 @@ std::string openai_completion_id() {
            std::to_string(counter.fetch_add(1));
 }
 
+std::string openai_text_completion_id() {
+    static std::atomic<std::uint64_t> counter{0};
+    const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                         std::chrono::steady_clock::now().time_since_epoch())
+                         .count();
+    return "cmpl-" + std::to_string(now) + "-" +
+           std::to_string(counter.fetch_add(1));
+}
+
 std::string openai_finish_reason(const std::string& done_reason) {
     return done_reason == "length" ? "length" : "stop";
 }
@@ -1007,6 +1016,90 @@ void stream_openai_chat_response(EngineService& engine_service,
     sink.finish();
 }
 
+void stream_openai_completions_response(EngineService& engine_service,
+                                        const EngineGenerateRequest& request,
+                                        StreamSink sink) {
+    if (!sink) {
+        return;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const std::string model = request.model;
+    const std::string id = openai_text_completion_id();
+    const std::int64_t created = unix_seconds_now();
+    const auto write_frame = [&sink](const json& frame) {
+        std::string line = "data: " + frame.dump() + "\n\n";
+        sink.write(std::move(line));
+    };
+    const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
+    try {
+        const EngineGenerateResult result = engine_service.generate(
+            request, [&](std::string_view piece) {
+                write_frame(json{
+                    {"id", id},
+                    {"object", "text_completion"},
+                    {"created", created},
+                    {"model", model},
+                    {"choices", json::array({json{
+                        {"text", std::string(piece)},
+                        {"index", 0},
+                        {"finish_reason", nullptr}}})},
+                });
+            });
+        if (result.status != EngineServiceStatus::ok) {
+            write_frame(json{
+                {"error", json{{"message",
+                                result.error.empty() ? std::string("completion failed")
+                                                     : result.error},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+            sink.finish();
+            return;
+        }
+        const auto duration =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - started)
+                .count();
+        write_frame(json{
+            {"id", id},
+            {"object", "text_completion"},
+            {"created", created},
+            {"model", result.model.empty() ? model : result.model},
+            {"choices", json::array({json{
+                {"text", ""},
+                {"index", 0},
+                {"finish_reason", openai_finish_reason(result.done_reason)}}})},
+            {"usage", json{{"prompt_tokens", result.prompt_token_count},
+                           {"completion_tokens", result.generated_token_count},
+                           {"total_tokens", result.prompt_token_count +
+                                                result.generated_token_count}}},
+            {"duration_ms", duration},
+        });
+        write_done();
+    } catch (const std::exception& error) {
+        try {
+            write_frame(json{
+                {"error", json{{"message",
+                                std::string("stream completion failed: ") +
+                                    error.what()},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+        } catch (...) {
+        }
+    } catch (...) {
+        try {
+            write_frame(json{
+                {"error", json{{"message", "stream completion failed"},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+        } catch (...) {
+        }
+    }
+    sink.finish();
+}
+
 } // namespace
 
 CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
@@ -1023,6 +1116,8 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
                         return make_chat_response(request);
                     case EngineResponseKind::openai_chat:
                         return make_openai_chat_response(request);
+                    case EngineResponseKind::openai_completions:
+                        return make_openai_completions_response(request);
                     case EngineResponseKind::generate:
                         break;
                 }
@@ -1037,6 +1132,10 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
                     case EngineResponseKind::openai_chat:
                         stream_openai_chat_response(*engine_service_, request,
                                                     std::move(sink));
+                        break;
+                    case EngineResponseKind::openai_completions:
+                        stream_openai_completions_response(
+                            *engine_service_, request, std::move(sink));
                         break;
                     case EngineResponseKind::generate:
                         stream_generate_response(*engine_service_, request,
@@ -1122,6 +1221,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.add_dispatch(http::verb::post, "/v1/chat/completions",
                         [this](const Request& request) {
                             return handle_openai_chat_dispatch(request);
+                        });
+    router.add_dispatch(http::verb::post, "/v1/completions",
+                        [this](const Request& request) {
+                            return handle_openai_completions_dispatch(request);
                         });
     router.post("/api/models/load",
                 auth.wrap([this](const Request& request) {
@@ -1927,6 +2030,174 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
                 scheduler_status_to_http(submitted),
                 "generation queue rejected the request", "server_error"));
         }};
+}
+
+DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
+    const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    if (!generation_scheduler_) {
+        return openai_error_response(http::status::service_unavailable,
+                                     "generation worker is unavailable",
+                                     "service_unavailable");
+    }
+
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+    const auto unsupported = [&](const char* field) {
+        if (!body.contains(field) || body.at(field).is_null()) return false;
+        if (body.at(field).is_array() && body.at(field).empty()) return false;
+        return true;
+    };
+    if (unsupported("echo") || unsupported("logprobs") ||
+        unsupported("best_of") || unsupported("suffix") ||
+        unsupported("stop")) {
+        return openai_error_response(
+            http::status::not_implemented,
+            "echo/logprobs/best_of/suffix/stop are not implemented by the "
+            "native OpenAI completions surface yet",
+            "not_implemented");
+    }
+    if (body.contains("n") && !body.at("n").is_null()) {
+        if (!body.at("n").is_number_integer() || body.at("n").get<int>() != 1) {
+            return openai_error_response(
+                http::status::not_implemented,
+                "n != 1 is not implemented by the native OpenAI completions surface",
+                "not_implemented");
+        }
+    }
+
+    bool stream_requested = false;
+    if (body.contains("stream")) {
+        const auto& stream = body.at("stream");
+        if (!stream.is_boolean()) {
+            return openai_error_response(http::status::bad_request,
+                                         "'stream' must be a boolean");
+        }
+        stream_requested = stream.get<bool>();
+    }
+
+    std::string model;
+    bool has_model = false;
+    if (!read_string_field(body, "model", has_model, model, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+    if (!has_model || model.empty()) {
+        return openai_error_response(http::status::bad_request,
+                                     "'model' is required and must not be empty");
+    }
+
+    std::string prompt;
+    bool has_prompt = false;
+    if (!read_string_field(body, "prompt", has_prompt, prompt, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+    if (!has_prompt || prompt.empty()) {
+        return openai_error_response(
+            http::status::bad_request,
+            "'prompt' is required and must be a non-empty string");
+    }
+
+    std::optional<std::uint32_t> max_tokens;
+    if (!read_openai_max_tokens(body, max_tokens, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+
+    EngineGenerateRequest engine_request;
+    engine_request.model = model;
+    engine_request.prompt = prompt;
+    engine_request.max_tokens = max_tokens;
+    engine_request.response_kind = EngineResponseKind::openai_completions;
+    const EngineGenerateResult validation =
+        engine_service_->validate_generate(engine_request);
+    if (validation.status != EngineServiceStatus::ok) {
+        return openai_error_response(
+            engine_status_to_http(validation.status),
+            validation.error.empty() ? "completion failed" : validation.error,
+            "server_error");
+    }
+    engine_request.model = validation.model;
+
+    if (stream_requested) {
+        GenerationScheduler::StreamReservationResult reserved =
+            generation_scheduler_->reserve_stream();
+        if (reserved.status != GenerationSubmitStatus::accepted ||
+            !reserved.reservation) {
+            if (reserved.status == GenerationSubmitStatus::accepted) {
+                return openai_error_response(http::status::service_unavailable,
+                                             "generation worker is unavailable",
+                                             "service_unavailable");
+            }
+            return openai_error_response(
+                scheduler_status_to_http(reserved.status),
+                "generation queue rejected the request", "server_error");
+        }
+        StreamResponse stream;
+        stream.status = http::status::ok;
+        stream.content_type = "text/event-stream";
+        stream.start =
+            [reservation = std::move(reserved.reservation),
+             engine_request = std::move(engine_request)](
+                StreamWriter writer) mutable {
+                reservation->enqueue(std::move(engine_request),
+                                     std::move(writer));
+            };
+        return stream;
+    }
+
+    return AsyncResponse{
+        [this, engine_request = std::move(engine_request)](
+            ResponseCompletion done) mutable {
+            if (!generation_scheduler_) {
+                done(openai_error_response(
+                    http::status::service_unavailable,
+                    "generation worker is unavailable", "service_unavailable"));
+                return;
+            }
+            const GenerationSubmitStatus submitted =
+                generation_scheduler_->submit(std::move(engine_request), done);
+            if (submitted == GenerationSubmitStatus::accepted) return;
+            done(openai_error_response(
+                scheduler_status_to_http(submitted),
+                "generation queue rejected the request", "server_error"));
+        }};
+}
+
+Response CppWorkerAdapter::make_openai_completions_response(
+    const EngineGenerateRequest& request) {
+    const auto started = std::chrono::steady_clock::now();
+    const EngineGenerateResult result = engine_service_->generate(request);
+    if (result.status != EngineServiceStatus::ok) {
+        return openai_error_response(
+            engine_status_to_http(result.status),
+            result.error.empty() ? "completion failed" : result.error,
+            "server_error");
+    }
+    const auto duration_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started)
+            .count();
+    const std::uint32_t prompt_tokens = result.prompt_token_count;
+    const std::uint32_t completion_tokens = result.generated_token_count;
+    return ok_json(json{
+        {"id", openai_text_completion_id()},
+        {"object", "text_completion"},
+        {"created", unix_seconds_now()},
+        {"model", result.model},
+        {"choices", json::array({json{
+            {"text", result.text},
+            {"index", 0},
+            {"finish_reason", openai_finish_reason(result.done_reason)}}})},
+        {"usage", json{{"prompt_tokens", prompt_tokens},
+                       {"completion_tokens", completion_tokens},
+                       {"total_tokens", prompt_tokens + completion_tokens}}},
+        {"duration_ms", duration_ms},
+    });
 }
 
 Response CppWorkerAdapter::make_openai_chat_response(

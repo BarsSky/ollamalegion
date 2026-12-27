@@ -91,6 +91,7 @@ enum class EngineResponseKind {
     generate,
     chat,
     openai_chat,
+    openai_completions,
 };
 
 struct EngineGenerateRequest {

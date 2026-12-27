@@ -9,8 +9,9 @@ service and one generation worker; `/api/generate` uses the common dispatch
 route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
 (`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
 generation runs, and model load/unload reject as busy instead of blocking.
-There is no multi-slot scheduler, RPC, OpenAI/Ollama chat or full Go parity.
-The default `OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **2/2** and its engine
+There is no multi-slot scheduler, RPC, tools/reasoning or full Go parity; basic
+text-only chat and OpenAI chat/completions surfaces now exist. The default
+`OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **3/3** and its engine
 routes return an explicit 503. This is the native C++ `cppworker` adapter; the
 Go worker (`cmd/cppworker`) remains the reference and fallback. The common
 runtime is [`native/worker-runtime`](../../worker-runtime/README.md); this
@@ -100,7 +101,7 @@ Explicitly out of scope in this increment:
   `/load`, `/api/models/reload` and
   `/api/models/load-with-params`;
 - full Go cppworker parity, native chat tool calls/reasoning/structured output,
-  OpenAI `/v1/completions`, grammars, embeddings/tokenize routes and
+  OpenAI `echo`/logprobs/stop, grammars, embeddings/tokenize routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, streaming chat
   surfaces, context continuation, custom stop strings and sampling controls
@@ -138,9 +139,10 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; `400` invalid messages; `501` unsupported tools/reasoning/structured-output/template override; `409` model conflict; `503` engine unavailable |
 | `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; `501` tools/response-format/reasoning; `400`/`409`/`503` errors |
+| `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; `501` echo/logprobs/best_of/suffix/stop; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These sixteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These seventeen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -186,7 +188,7 @@ The common router is exact-path and method-aware:
 
 The four health/version routes, `/api/info`, `/api/tags`, `/api/show`,
 `/api/models`, `/api/ps`, `/v1/models`, `/api/generate`, `/api/chat` and
-`/v1/chat/completions` are public. This matches Go's public health/version/generate/tags/show surface
+`/v1/chat/completions` and `/v1/completions` are public. This matches Go's public health/version/generate/tags/show surface
 (Go's `/api/show` is POST, while this adapter's GET variant is public). The
 adapter wraps only `POST /api/models/load` and `POST /api/models/unload` with
 `ol::worker_runtime::ApiAuth`, matching Go's use of `authMiddleware` around
@@ -1433,7 +1435,7 @@ spike. The default CTest set is three tests (adapter, CLI help, registration).
 
 Known differences from the Go worker in this increment:
 
-- only the sixteen method/path routes above exist; the Go middleware stack
+- only the seventeen method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/embed`/`/api/embeddings`, `/api/tokenize`,
   `/api/ollama/generate`, `/api/ollama/tags`, `/load`, `/api/models/reload`,
@@ -1464,8 +1466,9 @@ Known differences from the Go worker in this increment:
   grammar/format, logit bias, template overrides and owner-specific reasoning
   policy are not implemented; generation is greedy and uses the
   embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
-  NDJSON plus basic `/v1/chat/completions` SSE chunks; there is no OpenAI
-  `/v1/completions`, no client-disconnect cancellation, no request timeout and no
+  NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
+  there is no OpenAI echo/logprobs/stop, no client-disconnect cancellation, no
+  request timeout and no
   fabricated cancel. A queued stream canceled by stop ends with an explicit
   NDJSON error frame;
 - the `/api/tags` and `/api/show` shapes are minimal and truthful: they list

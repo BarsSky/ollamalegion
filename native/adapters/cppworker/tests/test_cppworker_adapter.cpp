@@ -343,6 +343,9 @@ void test_config_state_and_direct_routes() {
     expect_engine_unavailable(
         Request{http::verb::post, "/v1/chat/completions", 11},
         "default POST /v1/chat/completions");
+    expect_engine_unavailable(
+        Request{http::verb::post, "/v1/completions", 11},
+        "default POST /v1/completions");
     Request streaming_generate{http::verb::post, "/api/generate", 11};
     streaming_generate.set(http::field::content_type, "application/json");
     streaming_generate.body() =

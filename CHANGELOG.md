@@ -16,6 +16,9 @@
 - Native basic `POST /v1/chat/completions`: text-only OpenAI `chat.completion`
   with usage and SSE `chat.completion.chunk` + `[DONE]`; tools/response-format/
   reasoning/function-calling return explicit `501`.
+- Native basic `POST /v1/completions`: text-only OpenAI `text_completion` with
+  usage and SSE chunks + `[DONE]`; echo/logprobs/best_of/suffix/stop return
+  explicit `501`.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

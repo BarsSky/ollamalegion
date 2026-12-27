@@ -8,8 +8,8 @@ Vulkan MSVC), a Stage 1a `LlamaEngine` (load/context/tokenize/greedy generation
 on a tiny GGUF), Stage 1b engine service/routes (`/api/tags`, minimal
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), a bounded
 generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for
-`/api/generate` on one worker. Basic `/api/chat` and `/v1/chat/completions`
-(non-stream/SSE), cancel/timeout, slots,
+`/api/generate` on one worker. Basic `/api/chat`, `/v1/chat/completions` and
+`/v1/completions` (non-stream/SSE), cancel/timeout, slots,
 RPC, MoE/MTP and full model lifecycle are not wired yet. A minimal standalone
 `ol_cppworker` composition root exists (CLI/env host/port/token, model catalog,
 engine options; default CTest 3/3 MinGW). **2026-12-27:** latest
@@ -143,8 +143,8 @@ Latest Go-worker changes are captured in
   parser; R1123 worker usage/counts reaches the balancer call ledger.
 - **Native status:** Stage 2b; minimal loaded-only `/api/models`, `/api/ps` and
   `/v1/models`, subset `/api/info`, `POST /api/show`, basic text-only
-  `/api/chat` and `/v1/chat/completions` (non-stream/SSE) now exist; no OpenAI
-  `/v1/completions`, tools/reasoning/parser, cancel/timeout, multi-slot/slotPlan,
+  `/api/chat`, `/v1/chat/completions` and `/v1/completions` (non-stream/SSE)
+  now exist; no tools/reasoning/parser, cancel/timeout, multi-slot/slotPlan,
   RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.
 

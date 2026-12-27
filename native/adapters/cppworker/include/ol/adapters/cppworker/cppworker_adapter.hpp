@@ -223,11 +223,15 @@ private:
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::DispatchResult handle_openai_chat_dispatch(
         const ol::worker_runtime::Request& request);
+    ol::worker_runtime::DispatchResult handle_openai_completions_dispatch(
+        const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response make_generate_response(
         const EngineGenerateRequest& request);
     ol::worker_runtime::Response make_chat_response(
         const EngineGenerateRequest& request);
     ol::worker_runtime::Response make_openai_chat_response(
+        const EngineGenerateRequest& request);
+    ol::worker_runtime::Response make_openai_completions_response(
         const EngineGenerateRequest& request);
     std::string reported_version() const;
 

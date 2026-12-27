@@ -1083,8 +1083,10 @@ void test_export_endpoints(const std::string& model_path,
         "Range", "bytes=" + std::to_string(expected.size()) + "-");
     HttpResponse bad_range_response =
         get(port, "/api/models/export?name=tiny", bad_range_headers, 5000);
-    check(bad_range_response.status == 416,
-          "export unsatisfiable Range must return 416");
+    check(bad_range_response.status == 416 &&
+              header_value(bad_range_response, "Content-Range") ==
+                  "bytes */" + std::to_string(expected.size()),
+          "export unsatisfiable Range must return 416 with Content-Range");
     Headers multi_range_headers = bearer_headers();
     multi_range_headers.emplace_back("Range", "bytes=0-1,4-5");
     HttpResponse multi_range_response =

@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Export `416` responses now include `Content-Range: bytes */size`; async test
+  checks the header.
 - Export manifest now supports `HEAD`; async test checks headers/bodyless
   response.
 - Export Range tests now cover suffix, unsatisfiable and multi-range requests.

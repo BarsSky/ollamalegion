@@ -4255,10 +4255,16 @@ Response CppWorkerAdapter::handle_export_manifest(
 
 StreamResponse CppWorkerAdapter::handle_export_model(
     const Request& request) const {
-    const auto stream_json = [](http::status status, const json& body) {
+    const auto stream_json = [](
+                                http::status status, const json& body,
+                                std::vector<std::pair<std::string, std::string>>
+                                    extra_headers = {}) {
         StreamResponse response;
         response.status = status;
         response.content_type = "application/json";
+        for (const auto& header : extra_headers) {
+            response.headers.push_back(header);
+        }
         const std::string payload = body.dump();
         response.start = [payload](StreamWriter writer) {
             writer.write(payload);
@@ -4361,8 +4367,11 @@ StreamResponse CppWorkerAdapter::handle_export_model(
             const std::string spec = range.substr(prefix.size());
             const std::size_t dash = spec.find('-');
             if (dash == std::string::npos) {
-                return stream_json(http::status::range_not_satisfiable,
-                                   json{{"error", "invalid Range header"}});
+                return stream_json(
+                    http::status::range_not_satisfiable,
+                    json{{"error", "invalid Range header"}},
+                    {{"Content-Range",
+                      "bytes */" + std::to_string(selected.size)}});
             }
             const std::string left = spec.substr(0, dash);
             const std::string right = spec.substr(dash + 1);
@@ -4377,7 +4386,9 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                     if (suffix == 0 || selected.size == 0) {
                         return stream_json(
                             http::status::range_not_satisfiable,
-                            json{{"error", "range not satisfiable"}});
+                            json{{"error", "range not satisfiable"}},
+                            {{"Content-Range",
+                              "bytes */" + std::to_string(selected.size)}});
                     }
                     range_start =
                         suffix >= selected.size ? 0 : selected.size - suffix;
@@ -4389,20 +4400,28 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                         range_end < range_start) {
                         return stream_json(
                             http::status::range_not_satisfiable,
-                            json{{"error", "range not satisfiable"}});
+                            json{{"error", "range not satisfiable"}},
+                            {{"Content-Range",
+                              "bytes */" + std::to_string(selected.size)}});
                     }
                     if (range_end >= selected.size) {
                         range_end = selected.size - 1;
                     }
                 }
             } catch (...) {
-                return stream_json(http::status::range_not_satisfiable,
-                                   json{{"error", "invalid Range header"}});
+                return stream_json(
+                    http::status::range_not_satisfiable,
+                    json{{"error", "invalid Range header"}},
+                    {{"Content-Range",
+                      "bytes */" + std::to_string(selected.size)}});
             }
             partial = true;
         } else {
-            return stream_json(http::status::range_not_satisfiable,
-                               json{{"error", "unsupported Range header"}});
+            return stream_json(
+                http::status::range_not_satisfiable,
+                json{{"error", "unsupported Range header"}},
+                {{"Content-Range",
+                  "bytes */" + std::to_string(selected.size)}});
         }
     }
     const std::uintmax_t range_length =

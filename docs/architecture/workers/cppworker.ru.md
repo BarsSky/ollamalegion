@@ -8,7 +8,8 @@ MSVC), Stage 1a `LlamaEngine` (load/context/tokenize/greedy-generation на
 tiny GGUF), Stage 1b engine service/routes (`/api/tags`, минимальный
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), bounded
 generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming для
-`/api/generate` на одном worker. Streaming chat/OpenAI, cancel/timeout, слоты,
+`/api/generate` на одном worker. Базовые `/api/chat` и `/v1/chat/completions`
+(non-stream/SSE), cancel/timeout, слоты,
 RPC, MoE/MTP и полный model lifecycle ещё не подключены. Добавлен минимальный
 standalone composition root `ol_cppworker` (CLI/env host/port/token, каталог
 моделей, engine options; default CTest 3/3 MinGW). **2026-12-27:**
@@ -141,9 +142,10 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   summary, профиль/reasoning-default вместо model-specific env, единый chat
   parser; R1123 usage/counts доходит до call-ledger балансера.
 - **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
-  `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show` и базовый
-  текстовый `/api/chat` уже есть; нет OpenAI chat, tools/reasoning/parser,
-  cancel/timeout, multi-slot/slotPlan, RPC, MoE/MTP.
+  `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, базовый
+  текстовый `/api/chat` и `/v1/chat/completions` (non-stream/SSE) уже есть;
+  нет OpenAI `/v1/completions`, tools/reasoning/parser, cancel/timeout,
+  multi-slot/slotPlan, RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 
 ## 7. Открытые вопросы

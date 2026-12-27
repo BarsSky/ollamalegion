@@ -99,8 +99,8 @@ Explicitly out of scope in this increment:
   timeout, model registry beyond the explicit catalog, model profiles,
   `/load`, `/api/models/reload` and
   `/api/models/load-with-params`;
-- full Go cppworker parity, OpenAI chat/completions, native chat tool calls/
-  reasoning/structured output, grammars, embeddings/tokenize routes and
+- full Go cppworker parity, native chat tool calls/reasoning/structured output,
+  OpenAI `/v1/completions`, grammars, embeddings/tokenize routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, streaming chat
   surfaces, context continuation, custom stop strings and sampling controls
@@ -137,9 +137,10 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; `400` invalid messages; `501` unsupported tools/reasoning/structured-output/template override; `409` model conflict; `503` engine unavailable |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; `501` tools/response-format/reasoning; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These fifteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These sixteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -184,8 +185,8 @@ The common router is exact-path and method-aware:
 ## Auth decision
 
 The four health/version routes, `/api/info`, `/api/tags`, `/api/show`,
-`/api/models`, `/api/ps`, `/v1/models`, `/api/generate` and `/api/chat` are
-public. This matches Go's public health/version/generate/tags/show surface
+`/api/models`, `/api/ps`, `/v1/models`, `/api/generate`, `/api/chat` and
+`/v1/chat/completions` are public. This matches Go's public health/version/generate/tags/show surface
 (Go's `/api/show` is POST, while this adapter's GET variant is public). The
 adapter wraps only `POST /api/models/load` and `POST /api/models/unload` with
 `ol::worker_runtime::ApiAuth`, matching Go's use of `authMiddleware` around
@@ -1215,7 +1216,7 @@ Scheduling and validation:
 - **Limits after Stage 2b.** `/api/generate` `stream:true` returns NDJSON, but
   there is no per-request client-disconnect cancellation, generation timeout,
   sampling control, priority/class scheduling, parallel slots, model registry,
-  RPC/MTP or streaming chat/OpenAI surface. Queue-full uses `429`, generation
+  RPC/MTP or advanced OpenAI chat. Queue-full uses `429`, generation
   admission while an admin operation owns the engine uses `409`, and
   stopping/unavailable uses `503`.
 
@@ -1432,7 +1433,7 @@ spike. The default CTest set is three tests (adapter, CLI help, registration).
 
 Known differences from the Go worker in this increment:
 
-- only the fifteen method/path routes above exist; the Go middleware stack
+- only the sixteen method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/embed`/`/api/embeddings`, `/api/tokenize`,
   `/api/ollama/generate`, `/api/ollama/tags`, `/load`, `/api/models/reload`,
@@ -1462,9 +1463,9 @@ Known differences from the Go worker in this increment:
   are not implemented. `/api/chat` is text-only: tools, reasoning,
   grammar/format, logit bias, template overrides and owner-specific reasoning
   policy are not implemented; generation is greedy and uses the
-  embedded/fallback template. Streaming is `/api/generate`
-  and `/api/chat` NDJSON only: there is no OpenAI/SSE chat
-  surface, no client-disconnect cancellation, no request timeout and no
+  embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
+  NDJSON plus basic `/v1/chat/completions` SSE chunks; there is no OpenAI
+  `/v1/completions`, no client-disconnect cancellation, no request timeout and no
   fabricated cancel. A queued stream canceled by stop ends with an explicit
   NDJSON error frame;
 - the `/api/tags` and `/api/show` shapes are minimal and truthful: they list

@@ -90,6 +90,7 @@ struct EngineChatMessage {
 enum class EngineResponseKind {
     generate,
     chat,
+    openai_chat,
 };
 
 struct EngineGenerateRequest {

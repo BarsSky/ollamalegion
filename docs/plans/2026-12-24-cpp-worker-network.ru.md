@@ -10,9 +10,8 @@ GGUF (52 KB, generated) под MSVC и MinGW. Stage 1b: engine service подк�
 адаптеру, добавлены `/api/tags`, `/api/show`, `/api/models/load|unload`,
 `/api/generate` (greedy non-stream) и engine health. Stage 2a: bounded
 generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
-`/api/generate` на том же одном worker. Базовый текстовый `/api/chat`
-(template/fallback, non-stream/NDJSON) уже есть; OpenAI/SSE chat, cancel/timeout,
-slots, RPC, MoE/MTP и полный model lifecycle ещё не реализованы. Vulkan
+`/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
+(template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`, tools/reasoning, cancel/timeout, slots, RPC, MoE/MTP и полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
 Go-воркера + C ABI-моста. **2026-12-27:** проведена сверка с последними
@@ -83,10 +82,10 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/models/load|unload`, loaded-only `/api/models` с GGUF geometry,
   `/api/ps` (digest, architecture, parameter size/quantization, weights-only
   `size_vram`), `/v1/models`, `/api/info` (подмножество: identity/engine/
-  loadedModels/uptime, без GPU/net/perf), `POST /api/show` и базовый текстовый
-  `/api/chat` (template/fallback, non-stream/NDJSON); нет OpenAI/SSE chat,
-  tools/reasoning/structured parser, cancel/timeout, multi-slot, RPC, MoE/MTP,
-  полного model lifecycle.
+  loadedModels/uptime, без GPU/net/perf), `POST /api/show`, базовый текстовый
+  `/api/chat` (template/fallback, non-stream/NDJSON) и `/v1/chat/completions`
+  (OpenAI JSON/SSE); нет OpenAI `/v1/completions`, tools/reasoning/structured
+  parser, cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -324,22 +323,26 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `n_vocab`, `context_size`, `parallel`, `batch_size`); добавлены
   `GET /api/info` (identity/engine/loadedModels/uptime subset) и
   `POST /api/show`; MinGW default CTest 3/3, MSVC route test прошёл.
-  Полный Go `/api/info` (GPU/net/query metrics) и model lifecycle/chat ещё нет.
+  Полный Go `/api/info` (GPU/net/query metrics) и model lifecycle ещё нет.
 - [x] Базовый `POST /api/chat`: messages system/user/assistant/tool, embedded
   llama.cpp chat template или Go-compatible manual fallback, non-stream JSON и
   NDJSON streaming, usage/done_reason; tools/think/format/grammar/template/raw/
   logit_bias явно `501`. Tiny fixture расширен `<`, `|`, `>` для role-markers;
   MinGW default CTest 3/3, MSVC route test (включая non-stream chat и 501),
-  standalone streaming smoke прошли. Tools/reasoning/structured parser и
-  OpenAI chat ещё нет.
-- [ ] OpenAI/SSE streaming, cancel по disconnect, таймауты, usage и
+  standalone streaming smoke прошли. Tools/reasoning/structured parser ещё нет.
+- [x] Базовый OpenAI `POST /v1/chat/completions`: `chat.completion` с usage,
+  SSE `chat.completion.chunk` + `[DONE]`, OpenAI-форма ошибок для dispatch;
+  tools/response_format/reasoning_effort/function-calling явно `501`.
+  MinGW default CTest 3/3, MSVC route test и standalone non-stream/SSE smoke
+  прошли. `/v1/completions` и tools/reasoning ещё нет.
+- [ ] OpenAI `/v1/completions`, cancel по disconnect, таймауты, полный
   OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.
 
 ### Этап 2. Паритет inference/API
 
-- [ ] OpenAI chat/completions, Ollama chat tools/options; R1124/R1126-совместимый
-  структурный chat parser и special-token filter.
+- [ ] Ollama/OpenAI chat tools/options; R1124/R1126-совместимый структурный
+  chat parser и special-token filter.
 - [ ] Tool calls/reasoning/chat templates; conformance против Go-воркера.
 - [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
   metrics/диагностика; совместимость с балансером.
@@ -421,7 +424,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` через AsyncResponse, queue full 429, admin busy 409, clean
   stop; opt-in CTest 6/6 на MSVC/MinGW. Stage 2b: NDJSON streaming для
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
-  этой проверке); OpenAI/SSE streaming, cancel/timeout, slots, RPC и MTP ещё
+  этой проверке); OpenAI `/v1/completions`, cancel/timeout, slots, RPC и MTP ещё
   не начаты.
 - 2026-12-27: сверка последних изменений Go-воркера (R1134–R1195 MTP/operator/
   RPC, R1124/R1126 protocol, R1123 usage, R1196–R1217 backend exclusion);

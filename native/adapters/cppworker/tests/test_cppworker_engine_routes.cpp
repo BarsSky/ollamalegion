@@ -425,6 +425,31 @@ void test_available_engine(const std::string& model_path,
           "/api/chat must report completion and usage");
     check_no_token_leak(response, "POST /api/chat");
 
+    response = post_json(router, "/v1/chat/completions",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"max_tokens", 4}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/chat/completions");
+    const json oai_chat = parse_json(response, "POST /v1/chat/completions");
+    check(oai_chat.at("object") == "chat.completion" &&
+              oai_chat.at("choices").at(0).at("message").at("content") ==
+                  "aaaa" &&
+              oai_chat.at("usage").at("total_tokens") == 37,
+          "/v1/chat/completions must return OpenAI chat content and usage");
+    response = post_json(router, "/v1/chat/completions",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"tools",
+                               json::array({json{{"type", "function"},
+                                                {"function", json{{"name", "x"}}}}})}});
+    expect_status(response, http::status::not_implemented,
+                  "POST /v1/chat/completions tools must be explicit");
+
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},
                               {"messages",

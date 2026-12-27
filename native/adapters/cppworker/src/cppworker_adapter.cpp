@@ -12,6 +12,7 @@ extern "C" {
 #include <boost/beast/http.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -262,6 +263,12 @@ Response error_response(http::status status, const std::string& message) {
     return json_response(status, json{{"error", message}});
 }
 
+Response openai_error_response(http::status status, const std::string& message,
+                               const char* type = "invalid_request_error") {
+    return json_response(
+        status, json{{"error", json{{"message", message}, {"type", type}}}});
+}
+
 class AdminOperationGuard {
 public:
     explicit AdminOperationGuard(GenerationScheduler& scheduler)
@@ -291,6 +298,20 @@ http::status engine_status_to_http(EngineServiceStatus status) {
             return http::status::conflict;
         case EngineServiceStatus::failed:
             return http::status::internal_server_error;
+    }
+    return http::status::internal_server_error;
+}
+
+http::status scheduler_status_to_http(GenerationSubmitStatus status) {
+    switch (status) {
+        case GenerationSubmitStatus::accepted:
+            return http::status::ok;
+        case GenerationSubmitStatus::stopping:
+            return http::status::service_unavailable;
+        case GenerationSubmitStatus::admin_busy:
+            return http::status::conflict;
+        case GenerationSubmitStatus::queue_full:
+            return http::status::too_many_requests;
     }
     return http::status::internal_server_error;
 }
@@ -577,6 +598,25 @@ bool read_chat_messages(const json& body,
     return true;
 }
 
+bool read_openai_max_tokens(const json& body,
+                            std::optional<std::uint32_t>& out,
+                            std::string& error) {
+    out.reset();
+    for (const char* field : {"max_tokens", "max_completion_tokens"}) {
+        if (!body.contains(field)) continue;
+        std::uint32_t value = 0;
+        if (!parse_positive_u32(body.at(field), field, value, error)) {
+            return false;
+        }
+        if (out.has_value() && *out != value) {
+            error = "conflicting max token fields";
+            return false;
+        }
+        out = value;
+    }
+    return true;
+}
+
 bool parse_json_object(const std::string& raw, json& out, std::string& error) {
     if (raw.empty()) {
         error = "request body must be a JSON object";
@@ -619,6 +659,23 @@ std::string utc_timestamp_offset(std::time_t offset_seconds) {
 
 std::string utc_timestamp() {
     return utc_timestamp_offset(0);
+}
+
+std::int64_t unix_seconds_now() {
+    return static_cast<std::int64_t>(std::time(nullptr));
+}
+
+std::string openai_completion_id() {
+    static std::atomic<std::uint64_t> counter{0};
+    const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                         std::chrono::steady_clock::now().time_since_epoch())
+                         .count();
+    return "chatcmpl-" + std::to_string(now) + "-" +
+           std::to_string(counter.fetch_add(1));
+}
+
+std::string openai_finish_reason(const std::string& done_reason) {
+    return done_reason == "length" ? "length" : "stop";
 }
 
 std::string hex_bytes(const unsigned char* data, std::size_t size) {
@@ -856,6 +913,100 @@ void stream_chat_response(EngineService& engine_service,
     sink.finish();
 }
 
+void stream_openai_chat_response(EngineService& engine_service,
+                                 const EngineGenerateRequest& request,
+                                 StreamSink sink) {
+    if (!sink) {
+        return;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const std::string model = request.model;
+    const std::string id = openai_completion_id();
+    const std::int64_t created = unix_seconds_now();
+    const auto write_frame = [&sink](const json& frame) {
+        std::string line = "data: " + frame.dump() + "\n\n";
+        sink.write(std::move(line));
+    };
+    const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
+    try {
+        write_frame(json{
+            {"id", id},
+            {"object", "chat.completion.chunk"},
+            {"created", created},
+            {"model", model},
+            {"choices", json::array({json{{"index", 0},
+                                           {"delta", json{{"role", "assistant"}}},
+                                           {"finish_reason", nullptr}}})},
+        });
+        const EngineGenerateResult result = engine_service.generate(
+            request, [&](std::string_view piece) {
+                write_frame(json{
+                    {"id", id},
+                    {"object", "chat.completion.chunk"},
+                    {"created", created},
+                    {"model", model},
+                    {"choices", json::array({json{
+                        {"index", 0},
+                        {"delta", json{{"content", std::string(piece)}}},
+                        {"finish_reason", nullptr}}})},
+                });
+            });
+        if (result.status != EngineServiceStatus::ok) {
+            write_frame(json{
+                {"error", json{{"message",
+                                result.error.empty() ? std::string("chat failed")
+                                                     : result.error},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+            sink.finish();
+            return;
+        }
+        const auto duration =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - started)
+                .count();
+        write_frame(json{
+            {"id", id},
+            {"object", "chat.completion.chunk"},
+            {"created", created},
+            {"model", result.model.empty() ? model : result.model},
+            {"choices", json::array({json{{"index", 0},
+                                           {"delta", json::object()},
+                                           {"finish_reason",
+                                            openai_finish_reason(
+                                                result.done_reason)}}})},
+            {"usage", json{{"prompt_tokens", result.prompt_token_count},
+                           {"completion_tokens", result.generated_token_count},
+                           {"total_tokens", result.prompt_token_count +
+                                                result.generated_token_count}}},
+            {"duration_ms", duration},
+        });
+        write_done();
+    } catch (const std::exception& error) {
+        try {
+            write_frame(json{
+                {"error", json{{"message",
+                                std::string("stream chat failed: ") +
+                                    error.what()},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+        } catch (...) {
+        }
+    } catch (...) {
+        try {
+            write_frame(json{
+                {"error", json{{"message", "stream chat failed"},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+        } catch (...) {
+        }
+    }
+    sink.finish();
+}
+
 } // namespace
 
 CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
@@ -867,17 +1018,30 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
         generation_scheduler_ = std::make_shared<GenerationScheduler>(
             config_.engine.generation_queue_limit,
             [this](const EngineGenerateRequest& request) {
-                return request.response_kind == EngineResponseKind::chat
-                           ? make_chat_response(request)
-                           : make_generate_response(request);
+                switch (request.response_kind) {
+                    case EngineResponseKind::chat:
+                        return make_chat_response(request);
+                    case EngineResponseKind::openai_chat:
+                        return make_openai_chat_response(request);
+                    case EngineResponseKind::generate:
+                        break;
+                }
+                return make_generate_response(request);
             },
             [this](const EngineGenerateRequest& request, StreamSink sink) {
-                if (request.response_kind == EngineResponseKind::chat) {
-                    stream_chat_response(*engine_service_, request,
-                                         std::move(sink));
-                } else {
-                    stream_generate_response(*engine_service_, request,
+                switch (request.response_kind) {
+                    case EngineResponseKind::chat:
+                        stream_chat_response(*engine_service_, request,
                                              std::move(sink));
+                        break;
+                    case EngineResponseKind::openai_chat:
+                        stream_openai_chat_response(*engine_service_, request,
+                                                    std::move(sink));
+                        break;
+                    case EngineResponseKind::generate:
+                        stream_generate_response(*engine_service_, request,
+                                                 std::move(sink));
+                        break;
                 }
             });
     }
@@ -954,6 +1118,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.add_dispatch(http::verb::post, "/api/chat",
                         [this](const Request& request) {
                             return handle_chat_dispatch(request);
+                        });
+    router.add_dispatch(http::verb::post, "/v1/chat/completions",
+                        [this](const Request& request) {
+                            return handle_openai_chat_dispatch(request);
                         });
     router.post("/api/models/load",
                 auth.wrap([this](const Request& request) {
@@ -1630,6 +1798,168 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
             }
             done(scheduler_error_response(submitted));
         }};
+}
+
+DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
+    const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    if (!generation_scheduler_) {
+        return openai_error_response(http::status::service_unavailable,
+                                     "generation worker is unavailable",
+                                     "service_unavailable");
+    }
+
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+    const auto unsupported = [&](const char* field) {
+        if (!body.contains(field) || body.at(field).is_null()) return false;
+        if (body.at(field).is_array() && body.at(field).empty()) return false;
+        return true;
+    };
+    if (unsupported("tools") || unsupported("tool_choice") ||
+        unsupported("response_format") || unsupported("reasoning_effort") ||
+        unsupported("functions") || unsupported("function_call") ||
+        unsupported("logit_bias")) {
+        return openai_error_response(
+            http::status::not_implemented,
+            "tools/reasoning/structured output are not implemented by the "
+            "native OpenAI chat surface yet",
+            "not_implemented");
+    }
+    if (body.contains("n") && !body.at("n").is_null()) {
+        if (!body.at("n").is_number_integer() || body.at("n").get<int>() != 1) {
+            return openai_error_response(
+                http::status::not_implemented,
+                "n != 1 is not implemented by the native OpenAI chat surface",
+                "not_implemented");
+        }
+    }
+
+    bool stream_requested = false;
+    if (body.contains("stream")) {
+        const auto& stream = body.at("stream");
+        if (!stream.is_boolean()) {
+            return openai_error_response(http::status::bad_request,
+                                         "'stream' must be a boolean");
+        }
+        stream_requested = stream.get<bool>();
+    }
+
+    std::string model;
+    bool has_model = false;
+    if (!read_string_field(body, "model", has_model, model, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+    if (!has_model || model.empty()) {
+        return openai_error_response(http::status::bad_request,
+                                     "'model' is required and must not be empty");
+    }
+
+    std::vector<EngineChatMessage> messages;
+    if (!read_chat_messages(body, messages, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+
+    std::optional<std::uint32_t> max_tokens;
+    if (!read_openai_max_tokens(body, max_tokens, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+
+    EngineGenerateRequest engine_request;
+    engine_request.model = model;
+    engine_request.chat_messages = std::move(messages);
+    engine_request.max_tokens = max_tokens;
+    engine_request.response_kind = EngineResponseKind::openai_chat;
+    const EngineGenerateResult validation =
+        engine_service_->validate_generate(engine_request);
+    if (validation.status != EngineServiceStatus::ok) {
+        return engine_error_response(validation.status, validation.error,
+                                     "chat failed");
+    }
+    engine_request.model = validation.model;
+
+    if (stream_requested) {
+        GenerationScheduler::StreamReservationResult reserved =
+            generation_scheduler_->reserve_stream();
+        if (reserved.status != GenerationSubmitStatus::accepted ||
+            !reserved.reservation) {
+            if (reserved.status == GenerationSubmitStatus::accepted) {
+                return openai_error_response(http::status::service_unavailable,
+                                             "generation worker is unavailable",
+                                             "service_unavailable");
+            }
+            return openai_error_response(
+                scheduler_status_to_http(reserved.status),
+                "generation queue rejected the request", "server_error");
+        }
+        StreamResponse stream;
+        stream.status = http::status::ok;
+        stream.content_type = "text/event-stream";
+        stream.start =
+            [reservation = std::move(reserved.reservation),
+             engine_request = std::move(engine_request)](
+                StreamWriter writer) mutable {
+                reservation->enqueue(std::move(engine_request),
+                                     std::move(writer));
+            };
+        return stream;
+    }
+
+    return AsyncResponse{
+        [this, engine_request = std::move(engine_request)](
+            ResponseCompletion done) mutable {
+            if (!generation_scheduler_) {
+                done(openai_error_response(
+                    http::status::service_unavailable,
+                    "generation worker is unavailable", "service_unavailable"));
+                return;
+            }
+            const GenerationSubmitStatus submitted =
+                generation_scheduler_->submit(std::move(engine_request), done);
+            if (submitted == GenerationSubmitStatus::accepted) return;
+            done(openai_error_response(
+                scheduler_status_to_http(submitted),
+                "generation queue rejected the request", "server_error"));
+        }};
+}
+
+Response CppWorkerAdapter::make_openai_chat_response(
+    const EngineGenerateRequest& request) {
+    const auto started = std::chrono::steady_clock::now();
+    const EngineGenerateResult result = engine_service_->generate(request);
+    if (result.status != EngineServiceStatus::ok) {
+        return openai_error_response(
+            engine_status_to_http(result.status),
+            result.error.empty() ? "chat failed" : result.error,
+            "server_error");
+    }
+    const auto duration_ms =
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started)
+            .count();
+    const std::uint32_t prompt_tokens = result.prompt_token_count;
+    const std::uint32_t completion_tokens = result.generated_token_count;
+    return ok_json(json{
+        {"id", openai_completion_id()},
+        {"object", "chat.completion"},
+        {"created", unix_seconds_now()},
+        {"model", result.model},
+        {"choices",
+         json::array({json{
+             {"index", 0},
+             {"message", json{{"role", "assistant"}, {"content", result.text}}},
+             {"finish_reason", openai_finish_reason(result.done_reason)}}})},
+        {"usage", json{{"prompt_tokens", prompt_tokens},
+                       {"completion_tokens", completion_tokens},
+                       {"total_tokens", prompt_tokens + completion_tokens}}},
+        {"duration_ms", duration_ms},
+    });
 }
 
 Response CppWorkerAdapter::make_chat_response(

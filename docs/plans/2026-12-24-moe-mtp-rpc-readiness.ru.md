@@ -1073,6 +1073,10 @@ R1185: Qwen3.8 r1184, `parallel=4`, четыре одновременных stre
 `requests=4, drafted=27, accepted=9, generated=21`, все ответы `stop`.
 Артефакт `dist/qwen38-mtp/qwen38-mtp-n4.json`.
 
+R1186: cancel одного из четырёх MTP-слотов (seq 1 через 0.5 с): остальные три
+дошли до `stop`, ошибок MTP/декода нет, все сессии штатно unregistered.
+Артефакт `dist/qwen38-mtp/qwen38-mtp-n4-cancel.json`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
 prefill/begin; gate выключен; cancel одного слота и reasoning-fallback
 ещё не проверены; Qwen4 RPC + parallel и Qwen4 slotPlan ещё не проверялись.

@@ -1,3 +1,11 @@
+## [Unreleased — R1186: cancel одного из N=4 MTP-слотов, 2026-12-27]
+
+- Qwen3.8 r1184, `parallel=4`, четыре streaming-запроса; один (seq 1) отменён
+  через 0.5 с, остальные три дошли до `stop` (`The sea ...`, `Blue`, `Hello`).
+- `requests=4, drafted=27, accepted=9, generated=21`; в логах все сессии
+  штатно unregistered, `MTP tick failed`/decode errors отсутствуют.
+- Артефакт: `dist/qwen38-mtp/qwen38-mtp-n4-cancel.json`.
+
 ## [Unreleased — R1185: MTP N=4 live, 2026-12-27]
 
 - Qwen3.8 r1184, gate on, `parallel=4`, четыре одновременных

@@ -11,8 +11,10 @@
 #include <functional>
 #include <thread>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,6 +23,7 @@ namespace ol::adapters::cppworker {
 class EngineService;
 class GenerationScheduler;
 struct EngineGenerateRequest;
+struct EngineLoadOptions;
 
 inline constexpr char kAdapterName[] = "cppworker";
 
@@ -226,6 +229,11 @@ private:
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_delete_model(
         const ol::worker_runtime::Request& request);
+    void ensure_profiles();
+    bool apply_profile_defaults(const std::string& name,
+                                EngineLoadOptions& options,
+                                int& status_code,
+                                std::string& error);
     ol::worker_runtime::StreamResponse handle_load_progress_stream(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_models(
@@ -307,6 +315,21 @@ private:
     std::unique_ptr<ol::worker_runtime::RegistrationSession> registration_;
     std::unique_ptr<EngineService> engine_service_;
     std::shared_ptr<GenerationScheduler> generation_scheduler_;
+    struct ModelProfile {
+        int context_length = 0;
+        int batch_size = 0;
+        int num_gpu_layers = 0;
+        std::optional<bool> flash_attn;
+        std::optional<bool> use_mmap;
+        std::string kv_cache_type;
+        int parallel = 0;
+        bool disabled = false;
+        bool ignore_defaults = false;
+    };
+    std::mutex profiles_mutex_;
+    std::map<std::string, ModelProfile> profiles_;
+    bool profiles_fetched_ = false;
+
     std::mutex load_threads_mutex_;
     std::vector<std::thread> load_threads_;
     std::atomic<bool> stopping_{false};

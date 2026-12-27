@@ -526,6 +526,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Pull-based model profile subset: load/reload fetch
+  `/api/v1/cppworker/model-profiles` from the configured balancer and apply
+  context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
+  the request leaves them unset; disabled => 403, ignoreDefaults skips.
+  Fake-balancer route test verifies application.
 - [x] Sampling controls: `top_n_sigma` and XTC (`xtc_probability`/
   `xtc_threshold`) wired to llama.cpp samplers; route tests cover valid and
   invalid values.

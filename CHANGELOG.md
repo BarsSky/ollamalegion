@@ -33,6 +33,9 @@
   and `/api/models/delete`; route test included.
 - Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
   only, loaded aliases refused, configured GGUF delete returns 501).
+- Native pull-based model profile subset (load/reload defaults from balancer
+  `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
+  balancer route test included.
 - Native `top_n_sigma` and XTC sampler controls (`xtc_probability`/
   `xtc_threshold`); route tests included.
 - Native mirostat (1/2) sampling with `mirostat_tau`/`mirostat_eta`, and

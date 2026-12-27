@@ -1,4 +1,5 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
+#include "ol/worker_runtime/http_client.hpp"
 #include "operator_load_advisor.hpp"
 
 #include "engine_service.hpp"
@@ -5534,6 +5535,134 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     return ok_json(out);
 }
 
+void CppWorkerAdapter::ensure_profiles() {
+    {
+        std::lock_guard<std::mutex> lock(profiles_mutex_);
+        if (profiles_fetched_) return;
+        if (config_.registration.balancer_url.empty()) {
+            profiles_fetched_ = true;
+            return;
+        }
+    }
+    std::string base = config_.registration.balancer_url;
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    ol::worker_runtime::HttpRequest request;
+    request.method = http::verb::get;
+    request.url = base + "/api/v1/cppworker/model-profiles";
+    request.timeout = config_.registration.timeout;
+    if (!config_.registration.api_token.empty()) {
+        request.headers.emplace_back("X-API-Token",
+                                     config_.registration.api_token);
+    }
+    const ol::worker_runtime::HttpResponse response =
+        ol::worker_runtime::HttpClient::send(request);
+    if (!response.ok || response.status != 200) return;
+    json body;
+    try {
+        body = json::parse(response.body);
+    } catch (...) {
+        return;
+    }
+    if (!body.is_object() || !body.contains("models") ||
+        !body.at("models").is_object()) {
+        return;
+    }
+    std::map<std::string, ModelProfile> parsed;
+    for (const auto& [name, value] : body.at("models").items()) {
+        if (!value.is_object()) continue;
+        ModelProfile profile;
+        auto read_int = [&](const char* field, int& out) {
+            if (!value.contains(field) || !value.at(field).is_number_integer()) {
+                return;
+            }
+            const auto raw = value.at(field).get<std::int64_t>();
+            if (raw >= std::numeric_limits<int>::min() &&
+                raw <= std::numeric_limits<int>::max()) {
+                out = static_cast<int>(raw);
+            }
+        };
+        read_int("contextLength", profile.context_length);
+        read_int("batchSize", profile.batch_size);
+        read_int("numGpuLayers", profile.num_gpu_layers);
+        read_int("parallel", profile.parallel);
+        if (value.contains("flashAttn") && value.at("flashAttn").is_boolean()) {
+            profile.flash_attn = value.at("flashAttn").get<bool>();
+        }
+        if (value.contains("useMmap") && value.at("useMmap").is_boolean()) {
+            profile.use_mmap = value.at("useMmap").get<bool>();
+        }
+        if (value.contains("kvCacheType") &&
+            value.at("kvCacheType").is_string()) {
+            profile.kv_cache_type = value.at("kvCacheType").get<std::string>();
+        }
+        if (value.contains("disabled") && value.at("disabled").is_boolean()) {
+            profile.disabled = value.at("disabled").get<bool>();
+        }
+        if (value.contains("ignoreDefaults") &&
+            value.at("ignoreDefaults").is_boolean()) {
+            profile.ignore_defaults = value.at("ignoreDefaults").get<bool>();
+        }
+        parsed[name] = std::move(profile);
+    }
+    {
+        std::lock_guard<std::mutex> lock(profiles_mutex_);
+        profiles_ = std::move(parsed);
+        profiles_fetched_ = true;
+    }
+}
+
+bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
+                                               EngineLoadOptions& options,
+                                               int& status_code,
+                                               std::string& error) {
+    ensure_profiles();
+    ModelProfile profile;
+    bool found = false;
+    {
+        std::lock_guard<std::mutex> lock(profiles_mutex_);
+        auto it = profiles_.find(name);
+        if (it == profiles_.end() && name.size() > 5 &&
+            name.compare(name.size() - 5, 5, ".gguf") == 0) {
+            it = profiles_.find(name.substr(0, name.size() - 5));
+        }
+        if (it != profiles_.end()) {
+            profile = it->second;
+            found = true;
+        }
+    }
+    if (!found) return true;
+    if (profile.disabled) {
+        status_code = static_cast<int>(http::status::forbidden);
+        error = "model " + name + " is disabled by profile";
+        return false;
+    }
+    if (profile.ignore_defaults) return true;
+    if (!options.n_ctx && profile.context_length > 0) {
+        options.n_ctx = static_cast<std::uint32_t>(profile.context_length);
+    }
+    if (!options.n_batch && profile.batch_size > 0) {
+        options.n_batch = static_cast<std::uint32_t>(profile.batch_size);
+    }
+    if (!options.n_gpu_layers && profile.num_gpu_layers != 0) {
+        options.n_gpu_layers = profile.num_gpu_layers;
+    }
+    if (!options.n_seq_max && profile.parallel > 0) {
+        options.n_seq_max = static_cast<std::uint32_t>(profile.parallel);
+    }
+    if (profile.flash_attn && !options.flash_attn_type) {
+        options.flash_attn_type = *profile.flash_attn ? 1 : 0;
+    }
+    if (profile.use_mmap && !options.use_mmap) {
+        options.use_mmap = *profile.use_mmap;
+    }
+    if (!options.kv_cache_type && !profile.kv_cache_type.empty()) {
+        options.kv_cache_type = profile.kv_cache_type;
+    }
+    (void)status_code;
+    (void)error;
+    return true;
+}
+
 AsyncResponse CppWorkerAdapter::make_async_model_operation(
     Request request,
     std::function<Response(const Request&)> operation) {
@@ -5675,6 +5804,13 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
     EngineLoadOptions options;
     if (!read_load_options_body(body, options, error)) {
         return error_response(http::status::bad_request, error);
+    }
+    {
+        int profile_status = 200;
+        if (!apply_profile_defaults(name, options, profile_status, error)) {
+            return error_response(static_cast<http::status>(profile_status),
+                                  error);
+        }
     }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (options.operator_load) {
@@ -6070,6 +6206,13 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         !read_operator_load_options(body, requested, error)) {
         return error_response(http::status::bad_request, error);
     }
+    {
+        int profile_status = 200;
+        if (!apply_profile_defaults(name, requested, profile_status, error)) {
+            return error_response(static_cast<http::status>(profile_status),
+                                  error);
+        }
+    }
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
@@ -6239,6 +6382,13 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     EngineLoadOptions options;
     if (!read_load_options_body(body, options, error)) {
         return error_response(http::status::bad_request, error);
+    }
+    {
+        int profile_status = 200;
+        if (!apply_profile_defaults(name, options, profile_status, error)) {
+            return error_response(static_cast<http::status>(profile_status),
+                                  error);
+        }
     }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (options.operator_load) {

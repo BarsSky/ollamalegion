@@ -2,6 +2,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 
 #include <filesystem>
@@ -14,6 +16,7 @@
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -32,6 +35,8 @@ using ol::worker_runtime::Request;
 using ol::worker_runtime::Response;
 using ol::worker_runtime::Router;
 namespace http = boost::beast::http;
+namespace beast = boost::beast;
+namespace asio = boost::asio;
 
 constexpr char kToken[] = "engine-route-secret";
 constexpr char kBridgeVersion[] = "test-bridge-version";
@@ -202,6 +207,86 @@ CppWorkerConfig engine_config(const std::string& model_path,
     config.engine.n_threads_batch = 1;
     config.engine.default_max_tokens = 8;
     return config;
+}
+
+class ProfileFakeServer {
+public:
+    explicit ProfileFakeServer(std::string body) : body_(std::move(body)) {
+        const asio::ip::tcp::endpoint endpoint(
+            asio::ip::make_address("127.0.0.1"), 0);
+        acceptor_.open(endpoint.protocol());
+        acceptor_.set_option(asio::ip::tcp::acceptor::reuse_address(true));
+        acceptor_.bind(endpoint);
+        acceptor_.listen();
+        port_ = acceptor_.local_endpoint().port();
+        thread_ = std::thread([this] { serve_once(); });
+    }
+
+    ~ProfileFakeServer() {
+        boost::system::error_code error;
+        acceptor_.close(error);
+        if (thread_.joinable()) thread_.join();
+    }
+
+    ProfileFakeServer(const ProfileFakeServer&) = delete;
+    ProfileFakeServer& operator=(const ProfileFakeServer&) = delete;
+
+    std::uint16_t port() const noexcept { return port_; }
+
+private:
+    void serve_once() {
+        asio::ip::tcp::socket socket(io_);
+        boost::system::error_code error;
+        acceptor_.accept(socket, error);
+        if (error) return;
+        beast::flat_buffer buffer;
+        http::request<http::string_body> request;
+        http::read(socket, buffer, request, error);
+        if (error) return;
+        http::response<http::string_body> response{http::status::ok, 11};
+        response.set(http::field::content_type, "application/json");
+        response.body() = body_;
+        response.prepare_payload();
+        http::write(socket, response, error);
+        socket.shutdown(asio::ip::tcp::socket::shutdown_both, error);
+    }
+
+    asio::io_context io_;
+    asio::ip::tcp::acceptor acceptor_{io_};
+    std::thread thread_;
+    std::string body_;
+    std::uint16_t port_ = 0;
+};
+
+void test_profile_sync(const std::string& model_path,
+                       const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny":{"contextLength":128,"batchSize":32,)"
+        R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,)"
+        R"("kvCacheType":"f16"}},"total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+    config.engine.n_ctx = 256;
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "profile sync load");
+    const json loaded = parse_json(response, "profile sync load");
+    check(loaded.at("applied").contains("contextSize") &&
+              loaded.at("applied").at("contextSize") == 128 &&
+              loaded.at("applied").at("batchSize") == 32,
+          "profile defaults must be applied to load options");
+    response = call(router, http::verb::get, "/api/show?name=tiny");
+    expect_status(response, http::status::ok, "profile sync show");
+    const json profile_show = parse_json(response, "profile sync show");
+    check(profile_show.at("metadata").at("n_batch") == 32 &&
+              profile_show.at("metadata").at("n_ctx") >= 128,
+          "profile batch/context must reach loaded model metadata");
+    adapter.stop();
 }
 
 void test_available_engine(const std::string& model_path,
@@ -1819,6 +1904,7 @@ int main(int argc, char** argv) {
     test_split_path_normalization(model_path);
     test_model_alias(model_path);
     test_create_alias(model_path);
+    test_profile_sync(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);
     test_load_progress_failure(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";

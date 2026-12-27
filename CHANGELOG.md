@@ -6,6 +6,13 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1204: backend exclusion P4 background schedulers, 2026-12-27]
+
+- Disabled backends are skipped by replication candidates
+  (`freeBackendsForReplicationR379`), model-instance loading
+  (`ensureInstances`), and prewarm analysis/free-backend selection.
+- Unit test `TestR1204_DisabledBackendNotReplicationCandidate`.
+
 ## [Unreleased — R1202: backend exclusion P3 donor/layout eligibility, 2026-12-27]
 
 - `buildDonorIndexLockedR304` skips disabled masters, donor-role nodes and

@@ -64,6 +64,30 @@ func setBackendActiveReqsR379(p *Proxy, id string, n int) {
 	state.mu.Unlock()
 }
 
+func TestR1204_DisabledBackendNotReplicationCandidate(t *testing.T) {
+	const model = "r1204-model"
+	restore := setModelSizeBytesForTest(func(name string) int64 {
+		if name == model {
+			return 1 << 30
+		}
+		return 0
+	})
+	defer restore()
+	p := newReplicationFreeProxyR379(t, "b1-live", "b2-disabled")
+	setBackendVRAMR379(p, "b1-live", 8192, 7000)
+	setBackendVRAMR379(p, "b2-disabled", 8192, 7000)
+	p.SetBackendDisabled("b2-disabled", true, "operator test")
+	got := p.freeBackendsForReplicationR379(model, nil)
+	for _, id := range got {
+		if id == "b2-disabled" {
+			t.Fatalf("disabled backend is a replication candidate: %v", got)
+		}
+	}
+	if len(got) == 0 {
+		t.Fatal("enabled fitting backend should remain a replication candidate")
+	}
+}
+
 // TestR379_FreeBackend_MemoryNotActiveReqs — «свободен» решает память.
 func TestR379_FreeBackend_MemoryNotActiveReqs(t *testing.T) {
 	const model = "r379-model"

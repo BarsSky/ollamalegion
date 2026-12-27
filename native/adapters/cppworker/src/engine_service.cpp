@@ -640,6 +640,12 @@ EngineOperationResult EngineService::load(
         options.n_gpu_layers.value_or(impl_->config.n_gpu_layers);
     engine_config.check_tensors = impl_->config.check_tensors;
     engine_config.load_timeout_ms = impl_->config.load_timeout_ms;
+    if (options.tensor_split) {
+        engine_config.tensor_split = *options.tensor_split;
+    }
+    if (options.split_mode) {
+        engine_config.split_mode = *options.split_mode;
+    }
     engine_config.n_ctx = options.n_ctx.value_or(impl_->config.n_ctx);
     engine_config.n_batch =
         options.n_batch.value_or(impl_->config.n_batch);
@@ -714,6 +720,8 @@ EngineOperationResult EngineService::load(
             impl_->loaded_options.kv_cache_type = engine_config.kv_cache_type;
         }
         impl_->loaded_options.operator_load = options.operator_load;
+        impl_->loaded_options.tensor_split = options.tensor_split;
+        impl_->loaded_options.split_mode = options.split_mode;
         impl_->loaded_metadata = std::move(metadata);
         std::lock_guard<std::mutex> metrics_lock(impl_->metrics_mutex);
         ++impl_->models_loaded_total;

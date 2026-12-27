@@ -1481,6 +1481,38 @@ bool read_engine_runtime_options(const json& body, EngineLoadOptions& options,
         }
         options.use_mmap = body.at("useMmap").get<bool>();
     }
+    if (body.contains("splitMode") && !body.at("splitMode").is_null()) {
+        if (!body.at("splitMode").is_number_integer()) {
+            error = "'splitMode' must be an integer (-1 default, 0..3)";
+            return false;
+        }
+        const auto value = body.at("splitMode").get<std::int64_t>();
+        if (value < -1 || value > 3) {
+            error = "'splitMode' must be -1 or 0..3";
+            return false;
+        }
+        options.split_mode = static_cast<std::int32_t>(value);
+    }
+    if (body.contains("tensorSplit") && !body.at("tensorSplit").is_null()) {
+        if (!body.at("tensorSplit").is_array()) {
+            error = "'tensorSplit' must be an array of numbers";
+            return false;
+        }
+        std::vector<float> values;
+        for (const auto& item : body.at("tensorSplit")) {
+            if (!item.is_number()) {
+                error = "'tensorSplit' must contain only numbers";
+                return false;
+            }
+            const double value = item.get<double>();
+            if (!std::isfinite(value) || value < 0.0) {
+                error = "'tensorSplit' values must be finite and non-negative";
+                return false;
+            }
+            values.push_back(static_cast<float>(value));
+        }
+        options.tensor_split = std::move(values);
+    }
     if (body.contains("kvCacheType") && !body.at("kvCacheType").is_null()) {
         if (!body.at("kvCacheType").is_string()) {
             error = "'kvCacheType' must be a string";
@@ -4749,8 +4781,8 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     }
 
     const std::vector<std::string> unsupported_fields = {
-        "path", "plan_id", "tensorSplit", "numa",
-        "placementPolicy", "splitMode", "overrideTensor",
+        "path", "plan_id", "numa",
+        "placementPolicy", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
         "enableReasoning", "mmprojPath", "advanced", "slotPlan"};
     for (const auto& field : unsupported_fields) {
@@ -4866,6 +4898,12 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     if (requested.kv_cache_type) {
         effective.kv_cache_type = *requested.kv_cache_type;
     }
+    if (requested.tensor_split) {
+        effective.tensor_split = *requested.tensor_split;
+    }
+    if (requested.split_mode) {
+        effective.split_mode = *requested.split_mode;
+    }
     if (requested.operator_load) {
         if (!effective.operator_load) {
             effective.operator_load = EngineOperatorLoadOptions{};
@@ -4910,6 +4948,12 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     if (effective.kv_cache_type) {
         applied["kvCacheType"] = *effective.kv_cache_type;
     }
+    if (effective.tensor_split) {
+        applied["tensorSplit"] = *effective.tensor_split;
+    }
+    if (effective.split_mode) {
+        applied["splitMode"] = *effective.split_mode;
+    }
     if (effective.operator_load) {
         const json operator_json = operator_load_json(*effective.operator_load);
         if (!operator_json.empty()) applied["operatorLoad"] = operator_json;
@@ -4952,8 +4996,8 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     }
 
     const std::vector<std::string> unsupported_fields = {
-        "plan_id", "tensorSplit", "numa",
-        "placementPolicy", "splitMode", "overrideTensor",
+        "plan_id", "numa",
+        "placementPolicy", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
         "enableReasoning", "mmprojPath", "advanced", "slotPlan"};
     for (const auto& field : unsupported_fields) {
@@ -5079,6 +5123,12 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     }
     if (options.kv_cache_type) {
         applied["kvCacheType"] = *options.kv_cache_type;
+    }
+    if (options.tensor_split) {
+        applied["tensorSplit"] = *options.tensor_split;
+    }
+    if (options.split_mode) {
+        applied["splitMode"] = *options.split_mode;
     }
     if (options.operator_load) {
         const json operator_json = operator_load_json(*options.operator_load);

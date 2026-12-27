@@ -155,7 +155,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
-| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`, and MoE `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`); `501` other load fields; `400` invalid/MoE-on-dense/MTP-enable/MoE-cache-share-without-cache; `404`/`409`/`500`/`503` errors |
+| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`, `splitMode`, `tensorSplit`, and MoE `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`); `501` other load fields; `400` invalid/MoE-on-dense/MTP-enable/MoE-cache-share-without-cache; `404`/`409`/`500`/`503` errors |
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
@@ -169,7 +169,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files` (no static catalog mutation) |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); `404` unknown `request_id`; `501` `cancel_load`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
-| `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
+| `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`/`splitMode`/`tensorSplit`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string, `options.temperature`/`top_k`/`top_p`/`seed`, `grammar` (explicit GBNF), and `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages/sampling or tools without a model template; `501` format/template overrides; `409` model conflict; `503` engine unavailable |
 | `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, `temperature`/`top_p`/`seed` (native `top_k`), output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, `tools`/`tool_choice`/`parallel_tool_calls`, and `response_format` (`text`, `json_object`, `json_schema`); JSON-schema grammar constrains generation; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a template, invalid sampling or invalid response_format; `501` response_format with tools/functions/function_call; `400`/`409`/`503` errors |
@@ -1152,6 +1152,11 @@ Service semantics:
   context and `differs_from_effective`, and explicitly reports
   `memory: {error: "native memory-fit planner unavailable"}`. There are no
   model profiles, profile overrides, KV plan or memory-fit verdict yet.
+- **Multi-GPU split controls.** `/api/models/load-with-params` and reload accept
+  `splitMode` (-1 default, 0 none, 1 layer, 2 row, 3 tensor) and `tensorSplit`
+  (non-negative finite numbers) and pass them to llama.cpp model params.
+  `applied` echoes both. Actual multi-GPU offload is not exercised on the
+  single-GPU stand.
 - **Operator-load visibility.** Loaded model cards expose `operator_load`,
   `operator_load_planned`, and `operator_load_applied` from the stored load
   options (native currently stores the same requested/applied values), in

@@ -46,6 +46,8 @@ struct LlamaEngineConfig {
     std::uint64_t moe_cache_size_bytes = 0;
     float moe_cache_cpu_share = 0.0f;
     std::uint32_t load_timeout_ms = 0;
+    std::vector<float> tensor_split;
+    std::int32_t split_mode = -1;
 
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round the effective context/batch values; metadata()

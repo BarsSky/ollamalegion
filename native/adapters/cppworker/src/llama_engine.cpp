@@ -375,6 +375,17 @@ bool LlamaEngine::load(std::string& error) {
                                                    : LLAMA_LOAD_MODE_NONE;
     }
     model_params.check_tensors = config_.check_tensors;
+    if (!config_.tensor_split.empty()) {
+        model_params.tensor_split = config_.tensor_split.data();
+    }
+    if (config_.split_mode >= 0) {
+        if (config_.split_mode > 3) {
+            error = "splitMode must be -1, 0, 1, 2 or 3";
+            return false;
+        }
+        model_params.split_mode =
+            static_cast<llama_split_mode>(config_.split_mode);
+    }
     LoadProgressState load_progress{std::chrono::steady_clock::now(),
                                     config_.load_timeout_ms, false};
     if (config_.load_timeout_ms > 0) {

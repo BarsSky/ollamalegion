@@ -1078,6 +1078,8 @@ void test_available_engine(const std::string& model_path,
                               {"flashAttn", 0},
                               {"useMmap", true},
                               {"kvCacheType", "f16"},
+                              {"splitMode", 0},
+                              {"tensorSplit", json::array({1.0})},
                               {"operatorLoad", json{{"nCpuMoe", 0},
                                                      {"moeCacheMib", 0},
                                                      {"mtp", false}}}},
@@ -1092,8 +1094,10 @@ void test_available_engine(const std::string& model_path,
     const json applied_params = loaded_params.at("applied");
     check(applied_params.at("flashAttn") == 0 &&
               applied_params.at("useMmap") == true &&
-              applied_params.at("kvCacheType") == "f16",
-          "load-with-params must apply flashAttn/useMmap/kvCacheType");
+              applied_params.at("kvCacheType") == "f16" &&
+              applied_params.at("splitMode") == 0 &&
+              applied_params.at("tensorSplit").at(0) == 1.0,
+          "load-with-params must apply flashAttn/useMmap/kvCacheType/split fields");
     response = call(router, http::verb::get, "/api/show?name=tiny");
     expect_status(response, http::status::ok,
                   "GET /api/show after load-with-params");

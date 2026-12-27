@@ -17,6 +17,8 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native `splitMode`/`tensorSplit` on load-with-params/reload, mapped to
+  llama.cpp model params; route test included.
 - Native loaded model cards expose `operator_load`,
   `operator_load_planned`, `operator_load_applied` (requested=applied); route
   test included.

@@ -522,6 +522,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Ollama `format`: `/api/chat` and `/api/generate` accept `"json"` or a
   JSON schema and attach it as grammar; route tests constrain tiny output to
   `true`. No prompt-side JSON instruction/fence stripping.
+- [x] Multi-GPU split controls: load-with-params/reload accept `splitMode`
+  (-1 default, 0..3) and non-negative `tensorSplit`, apply llama.cpp model
+  params, echo applied; route test loads tiny with splitMode=0/tensorSplit=[1].
+  Actual multi-GPU behavior not exercised.
 - [x] Operator-load model-card visibility: `/api/models`, `/api/model`, and
   `/api/v1/cppworker/config/runtime` expose `operator_load`,
   `operator_load_planned`, and `operator_load_applied` from stored load

@@ -562,8 +562,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `estimatedFit`, `rpcRecommended`, budget and warnings. Pure algorithm tests
   cover dense, ample-budget, tight-budget and no-budget cases. Manual smoke
   against Qwen4-35B-A3B metadata with 6600/38000 MiB returned nCpuMoe=40,
-  estimatedFit=false, rpcRecommended=true. Automatic free-memory probing and
-  MTP recommendation remain absent.
+  estimatedFit=false, rpcRecommended=true. Automatic free-memory probing was
+  then added: advisor probes system RAM and ggml GPU free memory when the
+  request does not override the budget; CUDA-build smoke against Qwen4 metadata
+  reported freeVramMb≈7113/freeRamMb≈36778 and nCpuMoe=40. MTP recommendation
+  remains absent.
 - [x] RPC link probe: `GET /api/rpc-link-probe?bytes=` returns deterministic
   binary payload (64 KiB..64 MiB clamp, default 8 MiB); route test covers
   payload/content-type/cache-control and invalid bytes. This is a probe only;

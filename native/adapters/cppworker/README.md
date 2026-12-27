@@ -1126,11 +1126,12 @@ Service semantics:
   expert / KV / overhead demand and returns `recommendedOperatorLoad`
   (`nCpuMoe`, `moeCacheMib: 0`), `estimatedFit`, `rpcRecommended`, reason,
   warnings and budget fields. Dense models return `estimated=true` with the
-  not-a-MoE reason. Without a budget the MoE response stays descriptive and
-  omits a recommendation. Automatic local free-memory probing (Go environment
-  profile) is not implemented; the budget must be supplied by the caller.
-  `operatorLoad` for MoE cache / nCpuMoe is accepted by load/reload; MTP and
-  automatic advisor budget probing remain unimplemented.
+  not-a-MoE reason. Without an explicit override the endpoint probes free
+  system RAM (Windows/Linux) and free GPU memory through llama.cpp's ggml
+  devices; builds without a GPU or with unavailable probe data fall back to a
+  descriptive/no-recommendation response. `operatorLoad` for MoE cache /
+  nCpuMoe is accepted by load/reload; MTP and full memfit equivalence remain
+  unimplemented.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
   for link/throughput probes. It does not create an RPC backend, link, or
   `rpc-server` session; those remain out of scope.

@@ -158,7 +158,7 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   data-driven special-token filter, GGUF capability cards in model-dir
   inventory, `/api/model`, `/api/models/effective`, read-only config/runtime,
   `/api/rpc-link-probe`,
-  operator-load advice (budget override) и `/v1/completions`
+  operator-load advice (auto/override budget) и `/v1/completions`
   (non-stream/SSE), embeddings routes (`/api/embed`, `/api/embeddings`,
   `/v1/embeddings`), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, model-dir inventory,

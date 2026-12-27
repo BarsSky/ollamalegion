@@ -21,6 +21,9 @@
   applied before grammar/temperature; route test redirects greedy token choice.
 - Native Ollama `/api/generate` and `/api/chat` explicit `grammar` GBNF field
   wired to the sampler; route tests constrain tiny output to `true`.
+- Operator-load advisor automatic free-memory probing (system RAM + ggml GPU
+  memory) with explicit budget override; CUDA-build Qwen4 metadata smoke
+  returned nCpuMoe=40 and estimate/RPC warnings.
 - Native operator-load advisor budget override (`freeVramMb`/`freeRamMb`) with
   conservative MoE nCpuMoe recommendation, estimatedFit/RPC/budget/warnings;
   pure helper tests and Qwen4 MoE metadata smoke included.

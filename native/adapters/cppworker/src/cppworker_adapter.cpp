@@ -8,6 +8,11 @@
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
 #include "gguf.h"
+#include "ggml-backend.h"
+#endif
+
+#if defined(_WIN32)
+#include <windows.h>
 #endif
 
 extern "C" {
@@ -27,6 +32,7 @@ extern "C" {
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <exception>
 #include <limits>
 #include <map>
@@ -1215,6 +1221,59 @@ bool read_openai_stream_usage(const json& body, bool& include_usage,
         include_usage = stream_options.at("include_usage").get<bool>();
     }
     return true;
+}
+
+std::uint64_t detect_free_ram_bytes() {
+#if defined(_WIN32)
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    if (!GlobalMemoryStatusEx(&status)) return 0;
+    return static_cast<std::uint64_t>(status.ullAvailPhys);
+#else
+    std::ifstream input("/proc/meminfo");
+    std::string line;
+    while (std::getline(input, line)) {
+        const std::string prefix = "MemAvailable:";
+        if (line.rfind(prefix, 0) != 0) continue;
+        try {
+            std::size_t pos = prefix.size();
+            while (pos < line.size() &&
+                   std::isspace(static_cast<unsigned char>(line[pos]))) {
+                ++pos;
+            }
+            std::size_t end = 0;
+            const unsigned long long kb =
+                std::stoull(line.substr(pos), &end, 10);
+            return static_cast<std::uint64_t>(kb) * 1024ull;
+        } catch (...) {
+            return 0;
+        }
+    }
+    return 0;
+#endif
+}
+
+std::uint64_t detect_free_vram_bytes() {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    static std::once_flag backend_load_once;
+    std::call_once(backend_load_once, [] { ggml_backend_load_all(); });
+    std::uint64_t total = 0;
+    const std::size_t count = ggml_backend_dev_count();
+    for (std::size_t i = 0; i < count; ++i) {
+        ggml_backend_dev_t device = ggml_backend_dev_get(i);
+        if (device == nullptr ||
+            ggml_backend_dev_type(device) != GGML_BACKEND_DEVICE_TYPE_GPU) {
+            continue;
+        }
+        std::size_t free_bytes = 0;
+        std::size_t total_bytes = 0;
+        ggml_backend_dev_memory(device, &free_bytes, &total_bytes);
+        total += free_bytes;
+    }
+    return total;
+#else
+    return 0;
+#endif
 }
 
 bool read_ollama_format_schema(const json& body, std::string& schema,
@@ -4026,6 +4085,13 @@ Response CppWorkerAdapter::handle_operator_load_advice(
     };
     read_budget("freeVramMb", free_vram_mb);
     read_budget("freeRamMb", free_ram_mb);
+    constexpr std::uint64_t kAdvisorMiB = 1024ull * 1024ull;
+    if (free_vram_mb == 0) {
+        free_vram_mb = detect_free_vram_bytes() / kAdvisorMiB;
+    }
+    if (free_ram_mb == 0) {
+        free_ram_mb = detect_free_ram_bytes() / kAdvisorMiB;
+    }
     const EngineModelListResult list = engine_service_->list_models();
     const EngineModelInfo* found = nullptr;
     if (list.status == EngineServiceStatus::ok) {

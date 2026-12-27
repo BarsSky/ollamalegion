@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Tags parity details: `/api/tags` now includes stable path/name/size
+  SHA-256 digest and GGUF `details` (format/family/families/parameter_size/
+  quantization_level); route test checks digest/details.
 - [x] Link bench: `GET/POST /api/v1/cppworker/link-bench` reports bytes,
   duration and MB/s using a worker-runtime request-read timestamp; route test
   covers GET contract and POST throughput response.

@@ -382,6 +382,15 @@ void test_available_engine(const std::string& model_path,
     }
     check(found_tiny && found_eos && found_broken,
           "/api/tags must include tiny, tiny-eos and broken");
+    for (const auto& model :
+         parse_json(response, "/api/tags details").at("models")) {
+        if (model.at("name") != "tiny") continue;
+        check(model.at("digest").get<std::string>().rfind("sha256:", 0) == 0 &&
+                  model.at("details").at("format") == "gguf" &&
+                  model.at("details").at("quantization_level").is_string() &&
+                  model.at("details").at("parameter_size").is_string(),
+              "/api/tags must expose digest and GGUF details");
+    }
     check(response.body().find(model_path) == std::string::npos,
           "/api/tags must not expose the local model path");
     check_no_token_leak(response, "GET /api/tags before load");

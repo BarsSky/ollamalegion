@@ -3651,7 +3651,50 @@ Response CppWorkerAdapter::handle_tags(const Request&) const {
         };
         if (entry.has_size) {
             item["size"] = entry.size_bytes;
+            item["digest"] = model_digest(entry.path, entry.name,
+                                          entry.size_bytes);
         }
+        std::string architecture;
+        std::string parameter_size = "unknown";
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+        const GgufCapabilities tags_caps =
+            read_gguf_capabilities(entry.path);
+        if (tags_caps.has_capabilities) {
+            architecture = tags_caps.architecture;
+            if (!tags_caps.size_label.empty()) {
+                parameter_size = tags_caps.size_label;
+            }
+        }
+#endif
+        if (architecture.empty()) {
+            const EngineShowResult shown =
+                engine_service_->show(entry.name);
+            if (shown.status == EngineServiceStatus::ok) {
+                if (shown.has_metadata) {
+                    architecture = shown.metadata.architecture;
+                }
+                if (shown.has_size && shown.size_bytes > 0 &&
+                    !item.contains("size")) {
+                    item["size"] = shown.size_bytes;
+                    item["digest"] =
+                        model_digest(entry.path, entry.name,
+                                     shown.size_bytes);
+                }
+            }
+        }
+        json details = {
+            {"format", "gguf"},
+            {"parameter_size", parameter_size},
+            {"quantization_level",
+             quantization_from_path(entry.path).empty()
+                 ? std::string("unknown")
+                 : quantization_from_path(entry.path)},
+        };
+        if (!architecture.empty()) {
+            details["family"] = architecture;
+            details["families"] = json::array({architecture});
+        }
+        item["details"] = std::move(details);
         models.push_back(std::move(item));
     }
     return ok_json(json{{"models", std::move(models)}});

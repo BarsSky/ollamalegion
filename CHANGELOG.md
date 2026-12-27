@@ -1,3 +1,14 @@
+## [Unreleased — R1187: dense regression Qwen3-4B, 2026-12-27]
+
+- Qwen3-4B (nextn=0) на r1184: `operatorLoad.mtp=true` отклонён 400
+  `model has no MTP layer (nextn_predict_layers=0)`; MTP helper не создан.
+- Обычная загрузка без MTP прошла, nonstream-inference вернул `Jupiter`,
+  `stop`. Это подтверждает и capability-отказ, и отсутствие регрессии dense.
+- На старом baseline r1134 тот же MTP-запрос был принят (фича ещё не
+  содержала validation); production baseline нужно поднимать на r1184 после
+  закрытия Qwen4/MTP, а не оставлять r1134.
+- Артефакт: `dist/qwen38-mtp/qwen3-4b-mtp-negative.json`.
+
 ## [Unreleased — R1186: cancel одного из N=4 MTP-слотов, 2026-12-27]
 
 - Qwen3.8 r1184, `parallel=4`, четыре streaming-запроса; один (seq 1) отменён

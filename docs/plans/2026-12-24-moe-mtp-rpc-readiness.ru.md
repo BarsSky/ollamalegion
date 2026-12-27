@@ -1077,9 +1077,14 @@ R1186: cancel одного из четырёх MTP-слотов (seq 1 чере�
 дошли до `stop`, ошибок MTP/декода нет, все сессии штатно unregistered.
 Артефакт `dist/qwen38-mtp/qwen38-mtp-n4-cancel.json`.
 
+R1187: dense regression Qwen3-4B на r1184: `operatorLoad.mtp=true` даёт
+400 `model has no MTP layer (nextn_predict_layers=0)`; обычная загрузка и
+inference (`Jupiter`) работают. Старый r1134 этот MTP-запрос принимал, т.е.
+production baseline после закрытия нужно поднимать на r1184.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
-prefill/begin; gate выключен; cancel одного слота и reasoning-fallback
-ещё не проверены; Qwen4 RPC + parallel и Qwen4 slotPlan ещё не проверялись.
+prefill/begin; gate выключен; reasoning-fallback в параллельном MTP ещё не
+проверен; Qwen4 RPC + parallel и Qwen4 slotPlan ещё не проверялись.
 
 ### P3 handoff (R1176)
 

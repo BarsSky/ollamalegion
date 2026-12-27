@@ -1063,6 +1063,8 @@ EngineGenerateResult EngineService::generate(
     options.frequency_penalty = request.frequency_penalty;
     options.presence_penalty = request.presence_penalty;
     options.repeat_last_n = request.repeat_last_n;
+    options.min_p = request.min_p;
+    options.typical_p = request.typical_p;
     const std::uint32_t timeout_ms = impl_->config.generation_timeout_ms;
     std::shared_ptr<std::atomic<bool>> timed_out;
     if (request.cancelled || timeout_ms > 0) {

@@ -1377,6 +1377,10 @@ Scheduling and validation:
   produced reasoning and prompt_eval_count=30). Models without an embedded
   template keep the direct `llama_chat_apply_template`/manual fallback, where
   prompt-side enable_thinking is unavailable and reasoning is only hidden.
+- **Distribution filters.** Ollama options and OpenAI request fields accept
+  `min_p` and `typical_p` in [0,1]; `typical_p` is applied before top_p and
+  `min_p` after top_p, both before temperature. With no temperature the greedy
+  fallback still selects the highest remaining token.
 - **Sampling penalties.** Ollama and OpenAI surfaces accept `repeat_penalty`,
   `frequency_penalty`, `presence_penalty`, and `repeat_last_n`; the values feed
   `llama_sampler_init_penalties` after logit bias and before grammar/temperature.

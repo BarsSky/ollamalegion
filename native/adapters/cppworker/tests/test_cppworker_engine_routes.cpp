@@ -491,6 +491,22 @@ void test_available_engine(const std::string& model_path,
                          json{{"model", "tiny"},
                               {"prompt", "a"},
                               {"stream", false},
+                              {"max_tokens", 2},
+                              {"options", json{{"min_p", 0.5},
+                                               {"typical_p", 0.9}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate min_p/typical_p");
+    expect_error(
+        post_json(router, "/api/generate",
+                  json{{"model", "tiny"},
+                       {"prompt", "a"},
+                       {"options", json{{"min_p", 2.0}}}}),
+        http::status::bad_request, "POST /api/generate invalid min_p");
+
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
                               {"max_tokens", 1},
                               {"logit_bias",
                                json{{"0", -100}, {"1", 100}}}});

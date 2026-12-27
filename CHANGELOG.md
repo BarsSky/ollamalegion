@@ -20,6 +20,8 @@
 - Native loaded model cards expose `operator_load`,
   `operator_load_planned`, `operator_load_applied` (requested=applied); route
   test included.
+- Native distribution filters: `min_p` and `typical_p` on Ollama/OpenAI
+  sampling paths; invalid values return 400.
 - Native sampling penalties: `repeat_penalty`/`frequency_penalty`/
   `presence_penalty`/`repeat_last_n` through llama penalties sampler; route
   test verifies repeated-token penalty.

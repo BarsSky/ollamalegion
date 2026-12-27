@@ -130,7 +130,7 @@ Latest Go-worker changes are captured in
 [R1118 §0.1](../../plans/2026-12-24-cpp-worker-network.ru.md):
 
 - **OperatorLoad/capability:** operator-only `moeCacheMib`, `moeCacheCpuShare`,
-  explicit `grammar`, `format`, `logit_bias`, sampling penalties and
+  explicit `grammar`, `format`, `logit_bias`, sampling penalties/min_p/typical_p and
   operator_load model-card fields for Ollama; native:
   nCpuMoe/moeCache are applied, split-shard paths
   normalize to the first shard, inventory groups split parts and sums sizes,

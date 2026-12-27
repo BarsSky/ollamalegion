@@ -958,10 +958,13 @@ LlamaGenerationResult LlamaEngine::generate(
          *options.frequency_penalty != 0.0) ||
         (options.presence_penalty.has_value() &&
          *options.presence_penalty != 0.0);
+    const bool has_distribution_filters =
+        (options.min_p.has_value() && *options.min_p > 0.0) ||
+        (options.typical_p.has_value() && *options.typical_p > 0.0);
     const bool use_policy_sampler =
         (options.temperature.has_value() && *options.temperature > 0.0) ||
         !options.grammar.empty() || !options.logit_bias.empty() ||
-        has_penalties;
+        has_penalties || has_distribution_filters;
     if (use_policy_sampler) {
         llama_sampler* chain = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
@@ -1020,11 +1023,23 @@ LlamaGenerationResult LlamaEngine::generate(
                 llama_sampler_chain_add(
                     sampler.get(), llama_sampler_init_top_k(options.top_k));
             }
+            if (options.typical_p.has_value() && *options.typical_p > 0.0) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_typical(
+                        static_cast<float>(*options.typical_p), 1));
+            }
             if (options.top_p.has_value()) {
                 llama_sampler_chain_add(
                     sampler.get(),
                     llama_sampler_init_top_p(
                         static_cast<float>(*options.top_p), 1));
+            }
+            if (options.min_p.has_value() && *options.min_p > 0.0) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_min_p(
+                        static_cast<float>(*options.min_p), 1));
             }
             llama_sampler_chain_add(
                 sampler.get(),

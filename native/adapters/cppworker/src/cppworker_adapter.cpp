@@ -650,6 +650,8 @@ struct SamplingPenalties {
     std::optional<double> frequency_penalty;
     std::optional<double> presence_penalty;
     std::optional<std::int32_t> repeat_last_n;
+    std::optional<double> min_p;
+    std::optional<double> typical_p;
 };
 
 bool read_sampling_repeat_last_n(const json& object,
@@ -690,7 +692,11 @@ bool read_sampling_penalties(const json& object, SamplingPenalties& out,
                               out.frequency_penalty, -100.0, 100.0, error) ||
         !read_sampling_number(object, "presence_penalty",
                               out.presence_penalty, -100.0, 100.0, error) ||
-        !read_sampling_repeat_last_n(object, out.repeat_last_n, error)) {
+        !read_sampling_repeat_last_n(object, out.repeat_last_n, error) ||
+        !read_sampling_number(object, "min_p", out.min_p, 0.0, 1.0,
+                              error) ||
+        !read_sampling_number(object, "typical_p", out.typical_p, 0.0, 1.0,
+                              error)) {
         return false;
     }
     return true;
@@ -5390,6 +5396,8 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.frequency_penalty = penalties.frequency_penalty;
     engine_request.presence_penalty = penalties.presence_penalty;
     engine_request.repeat_last_n = penalties.repeat_last_n;
+    engine_request.min_p = penalties.min_p;
+    engine_request.typical_p = penalties.typical_p;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -5575,6 +5583,8 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.frequency_penalty = penalties.frequency_penalty;
     engine_request.presence_penalty = penalties.presence_penalty;
     engine_request.repeat_last_n = penalties.repeat_last_n;
+    engine_request.min_p = penalties.min_p;
+    engine_request.typical_p = penalties.typical_p;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -5773,6 +5783,8 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.frequency_penalty = penalties.frequency_penalty;
     engine_request.presence_penalty = penalties.presence_penalty;
     engine_request.repeat_last_n = penalties.repeat_last_n;
+    engine_request.min_p = penalties.min_p;
+    engine_request.typical_p = penalties.typical_p;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -5962,6 +5974,8 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.frequency_penalty = penalties.frequency_penalty;
     engine_request.presence_penalty = penalties.presence_penalty;
     engine_request.repeat_last_n = penalties.repeat_last_n;
+    engine_request.min_p = penalties.min_p;
+    engine_request.typical_p = penalties.typical_p;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);

@@ -157,6 +157,8 @@ struct LlamaGenerationOptions {
     std::optional<double> frequency_penalty;
     std::optional<double> presence_penalty;
     std::optional<std::int32_t> repeat_last_n;
+    std::optional<double> min_p;
+    std::optional<double> typical_p;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

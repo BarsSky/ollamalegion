@@ -221,6 +221,8 @@ struct EngineGenerateRequest {
     std::optional<double> frequency_penalty;
     std::optional<double> presence_penalty;
     std::optional<std::int32_t> repeat_last_n;
+    std::optional<double> min_p;
+    std::optional<double> typical_p;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

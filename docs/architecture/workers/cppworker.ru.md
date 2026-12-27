@@ -14,7 +14,8 @@ calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory и activity snapshots уже есть;
 timeout, слоты, RPC, MoE/MTP и полный model lifecycle ещё не подключены.
 MSVC CUDA/Vulkan engine builds и standalone tiny-GGUF smoke (2026-12-27)
-выполнены. Добавлен минимальный
+выполнены; полные CTest 8/8 в обеих GPU-сборках и Qwen3-4B chat smoke прошли.
+Добавлен минимальный
 standalone composition root `ol_cppworker` (CLI/env host/port/token, каталог
 моделей, engine options; default CTest 4/4 MinGW). **2026-12-27:**
 проведена сверка с последними изменениями Go-воркера; parity baseline — §6.1

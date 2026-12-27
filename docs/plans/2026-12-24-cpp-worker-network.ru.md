@@ -431,7 +431,15 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] CUDA/Vulkan пересобраны с `LLAMA_BUILD_COMMON=ON` после common/stop
   изменений: target `ol_cppworker`; Qwen3.8 CUDA think=false/true сохраняет
   prompt-side thinking; Qwen3-4B Vulkan отдаёт чистый `Hi!` при max_tokens=4
-  (частичный `<|im` не утекает). Полные GPU test-suites не выполнялись.
+  (частичный `<|im` не утекает).
+- [x] 2026-12-27 GPU verification after tool/special-token/GGUF-capability
+  changes: `ol_cppworker` и `ol_cppworker_llama_smoke` пересобраны в
+  `build-llama-cuda-msvc` и `build-llama-vulkan-msvc`; полные CTest
+  **8/8** в обеих сборках (adapter/reasoning/cli/registration/llama_smoke/
+  engine/routes/async), CUDA0/Vulkan0 RTX 3070, `gpu_offload_supported=true`;
+  Qwen3-4B `/api/chat` на обеих сборках с `--n-gpu-layers -1` вернул `Hi!`,
+  `done_reason=stop`, `eval_count=2`. GPU-тесты используют tiny/CPU fixtures;
+  отдельные GPU-compute тесты моделей не добавлены.
 - [x] Generation activity observability: `GET /api/infer/active`,
   `GET /api/infer/users`, `GET /api/models/active-queries` (active+queued,
   optional model filter); gated test проверяет active/queued distinction,

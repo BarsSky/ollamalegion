@@ -805,6 +805,24 @@ therefore needs the system Vulkan loader and the NVIDIA ICD/driver, plus the
 normal MSVC runtime/OpenMP redistribution; the Vulkan SDK is a build-time
 requirement. The smoke was not run with a model path.
 
+### Latest GPU verification (2026-12-27)
+
+After the tool-call, R1124/R1126 special-token and GGUF-capability changes,
+both MSVC GPU builds were rebuilt:
+
+- `build-llama-cuda-msvc` (CUDA 13.3.33, arch 86) and
+  `build-llama-vulkan-msvc` (Vulkan SDK 1.4.328.1);
+- full `ctest` in both builds: **8/8 passed**
+  (adapter, reasoning, cli, registration, llama_smoke, engine, routes, async);
+- `llama_smoke` reported CUDA0 / Vulkan0 (RTX 3070),
+  `gpu_offload_supported=true`, one GPU device;
+- Qwen3-4B `/api/chat` with `--n-gpu-layers -1` returned `Hi!`,
+  `done_reason=stop`, `eval_count=2` on both builds.
+  The test suite uses tiny/CPU fixtures plus the device-visibility smoke;
+  there is no GPU-compute model test in CTest yet.
+
+The MinGW+Vulkan combination is rejected by CMake
+(`OL_CPPWORKER_LLAMA_VULKAN supports MSVC only`) and was not built.
 The MinGW+Vulkan combination is rejected by CMake
 (`OL_CPPWORKER_LLAMA_VULKAN supports MSVC only`) and was not built.
 

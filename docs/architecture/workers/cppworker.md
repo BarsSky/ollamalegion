@@ -14,7 +14,8 @@ calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory and activity snapshots exist;
 timeout, slots, RPC, MoE/MTP and full model lifecycle are not wired yet. The
 MSVC CUDA/Vulkan engine builds and standalone tiny-GGUF smoke passed
-(2026-12-27). A minimal
+(2026-12-27); full CTest 8/8 in both GPU builds and Qwen3-4B chat smoke passed.
+A minimal
 standalone
 `ol_cppworker` composition root exists (CLI/env host/port/token, model catalog,
 engine options; default CTest 4/4 MinGW). **2026-12-27:** latest

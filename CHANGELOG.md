@@ -1,5 +1,9 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Windows MSVC CUDA and Vulkan builds rebuilt after the latest native
+  tool/special-token/capability changes; full CTest passed 8/8 in both, GPU
+  visibility smokes reported CUDA0/Vulkan0 (RTX 3070), and Qwen3-4B chat
+  returned `Hi!` on both builds.
 - Native GGUF capability metadata in `/api/models/files` and
   `/api/models/refresh` (engine-enabled builds): cached `capabilities` with
   nLayers/architecture/reasoning/moe/mtpModel, optional maxContext/expert/nextn

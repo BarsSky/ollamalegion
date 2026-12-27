@@ -3,20 +3,29 @@
 #include "engine_service.hpp"
 #include "generation_scheduler.hpp"
 
+extern "C" {
+#include "sha256/sha256.h"
+}
+
 #include <nlohmann/json.hpp>
 
 #include <boost/beast/http.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <ctime>
 #include <exception>
 #include <limits>
 #include <mutex>
 #include <optional>
+#include <regex>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace ol::adapters::cppworker {
 
@@ -536,10 +545,10 @@ bool parse_json_object(const std::string& raw, json& out, std::string& error) {
     return true;
 }
 
-std::string utc_timestamp() {
+std::string utc_timestamp_offset(std::time_t offset_seconds) {
     static std::mutex clock_mutex;
     std::lock_guard<std::mutex> lock(clock_mutex);
-    const std::time_t now = std::time(nullptr);
+    const std::time_t now = std::time(nullptr) + offset_seconds;
     std::tm utc{};
 #if defined(_MSC_VER)
     if (gmtime_s(&utc, &now) != 0) {
@@ -556,6 +565,119 @@ std::string utc_timestamp() {
     if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc) == 0) {
         return {};
     }
+    return buffer;
+}
+
+std::string utc_timestamp() {
+    return utc_timestamp_offset(0);
+}
+
+std::string hex_bytes(const unsigned char* data, std::size_t size) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(size * 2);
+    for (std::size_t i = 0; i < size; ++i) {
+        out.push_back(kHex[(data[i] >> 4) & 0x0f]);
+        out.push_back(kHex[data[i] & 0x0f]);
+    }
+    return out;
+}
+
+std::string model_digest(const std::string& path, const std::string& name,
+                         std::uint64_t size_bytes) {
+    if (path.empty() && name.empty()) return {};
+    sha256_t hash;
+    sha256_init(&hash);
+    sha256_update(&hash, reinterpret_cast<const unsigned char*>(path.data()),
+                  path.size());
+    const unsigned char separator = 0;
+    sha256_update(&hash, &separator, 1);
+    sha256_update(&hash, reinterpret_cast<const unsigned char*>(name.data()),
+                  name.size());
+    sha256_update(&hash, &separator, 1);
+    const std::string size_text = std::to_string(size_bytes);
+    sha256_update(&hash,
+                  reinterpret_cast<const unsigned char*>(size_text.data()),
+                  size_text.size());
+    unsigned char digest[SHA256_DIGEST_SIZE] = {};
+    sha256_final(&hash, digest);
+    return "sha256:" + hex_bytes(digest, sizeof(digest));
+}
+
+std::string quantization_from_path(const std::string& path) {
+    if (path.empty()) return {};
+    std::string base = path;
+    const std::size_t slash = base.find_last_of("/\\");
+    if (slash != std::string::npos) base = base.substr(slash + 1);
+    if (base.size() >= 5) {
+        std::string lower = base;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower.substr(lower.size() - 5) == ".gguf") base.resize(base.size() - 5);
+    }
+    if (base.empty()) return {};
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t dash = base.find('-', start);
+        parts.push_back(base.substr(start, dash == std::string::npos
+                                               ? std::string::npos
+                                               : dash - start));
+        if (dash == std::string::npos) break;
+        start = dash + 1;
+    }
+    static const std::regex standard(
+        R"(^(I?Q)(\d+)(_(K_[SML]|K|0|1|S|M|L|XS|XXS))?$)");
+    static const std::regex compressed(
+        R"(^(I?Q)(\d+)(KM|KS|KL|0|1|S|M|L|XS|XXS|K)$)");
+    static const std::regex float_quant(R"(^(F|BF|FP)(\d+)$)");
+    const std::size_t n = parts.size();
+    std::vector<std::string> candidates;
+    if (n >= 3) {
+        candidates.push_back(parts[n - 3] + "_" + parts[n - 2] + "_" + parts[n - 1]);
+        candidates.push_back(parts[n - 3] + parts[n - 2] + parts[n - 1]);
+    }
+    if (n >= 2) {
+        candidates.push_back(parts[n - 2] + "_" + parts[n - 1]);
+        candidates.push_back(parts[n - 2] + parts[n - 1]);
+    }
+    candidates.push_back(parts[n - 1]);
+    for (const auto& candidate : candidates) {
+        std::string upper = candidate;
+        std::transform(upper.begin(), upper.end(), upper.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        std::smatch match;
+        if (std::regex_match(upper, match, float_quant)) {
+            return match[1].str() == "FP" ? "F" + match[2].str()
+                                          : match[1].str() + match[2].str();
+        }
+        if (std::regex_match(upper, match, standard)) {
+            return match[1].str() + match[2].str() + match[3].str();
+        }
+        if (std::regex_match(upper, match, compressed)) {
+            const std::string prefix = match[1].str();
+            const std::string bits = match[2].str();
+            const std::string suffix = match[3].str();
+            if (suffix == "KM") return prefix + bits + "_K_M";
+            if (suffix == "KS") return prefix + bits + "_K_S";
+            if (suffix == "KL") return prefix + bits + "_K_L";
+            if (suffix == "K") return prefix + bits + "_K";
+            if (suffix == "XS" || suffix == "XXS") return prefix + bits + "_" + suffix;
+            return prefix + bits + "_" + suffix;
+        }
+    }
+    return {};
+}
+
+std::string parameter_size_string(std::uint32_t n_layers,
+                                  std::uint32_t n_embd) {
+    if (n_layers == 0 || n_embd == 0) return "unknown";
+    const double billions =
+        12.0 * static_cast<double>(n_layers) * static_cast<double>(n_embd) *
+        static_cast<double>(n_embd) / 1.0e9;
+    if (billions < 0.05) return "unknown";
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.1fB", billions);
     return buffer;
 }
 
@@ -692,6 +814,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/v1/models", [this](const Request& request) {
         return handle_v1_models(request);
     });
+    router.get("/api/ps", [this](const Request& request) {
+        return handle_ps(request);
+    });
     router.add_dispatch(http::verb::post, "/api/generate",
                         [this](const Request& request) {
                             return handle_generate_dispatch(request);
@@ -827,6 +952,7 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
             {"n_batch", result.metadata.n_batch},
             {"n_ubatch", result.metadata.n_ubatch},
             {"n_seq_max", result.metadata.n_seq_max},
+            {"architecture", result.metadata.architecture},
             {"model_description", result.metadata.model_description},
         };
     }
@@ -887,6 +1013,65 @@ Response CppWorkerAdapter::handle_v1_models(const Request&) const {
         });
     }
     return ok_json(json{{"object", "list"}, {"data", data}});
+}
+
+Response CppWorkerAdapter::handle_ps(const Request&) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    const EngineModelListResult result = engine_service_->list_models();
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to list models");
+    }
+    json models = json::array();
+    for (const auto& entry : result.models) {
+        if (!entry.loaded) continue;
+        const EngineShowResult show = engine_service_->show(entry.name);
+        const bool has_meta = show.status == EngineServiceStatus::ok &&
+                              show.has_metadata;
+        const std::string architecture =
+            has_meta && !show.metadata.architecture.empty()
+                ? show.metadata.architecture
+                : std::string("unknown");
+        const std::string quantization = quantization_from_path(entry.path);
+        const std::uint64_t size_bytes = entry.has_size ? entry.size_bytes : 0;
+        std::uint64_t size_vram = 0;
+        if (has_meta && show.metadata.n_layer > 0 && size_bytes > 0) {
+            std::int64_t gpu_layers = config_.engine.n_gpu_layers;
+            if (gpu_layers < 0) gpu_layers = show.metadata.n_layer;
+            if (gpu_layers > static_cast<std::int64_t>(show.metadata.n_layer)) {
+                gpu_layers = show.metadata.n_layer;
+            }
+            if (gpu_layers > 0) {
+                size_vram = static_cast<std::uint64_t>(
+                    static_cast<double>(size_bytes) *
+                    (static_cast<double>(gpu_layers) /
+                     static_cast<double>(show.metadata.n_layer)));
+            }
+        }
+        json item = {
+            {"name", entry.name},
+            {"model", entry.name},
+            {"size", size_bytes},
+            {"size_vram", size_vram},
+            {"digest", model_digest(entry.path, entry.name, size_bytes)},
+            {"expires_at", utc_timestamp_offset(300)},
+            {"details",
+             json{{"format", "gguf"},
+                  {"family", architecture},
+                  {"families", json::array({architecture})},
+                  {"parameter_size",
+                   has_meta ? parameter_size_string(show.metadata.n_layer,
+                                                    show.metadata.n_embd)
+                            : std::string("unknown")},
+                  {"quantization_level",
+                   quantization.empty() ? std::string("unknown") : quantization}}},
+        };
+        models.push_back(std::move(item));
+    }
+    return ok_json(json{{"models", models}});
 }
 
 Response CppWorkerAdapter::handle_load_model(const Request& request) {

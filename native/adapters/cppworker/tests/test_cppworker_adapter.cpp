@@ -327,6 +327,8 @@ void test_config_state_and_direct_routes() {
                                "default GET /api/models");
     expect_engine_unavailable(Request{http::verb::get, "/v1/models", 11},
                                "default GET /v1/models");
+    expect_engine_unavailable(Request{http::verb::get, "/api/ps", 11},
+                               "default GET /api/ps");
     expect_engine_unavailable(Request{http::verb::get, "/api/show", 11},
                                "default GET /api/show");
     expect_engine_unavailable(Request{http::verb::post, "/api/generate", 11},

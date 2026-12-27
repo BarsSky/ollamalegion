@@ -297,6 +297,13 @@ bool LlamaEngine::load(std::string& error) {
     metadata.n_ubatch = n_ubatch;
     metadata.n_seq_max = n_seq_max;
 
+    char architecture[128] = {};
+    const std::int32_t architecture_size = llama_model_meta_val_str(
+        model, "general.architecture", architecture, sizeof(architecture));
+    if (architecture_size > 0) {
+        metadata.architecture = architecture;
+    }
+
     char description[512] = {};
     const std::int32_t desc_size =
         llama_model_desc(model, description, sizeof(description));

@@ -1,3 +1,16 @@
+## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
+
+- Native C++ cppworker: standalone `ol_cppworker` with explicit CLI/env
+  host/port/token/model-catalog/engine options; loaded-only `GET /api/models`,
+  `GET /api/ps`, `GET /v1/models` (Go digest formula, GGUF architecture,
+  parameter size/quantization, weights-only `size_vram`); architecture
+  metadata from llama.cpp.
+- Native scheduler now releases its single worker slot before posting a
+  non-stream AsyncResponse completion, removing a spurious 429 race between
+  consecutive requests; route test repeated 10/10 after the fix.
+- Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
+  standalone tiny-GGUF load/generate/unload smoke.
+
 ## [Unreleased — R1203: backend exclusion P4 client inventory filters, 2026-12-27]
 
 - Client-facing inventory paths skip disabled backends: llama.cpp `handlePS`,

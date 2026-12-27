@@ -70,6 +70,7 @@ add_library(ol_cppworker_adapter STATIC
     src/cppworker_adapter.cpp
     src/engine_service.cpp
     src/generation_scheduler.cpp
+    src/sha256/sha256.cpp
 )
 target_include_directories(ol_cppworker_adapter PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"

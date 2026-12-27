@@ -57,6 +57,7 @@ struct LlamaEngineMetadata {
     std::uint32_t n_batch = 0;
     std::uint32_t n_ubatch = 0;
     std::uint32_t n_seq_max = 0;
+    std::string architecture;
     std::string model_description;
 };
 

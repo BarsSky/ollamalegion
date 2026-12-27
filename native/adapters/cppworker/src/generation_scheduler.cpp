@@ -337,6 +337,17 @@ void GenerationScheduler::run() {
                                       "generation failed");
             }
 
+            // The engine work is complete before the HTTP completion callback
+            // runs. Release the worker slot before posting that completion:
+            // otherwise a client that immediately issues the next request can
+            // observe outstanding_=1 and get a spurious 429 queue-full even
+            // though engine generation already returned. The callback only
+            // transports the already-built response and does not use the engine.
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                --outstanding_;
+            }
+            cv_.notify_all();
             try {
                 if (job.done) {
                     job.done(std::move(response));
@@ -344,6 +355,7 @@ void GenerationScheduler::run() {
             } catch (...) {
                 // A completion callback must not terminate the worker.
             }
+            continue;
         }
 
         {

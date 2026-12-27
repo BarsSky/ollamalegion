@@ -73,6 +73,7 @@ EngineModelMetadata to_metadata(const LlamaEngineMetadata& metadata) {
     result.n_batch = metadata.n_batch;
     result.n_ubatch = metadata.n_ubatch;
     result.n_seq_max = metadata.n_seq_max;
+    result.architecture = metadata.architecture;
     result.model_description = metadata.model_description;
     return result;
 }

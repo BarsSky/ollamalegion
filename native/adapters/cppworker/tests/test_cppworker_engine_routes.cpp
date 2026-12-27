@@ -342,6 +342,21 @@ void test_available_engine(const std::string& model_path,
               openai_models.at("data").at(0).at("id") == "tiny",
           "/v1/models must expose the loaded model list");
 
+    response = call(router, http::verb::get, "/api/ps");
+    expect_status(response, http::status::ok, "GET /api/ps loaded");
+    const json ps_models = parse_json(response, "GET /api/ps loaded");
+    check(ps_models.at("models").size() == 1 &&
+              ps_models.at("models").at(0).at("name") == "tiny",
+          "/api/ps must list loaded models");
+    check(ps_models.at("models").at(0).at("size") == 52064,
+          "/api/ps must report file size");
+    check(ps_models.at("models").at(0).at("digest").is_string() &&
+              ps_models.at("models").at(0).at("digest").get<std::string>().rfind(
+                  "sha256:", 0) == 0,
+          "/api/ps digest must use sha256");
+    check(ps_models.at("models").at(0).at("details").at("family") == "llama",
+          "/api/ps must report GGUF architecture");
+
     response = call(router, http::verb::get, "/api/show?name=tiny");
     expect_status(response, http::status::ok, "GET /api/show loaded");
     show = parse_json(response, "GET /api/show loaded");

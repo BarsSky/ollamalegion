@@ -140,8 +140,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 - **Protocol/chat (R1124/R1126):** data-driven `<SPECIAL_n>`, `/rpc-server/log`
   summary, профиль/reasoning-default вместо model-specific env, единый chat
   parser; R1123 usage/counts доходит до call-ledger балансера.
-- **Native status:** Stage 2b; loaded-only минимальные `/api/models` и
-  `/v1/models` уже есть; нет `/api/info`/`/api/ps`, chat/OpenAI chat,
+- **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
+  `/api/ps` и `/v1/models` уже есть; нет `/api/info`, chat/OpenAI chat,
   cancel/timeout, multi-slot/slotPlan, RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 

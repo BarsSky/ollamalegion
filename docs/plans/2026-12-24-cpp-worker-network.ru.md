@@ -18,8 +18,9 @@ Go-воркера + C ABI-моста. **2026-12-27:** проведена све�
 изменениями Go-воркера; native parity-требования — §0.1. Добавлен минимальный
 standalone composition root `ol_cppworker` (CLI/env host/port/token, model
 catalog, engine options); default CTest 3/3 MinGW; MSVC engine-enabled
-`ol_cppworker` и `ol_cppworker_llama_routes` собраны, route test прошёл;
-полный opt-in suite не перезапускался.
+`ol_cppworker` и `ol_cppworker_llama_routes` собраны, route test прошёл
+(10/10 повторных прогонов после исправления race в scheduler); полный
+opt-in suite не перезапускался.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в
@@ -78,10 +79,11 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   сторона балансера, не Cline-эвристика в core.
 - **Текущий native baseline (по README):** Stage 2b NDJSON streaming для
   `/api/generate` на одном worker; `/api/tags`, минимальный `/api/show`,
-  `/api/models/load|unload`, loaded-only `/api/models` и `/v1/models` (минимальные
-  поля без полной Go memory/fit/operator-семантики); нет `/api/info`/`/api/ps`,
-  chat/OpenAI chat, cancel/timeout, multi-slot, RPC, MoE/MTP, полного model
-  lifecycle.
+  `/api/models/load|unload`, loaded-only `/api/models`, `/api/ps` (digest,
+  architecture, parameter size/quantization, weights-only `size_vram`) и
+  `/v1/models` (минимальные поля без полной Go memory/fit/operator-семантики);
+  нет `/api/info`, chat/OpenAI chat, cancel/timeout, multi-slot, RPC, MoE/MTP,
+  полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -310,10 +312,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   и 503 для `/api/tags`/load проверены. Полный Go config/identity/logs не
   реализован; opt-in engine build частично проверен (routes test/standalone).
 - [x] Loaded-only `GET /api/models` (`models`,`count`, name/state/size/default/
-  loaded_at) и `GET /v1/models` (OpenAI list for loaded models); MinGW default
-  CTest 3/3, MSVC opt-in route test и standalone smoke с tiny GGUF прошли.
-  Полные Go memory/fit/operator/model-lifecycle поля и `/api/info`/`/api/ps`
-  ещё не реализованы.
+  loaded_at), `GET /api/ps` (digest formula Go, architecture/parameter size/
+  quantization, weights-only `size_vram`, expires_at) и `GET /v1/models`;
+  MinGW default CTest 3/3, MSVC opt-in route test и standalone smoke с tiny
+  GGUF прошли. Полные Go memory/fit/operator/model-lifecycle поля и `/api/info`
+  ещё не реализованы; `size_vram` пока не учитывает KV/buffer reserve.
 - [ ] Streaming chat/OpenAI/SSE, cancel по disconnect, таймауты, usage и
   OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.

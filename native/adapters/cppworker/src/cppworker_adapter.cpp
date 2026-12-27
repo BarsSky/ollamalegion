@@ -796,6 +796,36 @@ std::string parameter_size_string(std::uint32_t n_layers,
     return buffer;
 }
 
+struct TextStats {
+    std::uint64_t chars = 0;
+    std::uint64_t tokens = 0;
+};
+
+TextStats estimate_text_stats(const std::string& text) {
+    std::uint64_t chars = 0;
+    std::uint64_t compressible = 0;
+    for (std::size_t i = 0; i < text.size();) {
+        const unsigned char byte = static_cast<unsigned char>(text[i]);
+        std::size_t width = 1;
+        if (byte >= 0xF0) width = 4;
+        else if (byte >= 0xE0) width = 3;
+        else if (byte >= 0xC0) width = 2;
+        if (i + width > text.size()) width = 1;
+        ++chars;
+        if (width == 1 && byte < 0x80) {
+            if ((byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z') ||
+                (byte >= 'a' && byte <= 'z')) {
+                ++compressible;
+            }
+        }
+        i += width;
+    }
+    const std::uint64_t uncompressible = chars - compressible;
+    const std::uint64_t estimated =
+        (compressible + 1) / 2 + uncompressible;
+    return TextStats{chars, estimated};
+}
+
 void stream_generate_response(EngineService& engine_service,
                               const EngineGenerateRequest& request,
                               StreamSink sink) {
@@ -1238,6 +1268,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 auth.wrap([this](const Request& request) {
                     return handle_reload_model(request);
                 }));
+    router.post("/api/tokenize", auth.wrap([this](const Request& request) {
+        return handle_tokenize(request);
+    }));
     router.post("/api/models/unload",
                 auth.wrap([this](const Request& request) {
                     return handle_unload_model(request);
@@ -1616,6 +1649,136 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         {"name", result.name},
         {"model", result.name},
     });
+}
+
+Response CppWorkerAdapter::handle_tokenize(const Request& request) {
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string model;
+    bool has_model = false;
+    if (!read_string_field(body, "model", has_model, model, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!has_model || model.empty()) {
+        return error_response(http::status::bad_request,
+                              "'model' is required and must not be empty");
+    }
+    std::string text;
+    bool has_text = false;
+    if (!read_string_field(body, "text", has_text, text, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+
+    struct InputMessage {
+        std::string role;
+        std::string content;
+    };
+    std::vector<InputMessage> messages;
+    if (body.contains("messages")) {
+        if (!body.at("messages").is_array()) {
+            return error_response(http::status::bad_request,
+                                  "'messages' must be an array");
+        }
+        for (std::size_t i = 0; i < body.at("messages").size(); ++i) {
+            const auto& item = body.at("messages").at(i);
+            if (!item.is_object()) {
+                return error_response(http::status::bad_request,
+                                      "messages[" + std::to_string(i) +
+                                          "] must be an object");
+            }
+            std::string role;
+            std::string content;
+            if (item.contains("role")) {
+                if (!item.at("role").is_string()) {
+                    return error_response(http::status::bad_request,
+                                          "messages[" + std::to_string(i) +
+                                              "].role must be a string");
+                }
+                role = item.at("role").get<std::string>();
+            }
+            if (item.contains("content")) {
+                if (!item.at("content").is_string()) {
+                    return error_response(http::status::bad_request,
+                                          "messages[" + std::to_string(i) +
+                                              "].content must be a string");
+                }
+                content = item.at("content").get<std::string>();
+            }
+            messages.push_back(InputMessage{std::move(role), std::move(content)});
+        }
+    }
+    if ((!has_text || text.empty()) && messages.empty()) {
+        return error_response(
+            http::status::bad_request,
+            "nothing to tokenize: pass \"text\" or \"messages\"");
+    }
+
+    const EngineServiceHealth health = engine_service_->health();
+    const bool model_loaded =
+        health.available && health.loaded && health.loaded_model == model;
+    bool exact_all = true;
+    const auto count_one = [&](const std::string& value) -> TextStats {
+        if (value.empty()) return TextStats{};
+        TextStats stats = estimate_text_stats(value);
+        if (model_loaded) {
+            const EngineTokenizeResult tokenized =
+                engine_service_->tokenize(model, value);
+            if (tokenized.status == EngineServiceStatus::ok &&
+                tokenized.token_count > 0) {
+                stats.tokens = tokenized.token_count;
+                return stats;
+            }
+            exact_all = false;
+            return stats;
+        }
+        exact_all = false;
+        return stats;
+    };
+
+    TextStats total;
+    if (has_text && !text.empty()) {
+        total = count_one(text);
+    }
+    json message_results = json::array();
+    if (!messages.empty()) {
+        TextStats aggregate;
+        for (const auto& message : messages) {
+            const TextStats stats = count_one(message.content);
+            aggregate.chars += stats.chars;
+            aggregate.tokens += stats.tokens;
+            message_results.push_back(json{{"role", message.role},
+                                            {"tokens", stats.tokens},
+                                            {"chars", stats.chars}});
+        }
+        total = aggregate;
+    }
+
+    std::string notice =
+        "chat template, tools[] and the system preamble are NOT applied — "
+        "these are the tokens of the given strings only";
+    if (!exact_all) {
+        const char* why =
+            model_loaded
+                ? "tokenizer returned no usable count (multilingual or broken vocab): "
+                  "this is a conservative heuristic, not the model tokenizer"
+                : "model is not loaded: the real tokenizer is unavailable, this is "
+                  "a conservative heuristic (load the model first via POST /api/models/load)";
+        notice += "; ";
+        notice += why;
+    }
+    json out = {
+        {"model", model},
+        {"tokens", total.tokens},
+        {"chars", total.chars},
+        {"model_loaded", model_loaded},
+        {"source", exact_all ? "tokenizer" : "estimate"},
+        {"notice", notice},
+    };
+    if (!messages.empty()) out["messages"] = message_results;
+    return ok_json(out);
 }
 
 Response CppWorkerAdapter::handle_reload_model(const Request& request) {

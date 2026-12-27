@@ -366,6 +366,24 @@ void test_config_state_and_direct_routes() {
     expect_engine_unavailable(
         authenticated_request(http::verb::post, "/api/models/unload"),
         "default POST /api/models/unload");
+    Request tokenize_request{
+        http::verb::post, "/api/tokenize", 11};
+    tokenize_request.set(http::field::authorization,
+                         std::string("Bearer ") + kTestToken);
+    tokenize_request.set(http::field::content_type, "application/json");
+    tokenize_request.body() = R"({"model":"tiny","text":"hello world"})";
+    tokenize_request.prepare_payload();
+    const Response tokenized = router.handle(tokenize_request);
+    check(tokenized.result() == http::status::ok,
+          "default POST /api/tokenize must succeed with an estimate");
+    const json tokenized_body = parse_json(tokenized, "default tokenize");
+    check(tokenized_body.at("source") == "estimate" &&
+              tokenized_body.at("model_loaded") == false &&
+              tokenized_body.at("tokens").get<std::uint64_t>() > 0,
+          "tokenize without an engine must label its heuristic estimate");
+    check(tokenized_body.at("notice").get<std::string>().find("template") !=
+              std::string::npos,
+          "tokenize notice must mention the template caveat");
 
     check(router.handle(Request{http::verb::post, "/api/models/load", 11})
                   .result() == http::status::unauthorized,

@@ -450,6 +450,16 @@ void test_available_engine(const std::string& model_path,
     expect_status(response, http::status::not_implemented,
                   "POST /v1/chat/completions tools must be explicit");
 
+    response = post_json(router, "/api/tokenize",
+                         json{{"model", "tiny"}, {"text", "a"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "POST /api/tokenize loaded");
+    const json tokenized = parse_json(response, "POST /api/tokenize loaded");
+    check(tokenized.at("source") == "tokenizer" &&
+              tokenized.at("model_loaded") == true &&
+              tokenized.at("tokens") == 2 && tokenized.at("chars") == 1,
+          "/api/tokenize must use the loaded model tokenizer");
+
     response = post_json(router, "/v1/completions",
                          json{{"model", "tiny"},
                               {"prompt", "a"},

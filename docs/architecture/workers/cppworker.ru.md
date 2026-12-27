@@ -144,9 +144,9 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 - **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
   `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, базовый
   текстовый `/api/chat`, `/v1/chat/completions`, `/v1/completions`
-  (non-stream/SSE), `load-with-params` и `reload` subset уже есть; нет полного
-  model lifecycle/profiles, tools/reasoning/parser, cancel/timeout,
-  multi-slot/slotPlan, RPC, MoE/MTP.
+  (non-stream/SSE), `load-with-params`/`reload` subsets и `/api/tokenize`
+  уже есть; нет полного model lifecycle/profiles, tools/reasoning/parser,
+  cancel/timeout, multi-slot/slotPlan, RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 
 ## 7. Открытые вопросы

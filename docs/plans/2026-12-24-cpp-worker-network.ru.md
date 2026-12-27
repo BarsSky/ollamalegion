@@ -88,8 +88,9 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/chat` (template/fallback, non-stream/NDJSON) и `/v1/chat/completions`
   (OpenAI JSON/SSE) и `/v1/completions` (text/SSE), а также
   `/api/models/load-with-params` (subset: gpuLayers/contextSize/contextPerSeq/
-  batchSize/parallel/nThreads) и `/api/models/reload` (тот же subset с
-  наследованием текущих параметров); нет tools/reasoning/structured parser,
+  batchSize/parallel/nThreads), `/api/models/reload` (тот же subset с
+  наследованием текущих параметров) и `/api/tokenize` (exact при loaded модели,
+  иначе labelled estimate); нет tools/reasoning/structured parser,
   cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
@@ -356,6 +357,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   применяет тот же subset overrides, unload+load; unsupported поля — `501`.
   MSVC route test (batchSize 8 → 16, show подтверждает) и MinGW default
   CTest 3/3 прошли. Полный registry/profiles/lazy ещё нет.
+- [x] `POST /api/tokenize` (auth): `text`/`messages`, loaded-model exact
+  `llama_tokenize` (add_special/parse_special true) и labelled conservative
+  estimate при отсутствии модели; MinGW default CTest 3/3 (estimate) и MSVC
+  route test (tokenizer, tokens=2 для `a`) прошли.
 - [ ] cancel по disconnect, таймауты, полный OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.
 

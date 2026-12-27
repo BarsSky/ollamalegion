@@ -85,6 +85,13 @@ struct EngineLoadOptions {
     std::optional<std::int32_t> n_threads_batch;
 };
 
+struct EngineTokenizeResult {
+    EngineServiceStatus status = EngineServiceStatus::failed;
+    std::string error;
+    std::string model;
+    std::uint32_t token_count = 0;
+};
+
 struct EngineOperationResult {
     EngineServiceStatus status = EngineServiceStatus::failed;
     std::string error;
@@ -162,6 +169,8 @@ public:
     // empty when no model is loaded.
     EngineLoadOptions loaded_load_options() const;
     EngineOperationResult unload(const std::string& requested_name);
+    EngineTokenizeResult tokenize(const std::string& requested_model,
+                                  const std::string& text);
     // Nonblocking preflight used by the async route before enqueueing. It
     // mirrors generate()'s availability/prompt/model/max-token/loaded-state
     // checks but does not take the operation mutex or run the engine.

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <limits>
 #include <mutex>
 #include <string>
 #include <system_error>
@@ -657,6 +658,77 @@ EngineGenerateResult EngineService::generate(
             result.done_reason = "stop";
             break;
     }
+    result.status = EngineServiceStatus::ok;
+    return result;
+#endif
+}
+
+EngineTokenizeResult EngineService::tokenize(
+    const std::string& requested_model, const std::string& text) {
+    EngineTokenizeResult result;
+    result.model = requested_model;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+    const std::string name =
+        requested_model.empty() ? impl_->default_model : requested_model;
+    if (name.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "model name is required";
+        return result;
+    }
+    if (find_model(impl_->models, name) == nullptr) {
+        result.status = EngineServiceStatus::not_found;
+        result.error = "model not found: " + name;
+        return result;
+    }
+    result.model = name;
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    result.status = EngineServiceStatus::unavailable;
+    result.error =
+        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+    return result;
+#else
+    std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+    std::string loaded_name;
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        if (impl_->loaded) loaded_name = impl_->loaded_name;
+    }
+    if (loaded_name.empty()) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "no model is loaded";
+        return result;
+    }
+    if (loaded_name != name) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "model '" + name + "' is not loaded (loaded: '" +
+                       loaded_name + "')";
+        return result;
+    }
+    if (!impl_->engine) {
+        result.status = EngineServiceStatus::failed;
+        result.error = "engine state is inconsistent (no engine instance)";
+        return result;
+    }
+    std::vector<std::int32_t> tokens;
+    std::string error;
+    const bool ok = impl_->engine->tokenize(
+        text, tokens, error,
+        LlamaTokenizeOptions{/*add_special=*/true, /*parse_special=*/true});
+    if (!ok) {
+        result.status = EngineServiceStatus::failed;
+        result.error = error.empty() ? "tokenization failed" : error;
+        return result;
+    }
+    if (tokens.size() > std::numeric_limits<std::uint32_t>::max()) {
+        result.status = EngineServiceStatus::failed;
+        result.error = "token count is too large";
+        return result;
+    }
+    result.token_count = static_cast<std::uint32_t>(tokens.size());
     result.status = EngineServiceStatus::ok;
     return result;
 #endif

@@ -1,4 +1,5 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
+#include "operator_load_advisor.hpp"
 
 #include "engine_service.hpp"
 #include "tool_call_parser.hpp"
@@ -2514,6 +2515,11 @@ struct GgufCapabilities {
     std::uint64_t expert_count = 0;
     std::uint64_t expert_used_count = 0;
     std::uint64_t nextn_predict_layers = 0;
+    std::uint64_t n_embd = 0;
+    std::uint64_t n_heads = 0;
+    std::uint64_t n_kv_heads = 0;
+    std::uint64_t key_length = 0;
+    std::uint64_t value_length = 0;
     std::string architecture;
     std::string size_label;
 };
@@ -2619,6 +2625,16 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
                        capabilities.expert_used_count);
         gguf_read_uint(context, prefix + "nextn_predict_layers",
                        capabilities.nextn_predict_layers);
+        gguf_read_uint(context, prefix + "embedding_length",
+                       capabilities.n_embd);
+        gguf_read_uint(context, prefix + "attention.head_count",
+                       capabilities.n_heads);
+        gguf_read_uint(context, prefix + "attention.head_count_kv",
+                       capabilities.n_kv_heads);
+        gguf_read_uint(context, prefix + "attention.key_length",
+                       capabilities.key_length);
+        gguf_read_uint(context, prefix + "attention.value_length",
+                       capabilities.value_length);
         capabilities.reasoning =
             architecture_reasoning_capability(capabilities.architecture);
         capabilities.has_capabilities = capabilities.n_layers > 0;
@@ -3990,6 +4006,26 @@ Response CppWorkerAdapter::handle_operator_load_advice(
     if (kv_cache_type.empty()) {
         query_parameter(request, "kvCacheType", kv_cache_type);
     }
+    std::uint64_t free_vram_mb = 0;
+    std::uint64_t free_ram_mb = 0;
+    auto read_budget = [&](const char* name, std::uint64_t& out) {
+        if (body.contains(name) && body.at(name).is_number_integer()) {
+            const auto value = body.at(name).get<std::int64_t>();
+            if (value >= 0) out = static_cast<std::uint64_t>(value);
+            return;
+        }
+        std::string text;
+        if (query_parameter(request, name, text) && !text.empty()) {
+            try {
+                const unsigned long long value = std::stoull(text, nullptr, 10);
+                out = static_cast<std::uint64_t>(value);
+            } catch (...) {
+                out = 0;
+            }
+        }
+    };
+    read_budget("freeVramMb", free_vram_mb);
+    read_budget("freeRamMb", free_ram_mb);
     const EngineModelListResult list = engine_service_->list_models();
     const EngineModelInfo* found = nullptr;
     if (list.status == EngineServiceStatus::ok) {
@@ -4012,31 +4048,64 @@ Response CppWorkerAdapter::handle_operator_load_advice(
     if (context_size == 0) context_size = config_.engine.n_ctx;
     if (gpu_layers == 0) gpu_layers = config_.engine.n_gpu_layers;
     const bool moe = caps.expert_count > 0;
+    OperatorAdvisorModel advisor_model;
+    advisor_model.moe = moe;
+    advisor_model.size_bytes = found->size_bytes;
+    advisor_model.n_layers = static_cast<std::uint32_t>(caps.n_layers);
+    advisor_model.n_heads = static_cast<std::uint32_t>(caps.n_heads);
+    advisor_model.n_kv_heads = static_cast<std::uint32_t>(caps.n_kv_heads);
+    advisor_model.key_length = static_cast<std::uint32_t>(caps.key_length);
+    advisor_model.value_length =
+        static_cast<std::uint32_t>(caps.value_length);
+    advisor_model.nextn_layers =
+        static_cast<std::uint32_t>(caps.nextn_predict_layers);
+    advisor_model.architecture = caps.architecture;
+    constexpr std::uint64_t kMiB = 1024ull * 1024ull;
+    OperatorAdvisorBudget advisor_budget;
+    advisor_budget.free_vram_bytes = free_vram_mb * kMiB;
+    advisor_budget.free_ram_bytes = free_ram_mb * kMiB;
+    const OperatorAdvisorRecommendation advice =
+        recommend_operator_load(advisor_model, advisor_budget, context_size,
+                                kv_cache_type, gpu_layers);
     json out = {
         {"model", found->name},
-        {"estimated", false},
+        {"estimated", advice.estimated},
         {"moe", moe},
         {"contextSize", context_size},
         {"kvCacheType", kv_cache_type},
         {"baseGpuLayers", gpu_layers},
-        {"recommendedGpuLayers", gpu_layers},
-        {"recommendedLoadMode", "auto"},
-        {"rpcRecommended", false},
-        {"estimatedFit", false},
+        {"recommendedGpuLayers", advice.recommended_gpu_layers},
+        {"recommendedLoadMode", advice.recommended_load_mode},
+        {"rpcRecommended", advice.rpc_recommended},
+        {"estimatedFit", advice.local_fit},
     };
     if (caps.expert_count > 0) out["expertCount"] = caps.expert_count;
     if (caps.nextn_predict_layers > 0) {
         out["mtpLayers"] = caps.nextn_predict_layers;
     }
     if (!caps.architecture.empty()) out["archType"] = caps.architecture;
-    if (!moe) {
-        out["reason"] = "not a MoE model; operatorLoad is not required";
-    } else {
+    if (!advice.reason.empty()) out["reason"] = advice.reason;
+    if (!advice.fit_reason.empty()) out["fitReason"] = advice.fit_reason;
+    if (!advice.warnings.empty()) out["warnings"] = advice.warnings;
+    if (!advice.budget.empty()) {
+        json budget_json = json::object();
+        for (const auto& [key, value] : advice.budget) {
+            budget_json[key] = value;
+        }
+        out["budget"] = std::move(budget_json);
+    }
+    if (advice.n_cpu_moe || advice.moe_cache_mib) {
+        json recommended = json::object();
+        if (advice.n_cpu_moe) recommended["nCpuMoe"] = *advice.n_cpu_moe;
+        if (advice.moe_cache_mib) {
+            recommended["moeCacheMib"] = *advice.moe_cache_mib;
+        }
+        out["recommendedOperatorLoad"] = std::move(recommended);
+    }
+    if (moe && !advice.estimated) {
         out["reason"] =
-            "native memory-fit budget is unavailable; no operatorLoad recommendation";
-        out["warnings"] = json::array(
-            {"memory-fit and RPC budget probing are not implemented; "
-             "recommendedOperatorLoad is omitted"});
+            "memory-fit budget is unavailable (provide freeVramMb/freeRamMb); "
+            "no operatorLoad recommendation";
     }
     return ok_json(out);
 #endif

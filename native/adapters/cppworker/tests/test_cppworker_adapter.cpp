@@ -1,4 +1,5 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
+#include "operator_load_advisor.hpp"
 
 #include "special_token_filter.hpp"
 #include "tool_call_parser.hpp"
@@ -787,6 +788,54 @@ void test_fallback_tool_calls() {
 }
 
 } // namespace
+
+void test_operator_load_advisor() {
+    using ol::adapters::cppworker::OperatorAdvisorBudget;
+    using ol::adapters::cppworker::OperatorAdvisorModel;
+    using ol::adapters::cppworker::recommend_operator_load;
+
+    OperatorAdvisorModel dense;
+    dense.moe = false;
+    dense.size_bytes = 1024ull * 1024ull * 1024ull;
+    dense.n_layers = 4;
+    OperatorAdvisorBudget budget{16ull * 1024ull * 1024ull * 1024ull,
+                                 32ull * 1024ull * 1024ull * 1024ull};
+    const auto dense_result =
+        recommend_operator_load(dense, budget, 2048, "f16", 0);
+    check(dense_result.estimated && dense_result.local_fit &&
+              !dense_result.n_cpu_moe.has_value() &&
+              dense_result.reason.find("MoE") != std::string::npos,
+          "advisor must mark dense models as not requiring operatorLoad");
+
+    OperatorAdvisorModel moe;
+    moe.moe = true;
+    moe.size_bytes = 4ull * 1024ull * 1024ull * 1024ull;
+    moe.n_layers = 10;
+    moe.n_heads = 32;
+    moe.n_kv_heads = 8;
+    moe.key_length = 64;
+    moe.value_length = 64;
+    const auto roomy =
+        recommend_operator_load(moe, budget, 2048, "f16", 0);
+    check(roomy.estimated && roomy.local_fit && roomy.n_cpu_moe &&
+              *roomy.n_cpu_moe == 0 && roomy.recommended_load_mode == "auto",
+          "advisor must choose GPU residency when the budget is ample");
+
+    OperatorAdvisorBudget tight{3500ull * 1024ull * 1024ull,
+                                8ull * 1024ull * 1024ull * 1024ull};
+    const auto tight_result =
+        recommend_operator_load(moe, tight, 2048, "f16", 0);
+    check(tight_result.estimated && tight_result.n_cpu_moe &&
+              *tight_result.n_cpu_moe > 0 &&
+              tight_result.recommended_load_mode == "none",
+          "advisor must recommend nCpuMoe when VRAM is tight");
+
+    const auto no_budget = recommend_operator_load(
+        moe, OperatorAdvisorBudget{}, 2048, "f16", 0);
+    check(!no_budget.estimated && !no_budget.local_fit &&
+              no_budget.warnings.size() == 1,
+          "advisor must stay degraded without a VRAM/RAM budget");
+}
 
 int main() {
     test_config_state_and_direct_routes();

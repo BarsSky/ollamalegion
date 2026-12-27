@@ -552,11 +552,18 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   cover zeros and rejection paths; actual MoE load was not exercised because no
   small MoE fixture is available. loadCapabilities now reports MoE cache/nCpuMoe
   availability for MoE models; MTP remains off.
-- [x] Operator-load advice surface (degraded): GET/POST
-  `/api/v1/cppworker/operator-load/advice` returns GGUF MoE/MTP facts and
-  context/gpu layers with `estimated=false`, `estimatedFit=false`, no
-  recommendation, and an explicit no-memory-fit reason; `operatorLoad` is still
-  rejected by load/reload until native operator settings are implemented.
+- [x] Operator-load advice surface (initial degraded): GET/POST
+  `/api/v1/cppworker/operator-load/advice` reports GGUF MoE/MTP facts and
+  context/gpu layers; without budget it stays descriptive and omits a
+  recommendation.
+- [x] Operator-load advisor budget override: advice accepts `freeVramMb` /
+  `freeRamMb` and uses a conservative trunk/expert/KV/overhead estimate to
+  return `recommendedOperatorLoad` (`nCpuMoe`, `moeCacheMib: 0`),
+  `estimatedFit`, `rpcRecommended`, budget and warnings. Pure algorithm tests
+  cover dense, ample-budget, tight-budget and no-budget cases. Manual smoke
+  against Qwen4-35B-A3B metadata with 6600/38000 MiB returned nCpuMoe=40,
+  estimatedFit=false, rpcRecommended=true. Automatic free-memory probing and
+  MTP recommendation remain absent.
 - [x] RPC link probe: `GET /api/rpc-link-probe?bytes=` returns deterministic
   binary payload (64 KiB..64 MiB clamp, default 8 MiB); route test covers
   payload/content-type/cache-control and invalid bytes. This is a probe only;

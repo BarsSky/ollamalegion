@@ -21,6 +21,9 @@
   applied before grammar/temperature; route test redirects greedy token choice.
 - Native Ollama `/api/generate` and `/api/chat` explicit `grammar` GBNF field
   wired to the sampler; route tests constrain tiny output to `true`.
+- Native operator-load advisor budget override (`freeVramMb`/`freeRamMb`) with
+  conservative MoE nCpuMoe recommendation, estimatedFit/RPC/budget/warnings;
+  pure helper tests and Qwen4 MoE metadata smoke included.
 - Native read-only `GET /api/v1/cppworker/config` and
   `/api/v1/cppworker/config/runtime`; loaded-model options/geometry and config
   subset are exposed without the API token.

@@ -962,13 +962,14 @@ void test_available_engine(const std::string& model_path,
     const json advice =
         parse_json(response, "GET operator-load advice");
     check(advice.at("model") == "tiny" &&
-              advice.at("estimated") == false &&
+              advice.at("estimated") == true &&
+              advice.at("estimatedFit") == true &&
               advice.at("moe") == false &&
               advice.at("contextSize") == 128 &&
               advice.at("kvCacheType") == "q8_0" &&
               advice.at("reason").get<std::string>().find("MoE") !=
                   std::string::npos,
-          "operator-load advice must report model facts and degraded status");
+          "operator-load advice must report dense model facts");
     expect_error(call(router, http::verb::get,
                       "/api/v1/cppworker/operator-load/advice"),
                  http::status::bad_request,

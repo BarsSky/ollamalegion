@@ -161,8 +161,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
 | `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU/prefix metrics are zero/omitted; `503` no worker |
 | `GET` | `/api/rpc-link-probe` | public | `200` `application/octet-stream` deterministic payload, `bytes` clamped to 64 KiB..64 MiB (default 8 MiB), `Cache-Control: no-store`; `400` invalid bytes |
-| `GET` | `/api/v1/cppworker/operator-load/advice` | public | `200` model MoE/MTP facts and request context/gpu layers with `estimated=false`, `estimatedFit=false`, no `recommendedOperatorLoad`, explicit degraded reason; `400` missing/invalid model, `404` no metadata |
-| `POST` | `/api/v1/cppworker/operator-load/advice` | public | same as GET with optional JSON `model`/`name`, `contextSize`, `gpuLayers`, `kvCacheType` overrides |
+| `GET` | `/api/v1/cppworker/operator-load/advice` | public | `200` MoE/MTP facts, context, optional `freeVramMb`/`freeRamMb`; with a budget for a MoE model returns `estimated=true`, `recommendedOperatorLoad`, `estimatedFit`/`rpcRecommended`, budget and warnings; dense returns `estimated=true` + not-MoE reason; no budget stays descriptive; `400` missing/invalid model, `404` no metadata |
+| `POST` | `/api/v1/cppworker/operator-load/advice` | public | same as GET with optional JSON `model`/`name`, `contextSize`, `gpuLayers`, `kvCacheType`, `freeVramMb`, `freeRamMb` overrides |
 | `GET` | `/metrics` | public | `200` Prometheus text exposition: totals, active counts, model labels, request count/tokens/cancelled, duration quantiles/sum/count |
 | `GET` | `/api/v1/cppworker/metrics` | public | same documented native identity/engine subset as `/api/info` |
 | `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
@@ -1120,11 +1120,17 @@ Service semantics:
   node/identity secrets); `/api/v1/cppworker/config/runtime` lists loaded
   models with applied options and GGUF geometry. `config/update` and
   `config/reload` are not implemented.
-- **Operator-load advice (degraded).** `/api/v1/cppworker/operator-load/advice`
-  reports MoE/MTP model facts and the requested context/gpu layers, but native
-  memory-fit/RPC budget probing is not implemented. It therefore returns
-  `estimated=false`, `estimatedFit=false`, omits `recommendedOperatorLoad`, and
-  explains why; `operatorLoad` itself is still not accepted by load/reload.
+- **Operator-load advisor.** `/api/v1/cppworker/operator-load/advice` reports
+  MoE/MTP model facts and accepts an explicit `freeVramMb`/`freeRamMb` budget
+  override (body or query). With a MoE model and budget it estimates trunk /
+  expert / KV / overhead demand and returns `recommendedOperatorLoad`
+  (`nCpuMoe`, `moeCacheMib: 0`), `estimatedFit`, `rpcRecommended`, reason,
+  warnings and budget fields. Dense models return `estimated=true` with the
+  not-a-MoE reason. Without a budget the MoE response stays descriptive and
+  omits a recommendation. Automatic local free-memory probing (Go environment
+  profile) is not implemented; the budget must be supplied by the caller.
+  `operatorLoad` for MoE cache / nCpuMoe is accepted by load/reload; MTP and
+  automatic advisor budget probing remain unimplemented.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
   for link/throughput probes. It does not create an RPC backend, link, or
   `rpc-server` session; those remain out of scope.

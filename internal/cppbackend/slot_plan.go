@@ -47,8 +47,9 @@ func NormalizeSlotPlanLoadOptsR1101(opts *LoadModelOpts) error {
 	// BatchedScheduler (n_parallel>=2 for multi-slot plans), while the MTP helper
 	// has no per-slot speculative state yet. Fail closed instead of silently
 	// loading a plan whose slots cannot use MTP safely.
-	if opts.OperatorLoad != nil && opts.OperatorLoad.MTP != nil && *opts.OperatorLoad.MTP {
-		return errors.New("slot plan: MTP is not supported with slotPlan/multi-dimensional slots yet")
+	if opts.OperatorLoad != nil && opts.OperatorLoad.MTP != nil && *opts.OperatorLoad.MTP &&
+		!MTPParallelEnabledR1177() {
+		return errors.New("slot plan: MTP is not supported with slotPlan/multi-dimensional slots until CPPWORKER_ENABLE_MTP_PARALLEL is enabled")
 	}
 	compiled, err := slotplan.Compile(opts.SlotPlan, slotplan.Limits{
 		MaxTotalCtx: slotPlanMaxNctxEnvR1101(),

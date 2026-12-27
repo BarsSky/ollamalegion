@@ -1,3 +1,12 @@
+## [Unreleased — R1181: MTP+slotPlan за gate, 2026-12-27]
+
+- `NormalizeSlotPlanLoadOptsR1101` допускает MTP+slotPlan только при
+  `CPPWORKER_ENABLE_MTP_PARALLEL=1`; по умолчанию остаётся fail-closed.
+- Capability reason больше не утверждает «single sequence / no slotPlan»,
+  когда параллельный gate включён.
+- Тест R1157 проверяет оба состояния (default reject, gate allow); live
+  MTP+slotPlan ещё не проверен.
+
 ## [Unreleased — R1180: sampling temperature в MTP-пути, 2026-12-27]
 
 - MTP-тик больше не требует `temperature <= 0`; target verify samples

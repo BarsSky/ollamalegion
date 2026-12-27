@@ -1092,6 +1092,11 @@ Service semantics:
   filtered by `?model=`). Counts include queued jobs; queued/active metadata is
   copied under the scheduler mutex. Requests without `X-Request-Id`/`X-User-Id`
   appear with empty identity fields.
+- **Split GGUF load path.** If a configured model path points at a later
+  shard (`*-00002-of-0000N.gguf`), load resolves the first matching shard in
+  the same directory before calling llama.cpp. Directory inventory still lists
+  shard files individually; grouping/reporting of split parts is not yet
+  implemented.
 - **Alias discovery.** At startup, `<name>.gguf.json` sidecars in `models_dir`
   with an existing `source` (including one-level alias chains) are added as
   configured model aliases; `/api/tags`/`/api/show`/load work through the alias,

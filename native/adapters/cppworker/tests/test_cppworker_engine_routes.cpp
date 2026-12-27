@@ -1080,6 +1080,37 @@ void test_engine_unavailable() {
                  "engine");
 }
 
+void test_split_path_normalization(const std::string& model_path) {
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path() /
+        ("ol-cppworker-split-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(temp_dir);
+    const std::filesystem::path first =
+        temp_dir / "split-00001-of-00002.gguf";
+    const std::filesystem::path second =
+        temp_dir / "split-00002-of-00002.gguf";
+    std::filesystem::copy_file(model_path, first);
+    { std::ofstream empty(second); }
+    CppWorkerConfig config = engine_config(model_path, model_path);
+    config.engine.models = {{"tiny-split", second.string()}};
+    config.engine.default_model = "tiny-split";
+    config.engine.models_dir = temp_dir.string();
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny-split"}},
+                                  bearer_headers());
+    expect_status(response, http::status::ok,
+                  "load second split shard through first-part normalization");
+    adapter.stop();
+    std::error_code error;
+    std::filesystem::remove_all(temp_dir, error);
+}
+
 void test_generation_timeout(const std::string& model_path,
                              const std::string& eos_path) {
     CppWorkerConfig config = engine_config(model_path, eos_path);
@@ -1177,6 +1208,7 @@ int main(int argc, char** argv) {
     test_no_default_model(model_path);
     test_engine_unavailable();
     test_generation_timeout(model_path, eos_path);
+    test_split_path_normalization(model_path);
     test_model_alias(model_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;

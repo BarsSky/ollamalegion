@@ -15,6 +15,9 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native split-GGUF load path normalization: later shard paths resolve to the
+  first matching shard; route test included. Inventory split grouping remains
+  open.
 - Native operatorLoad subset: nCpuMoe/moeCacheMib/moeCacheCpuShare accepted in
   load-with-params/reload, mapped to llama.cpp tensor overrides and MoE cache;
   MoE-on-dense and MTP enable are rejected. MoE loadCapabilities now reflect

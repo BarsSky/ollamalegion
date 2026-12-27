@@ -2,6 +2,7 @@
 
 #include "reasoning_parser.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <filesystem>
@@ -66,6 +67,66 @@ bool read_alias_sidecar(const std::filesystem::path& path, std::string& name,
         source = body.at("source").get<std::string>();
     }
     return !source.empty();
+}
+
+bool parse_split_gguf_name(const std::string& filename, std::string& prefix,
+                           int& part, int& total) {
+    if (!ends_with_ci(filename, ".gguf")) return false;
+    const std::string stem = filename.substr(0, filename.size() - 5);
+    const std::string marker = "-of-";
+    const std::size_t marker_pos = stem.rfind(marker);
+    if (marker_pos == std::string::npos || marker_pos < 6) return false;
+    if (stem.size() != marker_pos + marker.size() + 5) return false;
+    if (stem[marker_pos - 6] != '-') return false;
+    const std::string part_text = stem.substr(marker_pos - 5, 5);
+    const std::string total_text = stem.substr(marker_pos + marker.size(), 5);
+    for (const char c : part_text) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+    }
+    for (const char c : total_text) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+    }
+    part = std::stoi(part_text);
+    total = std::stoi(total_text);
+    if (part < 1 || total < 2 || part > total) return false;
+    prefix = stem.substr(0, marker_pos - 6);
+    return true;
+}
+
+std::string normalize_split_model_path(const std::string& path) {
+    const std::filesystem::path source(path);
+    std::string filename = source.filename().string();
+    std::string prefix;
+    int part = 0;
+    int total = 0;
+    if (!parse_split_gguf_name(filename, prefix, part, total) || part <= 1) {
+        return path;
+    }
+    std::filesystem::path directory = source.parent_path();
+    if (directory.empty()) directory = ".";
+    std::error_code error;
+    std::filesystem::directory_iterator iterator(directory, error);
+    if (error) return path;
+    std::vector<std::string> parts;
+    for (const auto& entry : iterator) {
+        if (!entry.is_regular_file(error) || error) {
+            error.clear();
+            continue;
+        }
+        std::string entry_prefix;
+        int entry_part = 0;
+        int entry_total = 0;
+        const std::string name = entry.path().filename().string();
+        if (!parse_split_gguf_name(name, entry_prefix, entry_part,
+                                   entry_total) ||
+            entry_prefix != prefix || entry_total != total) {
+            continue;
+        }
+        parts.push_back(name);
+    }
+    if (parts.empty()) return path;
+    std::sort(parts.begin(), parts.end());
+    return (directory / parts.front()).string();
 }
 
 std::string trim_gguf_suffix(std::string value) {
@@ -535,7 +596,7 @@ EngineOperationResult EngineService::load(
     }
 
     LlamaEngineConfig engine_config;
-    engine_config.model_path = model->path;
+    engine_config.model_path = normalize_split_model_path(model->path);
     engine_config.n_gpu_layers =
         options.n_gpu_layers.value_or(impl_->config.n_gpu_layers);
     engine_config.check_tensors = impl_->config.check_tensors;

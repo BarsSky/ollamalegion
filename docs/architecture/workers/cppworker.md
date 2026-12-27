@@ -130,7 +130,8 @@ Latest Go-worker changes are captured in
 [R1118 §0.1](../../plans/2026-12-24-cpp-worker-network.ru.md):
 
 - **OperatorLoad/capability:** operator-only `moeCacheMib`, `moeCacheCpuShare`,
-  `nCpuMoe`, `mtp`; native: nCpuMoe/moeCache are applied, MTP and advisor
+  `nCpuMoe`, `mtp`; native: nCpuMoe/moeCache are applied, split-shard paths
+  normalize to the first shard, while MTP and advisor
   memory-fit remain absent; `/api/models` — `operator_load`, requested/planned/applied,
   `load_capabilities`, expert/nextn metadata, `mtp_stats`; `/api/models/files`
   lazy-header capability; `/api/v1/cppworker/operator-load/advice` advisory

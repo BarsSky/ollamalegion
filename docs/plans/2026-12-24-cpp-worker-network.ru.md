@@ -515,6 +515,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `done_reason="timeout"`; timer starts at engine execution (queue wait
   excluded). Route test covers tiny generation timeout; load/queue timeout and
   `cancel_load` remain absent.
+- [x] Split GGUF load normalization: a configured later shard path resolves
+  to the first matching shard in the same directory before llama.cpp load;
+  route test uses a valid first copy plus an empty second shard and loads by
+  the second path. Inventory/size grouping of split parts remains open.
 - [x] OperatorLoad MoE subset: load-with-params/reload accept
   `operatorLoad.nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` (mtp=false) and map
   to llama.cpp tensor overrides / context MoE cache; MoE-on-dense, excessive

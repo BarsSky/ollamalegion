@@ -4408,15 +4408,67 @@ StreamResponse CppWorkerAdapter::handle_export_model(
     const auto range_header = request["Range"];
     const auto if_modified_header = request["If-Modified-Since"];
     const auto if_range_header = request["If-Range"];
+    const auto if_none_match_header = request["If-None-Match"];
+    const std::string selected_etag =
+        "\"" + std::to_string(selected.size) + "-" +
+        std::to_string(selected_modified) + "\"";
+    const auto etag_matches = [&](const std::string& header) {
+        if (header == "*") return true;
+        std::size_t start = 0;
+        while (start <= header.size()) {
+            const std::size_t comma = header.find(',', start);
+            std::string candidate =
+                header.substr(start, comma == std::string::npos
+                                        ? std::string::npos
+                                        : comma - start);
+            const auto first = candidate.find_first_not_of(" \t");
+            const auto last = candidate.find_last_not_of(" \t");
+            candidate = first == std::string::npos
+                            ? std::string()
+                            : candidate.substr(first, last - first + 1);
+            if (candidate.rfind("W/", 0) == 0) {
+                candidate = candidate.substr(2);
+            }
+            if (candidate == selected_etag) return true;
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+        return false;
+    };
+    if (range_header.empty() && !if_none_match_header.empty() &&
+        etag_matches(std::string(if_none_match_header.begin(),
+                                 if_none_match_header.end()))) {
+        StreamResponse not_modified;
+        not_modified.status = http::status::not_modified;
+        not_modified.content_type.clear();
+        not_modified.headers.emplace_back("Accept-Ranges", "bytes");
+        if (!selected_http_date.empty()) {
+            not_modified.headers.emplace_back("Last-Modified",
+                                              selected_http_date);
+        }
+        not_modified.headers.emplace_back("ETag", selected_etag);
+        not_modified.headers.emplace_back("X-Model-Filename", selected.name);
+        not_modified.headers.emplace_back("X-Model-SizeBytes",
+                                          std::to_string(selected.size));
+        not_modified.start = [](StreamWriter writer) { writer.finish(); };
+        return not_modified;
+    }
     bool honor_range = true;
     if (!range_header.empty() && !if_range_header.empty()) {
-        std::time_t if_range_time = 0;
-        if (!parse_http_date_value(
-                std::string(if_range_header.begin(), if_range_header.end()),
-                if_range_time) ||
-            selected_modified == 0 || selected_modified > if_range_time) {
-            honor_range = false;
+        bool matches = false;
+        const std::string if_range_text(if_range_header.begin(),
+                                       if_range_header.end());
+        if (if_range_text.rfind("\"", 0) == 0 ||
+            if_range_text.rfind("W/", 0) == 0) {
+            matches = etag_matches(if_range_text);
+        } else {
+            std::time_t if_range_time = 0;
+            matches =
+                parse_http_date_value(if_range_text, if_range_time) &&
+                selected_modified != 0 &&
+                selected_modified <= if_range_time;
         }
+        if (!matches) honor_range = false;
     }
     if (range_header.empty() && !if_modified_header.empty()) {
         std::time_t since = 0;
@@ -4433,6 +4485,7 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                 not_modified.headers.emplace_back("Last-Modified",
                                                   selected_http_date);
             }
+            not_modified.headers.emplace_back("ETag", selected_etag);
             not_modified.headers.emplace_back("X-Model-Filename",
                                               selected.name);
             not_modified.headers.emplace_back(
@@ -4515,6 +4568,7 @@ StreamResponse CppWorkerAdapter::handle_export_model(
         partial ? http::status::partial_content : http::status::ok;
     response.content_type = "application/octet-stream";
     response.headers.emplace_back("Accept-Ranges", "bytes");
+    response.headers.emplace_back("ETag", selected_etag);
     if (!selected_http_date.empty()) {
         response.headers.emplace_back("Last-Modified", selected_http_date);
     }

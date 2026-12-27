@@ -1088,6 +1088,31 @@ void test_export_endpoints(const std::string& model_path,
     check(stale_if_range_response.status == 200 &&
               stale_if_range_response.body == expected,
           "stale If-Range must return the full representation");
+    const std::string etag = header_value(export_response, "ETag");
+    check(!etag.empty(), "export must include an ETag header");
+    Headers if_none_match_headers = bearer_headers();
+    if_none_match_headers.emplace_back("If-None-Match", etag);
+    HttpResponse if_none_match_response = get(
+        port, "/api/models/export?name=tiny", if_none_match_headers, 5000);
+    check(if_none_match_response.status == 304 &&
+              if_none_match_response.body.empty(),
+          "matching If-None-Match must return 304 without a body");
+    Headers etag_range_headers = bearer_headers();
+    etag_range_headers.emplace_back("Range", "bytes=0-3");
+    etag_range_headers.emplace_back("If-Range", etag);
+    HttpResponse etag_range_response =
+        get(port, "/api/models/export?name=tiny", etag_range_headers, 5000);
+    check(etag_range_response.status == 206 &&
+              etag_range_response.body == expected.substr(0, 4),
+          "matching ETag If-Range must keep the partial response");
+    Headers stale_etag_headers = bearer_headers();
+    stale_etag_headers.emplace_back("Range", "bytes=0-3");
+    stale_etag_headers.emplace_back("If-Range", "\"stale\"");
+    HttpResponse stale_etag_response =
+        get(port, "/api/models/export?name=tiny", stale_etag_headers, 5000);
+    check(stale_etag_response.status == 200 &&
+              stale_etag_response.body == expected,
+          "stale ETag If-Range must return the full representation");
     const std::filesystem::path scratch_dir =
         std::filesystem::temp_directory_path() /
         ("cppworker-export-outside-" + std::to_string(std::time(nullptr)));

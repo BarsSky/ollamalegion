@@ -453,6 +453,13 @@ void test_available_engine(const std::string& model_path,
     expect_status(response, http::status::ok, "POST /api/show loaded");
     check(parse_json(response, "POST /api/show loaded").at("name") == "tiny",
           "POST /api/show must accept the Go request body");
+    check(parse_json(response, "POST /api/show loaded")
+                  .at("n_heads") == 4 &&
+              parse_json(response, "POST /api/show loaded")
+                  .at("capabilities").at("nLayers") == 1 &&
+              parse_json(response, "POST /api/show loaded")
+                  .contains("kvPlan"),
+          "/api/show must expose capabilities, geometry and flat KV plan");
 
     response = call(router, http::verb::get, "/api/models/files");
     expect_status(response, http::status::ok, "GET /api/models/files");

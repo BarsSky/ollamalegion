@@ -17,6 +17,8 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native `/api/show` exposes GGUF capabilities/loadCapabilities, geometry and
+  flat kvPlan; route test included.
 - Native model visibility sweep: geometry/KV plan in model files and runtime
   cards, split fields on loaded cards; route tests included.
 - Native non-stream client-disconnect cancellation: common runtime peek-reads

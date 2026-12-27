@@ -3391,6 +3391,13 @@ Response CppWorkerAdapter::handle_tags(const Request&) const {
     return ok_json(json{{"models", std::move(models)}});
 }
 
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+void append_gguf_geometry_fields(json& item, const GgufCapabilities& caps);
+void append_flat_kv_plan_fields(json& item, const GgufCapabilities& caps,
+                                std::uint32_t context,
+                                const std::string& kv_type);
+#endif
+
 Response CppWorkerAdapter::handle_show(const Request& request) const {
     Response unavailable;
     if (!require_engine(*engine_service_, unavailable)) {
@@ -3454,6 +3461,38 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
             {"model_description", result.metadata.model_description},
         };
     }
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            if (entry.name != result.name) continue;
+            const GgufCapabilities caps = read_gguf_capabilities(entry.path);
+            if (caps.has_capabilities) {
+                out["capabilities"] = gguf_capabilities_json(caps);
+                out["loadCapabilities"] = gguf_load_capabilities_json(caps);
+                append_gguf_geometry_fields(out, caps);
+                std::uint32_t context = 0;
+                if (result.has_metadata) {
+                    context = result.metadata.n_ctx;
+                } else if (caps.max_context > 0 &&
+                           caps.max_context <=
+                               std::numeric_limits<std::uint32_t>::max()) {
+                    context = static_cast<std::uint32_t>(caps.max_context);
+                }
+                std::string kv_type = "f16";
+                if (result.loaded) {
+                    const EngineLoadOptions loaded =
+                        engine_service_->loaded_load_options();
+                    if (loaded.kv_cache_type) {
+                        kv_type = *loaded.kv_cache_type;
+                    }
+                }
+                append_flat_kv_plan_fields(out, caps, context, kv_type);
+            }
+            break;
+        }
+    }
+#endif
     return ok_json(out);
 }
 

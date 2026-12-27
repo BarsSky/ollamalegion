@@ -6,6 +6,13 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1213: backend exclusion P3 immediate layout reconcile, 2026-12-27]
+
+- POST `/api/v1/backends/{id}/enabled` now triggers `EnsureRPCLayoutForAll`
+  asynchronously after a successful flag change; the 15s loop remains the safety
+  net. The next capacity plan/layout uses the new eligible donor set immediately.
+- Existing backend-disable and RPC-capacity tests pass.
+
 ## [Unreleased — R1212: backend exclusion P2 shared-GPU dedup, 2026-12-27]
 
 - VM capacity totals are accumulated by unique GPU UUID set: two containers on

@@ -112,6 +112,10 @@ func (s *Server) backendEnabled(w http.ResponseWriter, r *http.Request, backendI
 		}
 		disabled = wantDisabled
 		status = "updated"
+		// R1213/P3: reconcile RPC layout promptly; the 15s loop remains the
+		// safety net. This makes the next capacity plan see the new eligible
+		// donor set instead of waiting for the next tick.
+		go s.proxy.EnsureRPCLayoutForAll()
 
 		// Решение оператора — в persistent-override. Ошибка записи НЕ отменяет
 		// флаг в памяти (он уже действует): оператор должен видеть, что выбор

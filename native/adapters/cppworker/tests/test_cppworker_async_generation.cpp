@@ -1097,6 +1097,27 @@ void test_export_endpoints(const std::string& model_path,
     check(if_none_match_response.status == 304 &&
               if_none_match_response.body.empty(),
           "matching If-None-Match must return 304 without a body");
+    Headers weak_list_headers = bearer_headers();
+    weak_list_headers.emplace_back(
+        "If-None-Match", "\"stale\", W/" + etag);
+    HttpResponse weak_list_response = get(
+        port, "/api/models/export?name=tiny", weak_list_headers, 5000);
+    check(weak_list_response.status == 304,
+          "weak/list If-None-Match must match the export ETag");
+    Headers any_etag_headers = bearer_headers();
+    any_etag_headers.emplace_back("If-None-Match", "*");
+    HttpResponse any_etag_response = get(
+        port, "/api/models/export?name=tiny", any_etag_headers, 5000);
+    check(any_etag_response.status == 304,
+          "If-None-Match: * must return 304");
+    Headers etag_with_range_headers = bearer_headers();
+    etag_with_range_headers.emplace_back("Range", "bytes=0-3");
+    etag_with_range_headers.emplace_back("If-None-Match", etag);
+    HttpResponse etag_with_range_response = get(
+        port, "/api/models/export?name=tiny", etag_with_range_headers, 5000);
+    check(etag_with_range_response.status == 304 &&
+              etag_with_range_response.body.empty(),
+          "If-None-Match must take precedence over Range");
     Headers etag_range_headers = bearer_headers();
     etag_range_headers.emplace_back("Range", "bytes=0-3");
     etag_range_headers.emplace_back("If-Range", etag);

@@ -4435,7 +4435,7 @@ StreamResponse CppWorkerAdapter::handle_export_model(
         }
         return false;
     };
-    if (range_header.empty() && !if_none_match_header.empty() &&
+    if (!if_none_match_header.empty() &&
         etag_matches(std::string(if_none_match_header.begin(),
                                  if_none_match_header.end()))) {
         StreamResponse not_modified;

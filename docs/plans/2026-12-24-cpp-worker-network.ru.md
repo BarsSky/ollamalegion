@@ -538,6 +538,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Load progress polling: `/api/models/load/progress` reports the latest
   load state (loading/loaded/failed), percentage from llama.cpp progress
   callback, timestamps and error; route tests cover loaded and failed states.
+- [x] Async load failure progress: `wait=false` background errors
+  (validation/conflict/load) are recorded as `state=failed` with error and
+  covered by a route test (unknown model).
 - [x] Opt-in async load response: `wait=false` on load/reload returns 202 with
   Location/progressUrl/estimatedLoadTimeMs and continues in background; route
   test polls progress until loaded. Default remains sync.

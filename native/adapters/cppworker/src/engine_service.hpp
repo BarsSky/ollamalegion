@@ -303,6 +303,10 @@ public:
     // Returns false when no load is active.
     bool cancel_load();
     EngineLoadProgress load_progress() const;
+    // Records a failed async load operation (for example validation or conflict
+    // errors that happen before EngineService::load starts).
+    void record_load_failure(const std::string& name,
+                             const std::string& error);
     EngineTokenizeResult tokenize(const std::string& requested_model,
                                   const std::string& text);
     EngineEmbeddingResult embed(const std::string& requested_model,

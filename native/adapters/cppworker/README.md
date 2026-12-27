@@ -1249,8 +1249,10 @@ Model routes (in addition to the table above):
   `404`.
 - Async load opt-in: `?wait=false` on load/reload returns `202 Accepted` with
   `Location`/`progressUrl` and `estimatedLoadTimeMs` immediately; the operation
-  continues in the tracked background thread. Default remains the synchronous
-  `200` contract (Go defaults to async).
+  continues in the tracked background thread. If the operation then fails
+  (including validation/conflict before engine load), the progress record is
+  set to `failed` with the error. Default remains the synchronous `200`
+  contract (Go defaults to async).
 - Model load/reload handlers run on a background thread and complete through
   `AsyncResponse`; `/api/cancel` with `cancel_load:true` flips the active
   llama.cpp load cancellation flag checked by its progress callback.

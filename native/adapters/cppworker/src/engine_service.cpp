@@ -813,6 +813,27 @@ EngineOperationResult EngineService::load(
 #endif
 }
 
+void EngineService::record_load_failure(const std::string& name,
+                                          const std::string& error) {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
+    const auto now = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count());
+    impl_->load_progress = EngineLoadProgress{};
+    impl_->load_progress.found = true;
+    impl_->load_progress.name = name;
+    impl_->load_progress.state = "failed";
+    impl_->load_progress.error = error;
+    impl_->load_progress.started_at_unix = now;
+    impl_->load_progress.finished_at_unix = now;
+#else
+    (void)name;
+    (void)error;
+#endif
+}
+
 EngineLoadProgress EngineService::load_progress() const {
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);

@@ -5251,7 +5251,23 @@ AsyncResponse CppWorkerAdapter::make_async_model_operation(
                     }
                     try {
                         Response response = operation(request);
-                        if (wait) done(std::move(response));
+                        if (wait) {
+                            done(std::move(response));
+                        } else if (response.result() >=
+                                       http::status::bad_request &&
+                                   engine_service_ && !progress_name.empty()) {
+                            std::string message = "model load failed";
+                            try {
+                                const json body = json::parse(response.body());
+                                if (body.contains("error") &&
+                                    body.at("error").is_string()) {
+                                    message = body.at("error").get<std::string>();
+                                }
+                            } catch (...) {
+                            }
+                            engine_service_->record_load_failure(progress_name,
+                                                                 message);
+                        }
                     } catch (const std::exception& error) {
                         if (wait) {
                             done(error_response(http::status::internal_server_error,

@@ -1503,6 +1503,31 @@ void test_async_load_accepted(const std::string& model_path,
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     check(loaded, "async load must eventually report loaded");
+
+    response = post_json(router, "/api/models/load?wait=false",
+                         json{{"name", "nope"}}, bearer_headers());
+    expect_status(response, http::status::accepted,
+                  "POST /api/models/load?wait=false unknown");
+    bool failed = false;
+    const auto failed_deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < failed_deadline) {
+        response = call(router, http::verb::get,
+                        "/api/models/load/progress?model=nope");
+        if (response.result() == http::status::ok) {
+            const json progress =
+                parse_json(response, "async failed load progress");
+            if (progress.at("state") == "failed") {
+                check(progress.at("error").get<std::string>().find(
+                          "model not found") != std::string::npos,
+                      "async validation failure must reach progress");
+                failed = true;
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    check(failed, "async validation failure must be visible in progress");
 }
 
 void test_load_progress_failure(const std::string& model_path,

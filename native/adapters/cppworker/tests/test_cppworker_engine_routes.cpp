@@ -393,6 +393,28 @@ void test_available_engine(const std::string& model_path,
                   http::status::bad_request,
                   "GET /api/models/effective missing model");
 
+    response = call(router, http::verb::get,
+                    "/api/v1/cppworker/rpc-peers");
+    expect_status(response, http::status::ok,
+                  "GET /api/v1/cppworker/rpc-peers");
+    const json rpc_peers =
+        parse_json(response, "GET /api/v1/cppworker/rpc-peers");
+    check(rpc_peers.at("rpcEnabled") == false &&
+              rpc_peers.at("total") == 0 &&
+              rpc_peers.at("servers").is_array(),
+          "RPC peers must truthfully report disabled RPC");
+    response = call(router, http::verb::get,
+                    "/api/v1/cppworker/rpc-server/log",
+                    "", bearer_headers());
+    expect_status(response, http::status::ok,
+                  "GET /api/v1/cppworker/rpc-server/log");
+    const json rpc_log =
+        parse_json(response, "GET /api/v1/cppworker/rpc-server/log");
+    check(rpc_log.at("enabled") == false &&
+              rpc_log.at("state") == "disabled" &&
+              rpc_log.at("lines").is_array(),
+          "RPC server log must truthfully report disabled server");
+
     response = call(router, http::verb::get, "/api/v1/cppworker/config");
     expect_status(response, http::status::ok,
                   "GET /api/v1/cppworker/config");

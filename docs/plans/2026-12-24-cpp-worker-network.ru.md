@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] RPC status surfaces: `/api/v1/cppworker/rpc-peers` and
+  `/api/v1/cppworker/rpc-server/log` truthfully report disabled RPC with
+  empty peers/logs; route tests included. No RPC backend is created.
 - [x] Effective flat memory estimate: `/api/models/effective` reports
   model+KV+1GiB required bytes against probed free RAM/VRAM with fits flags and
   an explicit non-Go-memfit note; route test updated.

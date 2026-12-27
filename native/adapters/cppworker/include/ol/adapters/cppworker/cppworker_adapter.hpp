@@ -212,6 +212,10 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_load_progress(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_rpc_peers(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_rpc_server_log(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::StreamResponse handle_load_progress_stream(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_models(

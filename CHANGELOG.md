@@ -23,6 +23,8 @@
   and waits for the admin gate; gated test included.
 - Native SSE `/api/models/load/progress/stream` with loaded/failed terminal
   events and all-model progress list; SSE route test included.
+- Native truthful RPC status endpoints (`rpc-peers`, `rpc-server/log`) report
+  disabled RPC; route tests included.
 - Native `/api/models/effective` flat memory estimate (model+KV+1GiB vs free
   RAM/VRAM, fits flags, non-authoritative note); route test updated.
 - Native `/api/models/load/progress` polling with loading/loaded/failed state

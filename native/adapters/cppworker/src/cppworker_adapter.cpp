@@ -3225,6 +3225,14 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/rpc-link-probe", [this](const Request& request) {
         return handle_rpc_link_probe(request);
     });
+    router.get("/api/v1/cppworker/rpc-peers",
+               [this](const Request& request) {
+                   return handle_rpc_peers(request);
+               });
+    router.get("/api/v1/cppworker/rpc-server/log",
+               auth.wrap([this](const Request& request) {
+                   return handle_rpc_server_log(request);
+               }));
     router.get("/api/v1/cppworker/config",
                [this](const Request& request) {
                    return handle_runtime_config(request);
@@ -3565,6 +3573,29 @@ bool string_ends_with_ci(const std::string& value,
                           return std::tolower(static_cast<unsigned char>(lhs)) ==
                                  std::tolower(static_cast<unsigned char>(rhs));
                       });
+}
+
+Response CppWorkerAdapter::handle_rpc_peers(
+    const Request&) const {
+    return ok_json(json{
+        {"servers", json::array()},
+        {"reachable", 0},
+        {"total", 0},
+        {"rpcEnabled", false},
+        {"checkedAt", utc_timestamp()},
+        {"probe", "none"},
+        {"note", "RPC is not built or configured in the native worker"},
+    });
+}
+
+Response CppWorkerAdapter::handle_rpc_server_log(
+    const Request&) const {
+    return ok_json(json{
+        {"enabled", false},
+        {"state", "disabled"},
+        {"lines", json::array()},
+        {"note", "rpc-server is not configured in the native worker"},
+    });
 }
 
 Response CppWorkerAdapter::handle_load_progress(

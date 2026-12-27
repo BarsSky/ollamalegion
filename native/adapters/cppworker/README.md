@@ -145,6 +145,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry and `capabilities`/`loadCapabilities` in engine builds; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (geometry, `capabilities`, `loadCapabilities`); `400` missing name; `404` not loaded |
+| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; profile is empty and memory-fit is reported unavailable; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
@@ -169,7 +170,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `options.temperature`/`top_k`/`top_p`/`seed`/`num_predict`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These thirty-three method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These thirty-four method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1083,6 +1084,11 @@ Service semantics:
   configured model aliases; `/api/tags`/`/api/show`/load work through the alias,
   and `/api/models/files` reports `aliases`/`aliasCount`. Alias creation/copy/
   delete and refresh-time alias rescan are not implemented.
+- **Effective configuration.** `/api/models/effective?model=` resolves
+  request → default for `ctx`/`kvCacheType`/`useMmap`, reports the loaded
+  context and `differs_from_effective`, and explicitly reports
+  `memory: {error: "native memory-fit planner unavailable"}`. There are no
+  model profiles, profile overrides, KV plan or memory-fit verdict yet.
 - **Load capabilities.** Model cards and file inventory include Go-shaped
   `loadCapabilities` (`moe`, `moeCache`, `nCpuMoe`, `mtpModel`, `mtpFeature`,
   `mtp`, `source`, `mode`, `reason`). Native reports model MoE/MTP facts but
@@ -1639,7 +1645,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the thirty-three method/path routes above exist; the Go middleware stack
+- only the thirty-four method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;

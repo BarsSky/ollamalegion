@@ -2549,6 +2549,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/model", [this](const Request& request) {
         return handle_model(request);
     });
+    router.get("/api/models/effective", [this](const Request& request) {
+        return handle_model_effective(request);
+    });
     router.get("/v1/models", [this](const Request& request) {
         return handle_v1_models(request);
     });
@@ -2892,6 +2895,115 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
     }
 #endif
     return ok_json(item);
+}
+
+Response CppWorkerAdapter::handle_model_effective(
+    const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    std::string name;
+    query_parameter(request, "model", name);
+    if (name.empty()) {
+        return error_response(http::status::bad_request,
+                              "model query parameter is required");
+    }
+    std::uint32_t requested_ctx = 0;
+    std::string requested_ctx_text;
+    if (query_parameter(request, "ctx", requested_ctx_text) &&
+        !requested_ctx_text.empty()) {
+        try {
+            std::size_t consumed = 0;
+            const unsigned long value =
+                std::stoul(requested_ctx_text, &consumed, 10);
+            if (consumed != requested_ctx_text.size() || value == 0 ||
+                value > std::numeric_limits<std::uint32_t>::max()) {
+                return error_response(http::status::bad_request,
+                                      "ctx must be a positive integer");
+            }
+            requested_ctx = static_cast<std::uint32_t>(value);
+        } catch (...) {
+            return error_response(http::status::bad_request,
+                                  "ctx must be a positive integer");
+        }
+    }
+    std::string requested_kv;
+    query_parameter(request, "kvCacheType", requested_kv);
+    bool requested_mmap = false;
+    bool has_requested_mmap = false;
+    std::string mmap_text;
+    if (query_parameter(request, "useMmap", mmap_text) &&
+        !mmap_text.empty()) {
+        const std::string value = lower_trim(mmap_text);
+        if (value == "1" || value == "true") {
+            requested_mmap = true;
+            has_requested_mmap = true;
+        } else if (value == "0" || value == "false") {
+            requested_mmap = false;
+            has_requested_mmap = true;
+        } else {
+            return error_response(http::status::bad_request,
+                                  "useMmap must be 0/1 or true/false");
+        }
+    }
+    const std::uint32_t default_ctx = config_.engine.n_ctx;
+    const std::int32_t default_gpu_layers = config_.engine.n_gpu_layers;
+    const bool default_mmap = true;
+    const std::uint32_t effective_ctx =
+        requested_ctx > 0 ? requested_ctx : default_ctx;
+    const std::string effective_kv = requested_kv;
+    const bool effective_mmap =
+        has_requested_mmap ? requested_mmap : default_mmap;
+    json out = {
+        {"model", name},
+        {"request",
+         json{{"ctx", requested_ctx}, {"kv_cache_type", requested_kv}}},
+        {"profile", json::object()},
+        {"default",
+         json{{"ctx", default_ctx},
+              {"gpu_layers", default_gpu_layers},
+              {"kv_cache_type", ""}}},
+        {"effective",
+         json{{"ctx", effective_ctx},
+              {"kv_cache_type", effective_kv},
+              {"use_mmap", effective_mmap},
+              {"sources",
+               json{{"ctx", requested_ctx > 0 ? "request" : "default"},
+                    {"kv_cache_type",
+                     requested_kv.empty() ? "default" : "request"},
+                    {"use_mmap",
+                     has_requested_mmap ? "request" : "default"}}}}},
+        {"memory", json{{"error", "native memory-fit planner unavailable"}}},
+    };
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            if (!entry.loaded || entry.name != name) continue;
+            const EngineLoadOptions loaded =
+                engine_service_->loaded_load_options();
+            const EngineShowResult show = engine_service_->show(name);
+            std::uint32_t loaded_ctx = loaded.n_ctx.value_or(default_ctx);
+            if (show.status == EngineServiceStatus::ok &&
+                show.has_metadata) {
+                loaded_ctx = show.metadata.n_ctx;
+            }
+            out["loaded"] = json{
+                {"state", "loaded"},
+                {"ctx", loaded_ctx},
+                {"gpu_layers",
+                 loaded.n_gpu_layers.value_or(default_gpu_layers)},
+                {"kv_cache_type",
+                 loaded.kv_cache_type.value_or(std::string{})},
+                {"use_mmap", loaded.use_mmap.value_or(default_mmap)},
+                {"differs_from_effective",
+                 loaded_ctx > 0 && effective_ctx > 0 &&
+                     loaded_ctx != effective_ctx},
+            };
+            break;
+        }
+    }
+    return ok_json(out);
 }
 
 Response CppWorkerAdapter::handle_models(const Request&) const {

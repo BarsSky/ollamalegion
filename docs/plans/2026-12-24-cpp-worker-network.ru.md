@@ -507,6 +507,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] Effective-config surface: `GET /api/models/effective?model=` returns
+  request/profile/default/effective ctx/kv/useMmap, loaded ctx/gpu/kv/mmap and
+  `differs_from_effective`; profile is empty and memory-fit is explicitly
+  unavailable (no memfit/operatorLoad advisor). Route tests cover 200 and
+  missing-model 400.
 - [x] Alias discovery: `<name>.gguf.json` sidecars in `models_dir` with a
   resolvable `source` (direct file, configured model name, or one-level chain)
   are added as catalog aliases at startup; `/api/tags`/`/api/show`/load work

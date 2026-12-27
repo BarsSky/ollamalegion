@@ -365,6 +365,24 @@ void test_available_engine(const std::string& model_path,
               openai_models.at("data").at(0).at("id") == "tiny",
           "/v1/models must expose the loaded model list");
 
+    response = call(router, http::verb::get,
+                    "/api/models/effective?model=tiny&ctx=128&"
+                    "kvCacheType=q8_0&useMmap=false");
+    expect_status(response, http::status::ok, "GET /api/models/effective");
+    const json effective = parse_json(response, "GET /api/models/effective");
+    check(effective.at("effective").at("ctx") == 128 &&
+              effective.at("effective").at("kv_cache_type") == "q8_0" &&
+              effective.at("effective").at("use_mmap") == false &&
+              effective.at("effective").at("sources").at("ctx") ==
+                  "request" &&
+              effective.at("loaded").at("ctx") == 256 &&
+              effective.at("loaded").at("differs_from_effective") == true &&
+              effective.at("memory").contains("error"),
+          "/api/models/effective must resolve request/effective/loaded fields");
+    expect_status(call(router, http::verb::get, "/api/models/effective"),
+                  http::status::bad_request,
+                  "GET /api/models/effective missing model");
+
     response = call(router, http::verb::get, "/api/info");
     expect_status(response, http::status::ok, "GET /api/info loaded");
     const json info_body = parse_json(response, "GET /api/info loaded");

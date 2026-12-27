@@ -32,6 +32,15 @@ struct ScopeGuard {
     }
 };
 
+bool has_model_deletion_marker(const std::string& models_dir,
+                               const std::string& name) {
+    if (models_dir.empty() || name.empty()) return false;
+    std::error_code error;
+    return std::filesystem::exists(
+        std::filesystem::path(models_dir) / (name + ".deleted.json"),
+        error);
+}
+
 const CppWorkerModelSpec* find_model(const std::vector<CppWorkerModelSpec>& models,
                                      const std::string& name) {
     for (const auto& model : models) {
@@ -349,6 +358,13 @@ EngineService::EngineService(CppWorkerEngineConfig config)
     impl_->config = std::move(config);
     impl_->models = impl_->config.models;
     impl_->default_model = impl_->config.default_model;
+    impl_->models.erase(
+        std::remove_if(impl_->models.begin(), impl_->models.end(),
+                       [&](const CppWorkerModelSpec& model) {
+                           return has_model_deletion_marker(
+                               impl_->config.models_dir, model.name);
+                       }),
+        impl_->models.end());
     refresh_aliases();
 
 #if !defined(OL_CPPWORKER_ENGINE_ENABLED)
@@ -439,6 +455,29 @@ std::size_t EngineService::refresh_aliases() {
     return added;
 }
 
+
+bool EngineService::remove_model(const std::string& name) {
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    const CppWorkerModelSpec* found = find_model(impl_->models, name);
+    if (found == nullptr) return false;
+    const std::string removed_path = found->path;
+    impl_->models.erase(
+        std::remove_if(impl_->models.begin(), impl_->models.end(),
+                       [&](const CppWorkerModelSpec& model) {
+                           return model.name == name;
+                       }),
+        impl_->models.end());
+    impl_->aliases.erase(
+        std::remove_if(impl_->aliases.begin(), impl_->aliases.end(),
+                       [&](const EngineAliasInfo& alias) {
+                           return alias.name == name ||
+                                  alias.source == name ||
+                                  alias.source_path == removed_path;
+                       }),
+        impl_->aliases.end());
+    if (impl_->default_model == name) impl_->default_model.clear();
+    return true;
+}
 
 bool EngineService::remove_alias(const std::string& name) {
     std::lock_guard<std::mutex> lock(impl_->state_mutex);

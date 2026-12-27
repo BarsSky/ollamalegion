@@ -305,6 +305,9 @@ public:
     // Rescan sidecar aliases and append newly discovered ones. Returns the
     // number of aliases added; existing entries and the loaded model are kept.
     std::size_t refresh_aliases();
+    // Removes one configured model and aliases pointing at it from the live
+    // catalog. The caller has already checked that it is unloaded.
+    bool remove_model(const std::string& name);
     // Removes one known alias from the in-memory catalog (the caller removes
     // the sidecar file first). Returns false when the alias is unknown.
     bool remove_alias(const std::string& name);

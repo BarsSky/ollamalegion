@@ -42,6 +42,9 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- `/api/delete` now supports unloaded managed single-file configured GGUF
+  models, with a `.deleted.json` restart marker and alias cleanup; split and
+  out-of-`models_dir` models remain 501.
 - Profile edge tests: disabled 403 and ignoreDefaults no-default behavior are
   now covered by the fake-balancer route test.
 - `/api/ps` now uses loaded GPU-layer options for size_vram and exposes

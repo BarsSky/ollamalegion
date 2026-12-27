@@ -4363,9 +4363,109 @@ Response CppWorkerAdapter::handle_delete_model(const Request& request) {
             }
         }
         if (configured) {
-            return error_response(
-                http::status::not_implemented,
-                "deleting configured GGUF models is not implemented; only alias deletion is supported");
+            if (name.find_first_of("/\\") != std::string::npos ||
+                name == "." || name == "..") {
+                return error_response(http::status::bad_request,
+                                      "model name is not safe for deletion");
+            }
+            std::string configured_path;
+            const EngineModelListResult configured_list =
+                engine_service_->list_models();
+            if (configured_list.status != EngineServiceStatus::ok) {
+                return engine_error_response(configured_list.status,
+                                             configured_list.error,
+                                             "failed to list models");
+            }
+            for (const auto& entry : configured_list.models) {
+                if (entry.name == name) {
+                    configured_path = entry.path;
+                    break;
+                }
+            }
+            if (configured_path.empty() ||
+                config_.engine.models_dir.empty()) {
+                return error_response(
+                    http::status::service_unavailable,
+                    "configured model has no deletable models_dir path");
+            }
+            const EngineServiceHealth health = engine_service_->health();
+            if (health.loaded) {
+                for (const auto& alias : aliases) {
+                    if (alias.name == health.loaded_model &&
+                        (alias.source == name ||
+                         alias.source_path == configured_path)) {
+                        return error_response(
+                            http::status::conflict,
+                            "an alias of this model is loaded; unload it before deleting: " +
+                                alias.name);
+                    }
+                }
+            }
+            std::error_code path_error;
+            const std::filesystem::path models_dir =
+                std::filesystem::weakly_canonical(
+                    config_.engine.models_dir, path_error);
+            const std::filesystem::path model_path =
+                std::filesystem::weakly_canonical(configured_path, path_error);
+            const std::filesystem::path relative =
+                std::filesystem::relative(model_path, models_dir, path_error);
+            if (path_error || relative.empty() ||
+                relative.string().rfind("..", 0) == 0) {
+                return error_response(
+                    http::status::not_implemented,
+                    "configured model is outside models_dir; only managed models can be deleted");
+            }
+            const std::string filename =
+                std::filesystem::path(configured_path).filename().string();
+            std::string split_base;
+            int split_part = 0;
+            int split_total = 0;
+            if (parse_split_gguf_filename(filename, split_base, split_part,
+                                          split_total)) {
+                return error_response(
+                    http::status::not_implemented,
+                    "deleting split GGUF models is not implemented");
+            }
+            std::error_code file_error;
+            if (!std::filesystem::is_regular_file(model_path, file_error)) {
+                return error_response(http::status::conflict,
+                                      "configured model file is missing");
+            }
+            std::filesystem::remove(model_path, file_error);
+            if (file_error) {
+                return error_response(http::status::internal_server_error,
+                                      "failed to delete configured model file");
+            }
+            const std::filesystem::path marker =
+                std::filesystem::path(config_.engine.models_dir) /
+                (name + ".deleted.json");
+            std::ofstream marker_file(marker, std::ios::binary |
+                                                 std::ios::trunc);
+            if (!marker_file) {
+                return error_response(
+                    http::status::internal_server_error,
+                    "deleted model file but failed to write deletion marker");
+            }
+            marker_file << json{{"name", name},
+                                {"path", model_path.generic_string()},
+                                {"deletedAt", utc_timestamp()}}
+                               .dump();
+            marker_file.close();
+            if (!marker_file) {
+                return error_response(
+                    http::status::internal_server_error,
+                    "deleted model file but failed to finalize deletion marker");
+            }
+            if (!engine_service_->remove_model(name)) {
+                return error_response(
+                    http::status::internal_server_error,
+                    "deleted model file but failed to update catalog");
+            }
+            return ok_json(json{{"status", "deleted"},
+                                {"name", name},
+                                {"alias", false},
+                                {"source", configured_path},
+                                {"deletedFile", true}});
         }
         return error_response(http::status::not_found,
                               "model or alias not found: " + name);

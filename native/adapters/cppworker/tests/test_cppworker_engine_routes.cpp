@@ -1920,6 +1920,63 @@ void test_load_progress_failure(const std::string& model_path,
     check(failed_model, "/api/models must expose failed load state");
 }
 
+void test_delete_configured_model(const std::string& model_path,
+                                    const std::string& eos_path) {
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path() /
+        ("cppworker-delete-" + std::to_string(std::time(nullptr)));
+    std::filesystem::create_directories(temp_dir, std::error_code{});
+    const std::filesystem::path source = temp_dir / "deletable.gguf";
+    std::filesystem::copy_file(model_path, source,
+                               std::filesystem::copy_options::overwrite_existing);
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.models_dir = temp_dir.string();
+    config.engine.models.push_back(
+        {"deletable", source.string()});
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "tags before configured delete");
+    const json before = parse_json(response, "tags before configured delete");
+    bool present = false;
+    for (const auto& model : before.at("models")) {
+        if (model.at("name") == "deletable") present = true;
+    }
+    check(present, "configured deletable model must be listed before delete");
+    response = post_json(router, "/api/delete",
+                         json{{"name", "deletable"}}, bearer_headers());
+    expect_status(response, http::status::ok, "delete configured model");
+    const json deleted = parse_json(response, "delete configured model");
+    check(deleted.at("alias") == false && deleted.at("deletedFile") == true &&
+              !std::filesystem::exists(source) &&
+              std::filesystem::exists(temp_dir / "deletable.deleted.json"),
+          "configured delete must remove the file and persist a marker");
+    response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "tags after configured delete");
+    const json after = parse_json(response, "tags after configured delete");
+    bool still_present = false;
+    for (const auto& model : after.at("models")) {
+        if (model.at("name") == "deletable") still_present = true;
+    }
+    check(!still_present, "configured delete must remove the catalog entry");
+    adapter.stop();
+    CppWorkerAdapter restarted(config, CppWorkerState{});
+    Router restart_router;
+    restarted.register_routes(restart_router, make_api_auth(config));
+    response = call(restart_router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "tags after restart");
+    const json restarted_tags = parse_json(response, "tags after restart");
+    bool reappeared = false;
+    for (const auto& model : restarted_tags.at("models")) {
+        if (model.at("name") == "deletable") reappeared = true;
+    }
+    check(!reappeared,
+          "deletion marker must keep the configured model deleted after restart");
+    restarted.stop();
+    std::filesystem::remove_all(temp_dir, std::error_code{});
+}
+
 void test_create_alias(const std::string& model_path) {
     const std::filesystem::path temp_dir =
         std::filesystem::temp_directory_path() /
@@ -2154,6 +2211,7 @@ int main(int argc, char** argv) {
     test_split_path_normalization(model_path);
     test_model_alias(model_path);
     test_create_alias(model_path);
+    test_delete_configured_model(model_path, eos_path);
     test_capacity_plan_lease(model_path, eos_path);
     test_profile_sync(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);

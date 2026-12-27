@@ -149,7 +149,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
-| `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
+| `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
 | `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU/prefix metrics are zero/omitted; `503` no worker |
@@ -1078,6 +1078,11 @@ Service semantics:
   filtered by `?model=`). Counts include queued jobs; queued/active metadata is
   copied under the scheduler mutex. Requests without `X-Request-Id`/`X-User-Id`
   appear with empty identity fields.
+- **Alias discovery.** At startup, `<name>.gguf.json` sidecars in `models_dir`
+  with an existing `source` (including one-level alias chains) are added as
+  configured model aliases; `/api/tags`/`/api/show`/load work through the alias,
+  and `/api/models/files` reports `aliases`/`aliasCount`. Alias creation/copy/
+  delete and refresh-time alias rescan are not implemented.
 - **Load capabilities.** Model cards and file inventory include Go-shaped
   `loadCapabilities` (`moe`, `moeCache`, `nCpuMoe`, `mtpModel`, `mtpFeature`,
   `mtp`, `source`, `mode`, `reason`). Native reports model MoE/MTP facts but

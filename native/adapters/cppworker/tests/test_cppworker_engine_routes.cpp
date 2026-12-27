@@ -7,6 +7,7 @@
 #include <filesystem>
 
 #include <chrono>
+#include <fstream>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
@@ -984,6 +985,68 @@ void test_engine_unavailable() {
                  "engine");
 }
 
+void test_model_alias(const std::string& model_path) {
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path() /
+        ("ol-cppworker-alias-" +
+         std::to_string(std::chrono::steady_clock::now()
+                            .time_since_epoch()
+                            .count()));
+    std::filesystem::create_directories(temp_dir);
+    const std::filesystem::path source_path =
+        temp_dir / "tiny_llama.gguf";
+    std::filesystem::copy_file(model_path, source_path);
+    {
+        std::ofstream sidecar(temp_dir / "tiny-alias.gguf.json");
+        sidecar << R"({"name":"tiny-alias","source":"tiny_llama.gguf"})";
+    }
+    CppWorkerConfig config;
+    config.build_identity.service = "cppworker";
+    config.build_identity.version = "r261225-test";
+    config.build_identity.commit = "abc1234";
+    config.api_token = kToken;
+    config.engine.enabled = true;
+    config.engine.models = {{"tiny", source_path.string()}};
+    config.engine.models_dir = temp_dir.string();
+    config.engine.default_model = "tiny";
+    config.engine.n_ctx = 256;
+    config.engine.n_batch = 16;
+    config.engine.n_ubatch = 8;
+    config.engine.n_seq_max = 1;
+    config.engine.n_threads = 1;
+    config.engine.n_threads_batch = 1;
+    config.engine.default_max_tokens = 8;
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "GET /api/tags with alias");
+    bool saw_alias = false;
+    const json alias_tags = parse_json(response, "GET /api/tags with alias");
+    for (const auto& model : alias_tags.at("models")) {
+        if (model.at("name") == "tiny-alias") saw_alias = true;
+    }
+    check(saw_alias, "alias sidecar must be visible in /api/tags");
+    response = post_json(router, "/api/models/load",
+                         json{{"name", "tiny-alias"}}, bearer_headers());
+    expect_status(response, http::status::ok, "load model alias");
+    response = call(router, http::verb::get, "/api/show?name=tiny-alias");
+    expect_status(response, http::status::ok, "GET /api/show alias");
+    check(parse_json(response, "GET /api/show alias").at("loaded") == true,
+          "alias model must load through the discovered source");
+    response = call(router, http::verb::get, "/api/models/files");
+    expect_status(response, http::status::ok,
+                  "GET /api/models/files with alias");
+    const json files = parse_json(response, "GET /api/models/files with alias");
+    check(files.at("aliasCount") == 1 &&
+              files.at("aliases").at(0).at("name") == "tiny-alias" &&
+              files.at("aliases").at(0).at("sourceExists") == true,
+          "/api/models/files must expose the discovered alias");
+    adapter.stop();
+    std::error_code error;
+    std::filesystem::remove_all(temp_dir, error);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -998,6 +1061,7 @@ int main(int argc, char** argv) {
     test_available_engine(model_path, eos_path);
     test_no_default_model(model_path);
     test_engine_unavailable();
+    test_model_alias(model_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;
 }

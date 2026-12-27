@@ -3109,6 +3109,27 @@ Response CppWorkerAdapter::handle_models_files(const Request&) const {
               });
     out["count"] = files.size();
     out["files"] = std::move(files);
+    json aliases = json::array();
+    if (engine_service_) {
+        for (const auto& alias : engine_service_->aliases()) {
+            std::error_code size_error;
+            const std::uintmax_t source_size =
+                std::filesystem::file_size(alias.source_path, size_error);
+            std::string parent = alias.source;
+            if (parent.size() >= 5 && parent.substr(parent.size() - 5) == ".gguf") {
+                parent.resize(parent.size() - 5);
+            }
+            aliases.push_back(json{
+                {"name", alias.name},
+                {"source", alias.source},
+                {"sourceSizeBytes", size_error ? 0 : source_size},
+                {"sourceExists", true},
+                {"parentModel", parent},
+            });
+        }
+    }
+    out["aliases"] = aliases;
+    out["aliasCount"] = aliases.size();
     return ok_json(out);
 }
 

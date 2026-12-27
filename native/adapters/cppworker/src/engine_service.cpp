@@ -2,8 +2,10 @@
 
 #include "reasoning_parser.hpp"
 
+#include <cctype>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -11,6 +13,8 @@
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
 #include "llama_engine.hpp"
@@ -35,6 +39,79 @@ const CppWorkerModelSpec* find_model(const std::vector<CppWorkerModelSpec>& mode
         }
     }
     return nullptr;
+}
+
+bool ends_with_ci(const std::string& value, const std::string& suffix) {
+    if (value.size() < suffix.size()) return false;
+    const std::size_t offset = value.size() - suffix.size();
+    for (std::size_t i = 0; i < suffix.size(); ++i) {
+        const unsigned char a =
+            static_cast<unsigned char>(value[offset + i]);
+        const unsigned char b = static_cast<unsigned char>(suffix[i]);
+        if (std::tolower(a) != std::tolower(b)) return false;
+    }
+    return true;
+}
+
+bool read_alias_sidecar(const std::filesystem::path& path, std::string& name,
+                        std::string& source) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    nlohmann::json body = nlohmann::json::parse(input, nullptr, false);
+    if (body.is_discarded() || !body.is_object()) return false;
+    if (body.contains("name") && body.at("name").is_string()) {
+        name = body.at("name").get<std::string>();
+    }
+    if (body.contains("source") && body.at("source").is_string()) {
+        source = body.at("source").get<std::string>();
+    }
+    return !source.empty();
+}
+
+std::string trim_gguf_suffix(std::string value) {
+    if (ends_with_ci(value, ".gguf")) value.resize(value.size() - 5);
+    return value;
+}
+
+bool resolve_alias_source(const std::vector<CppWorkerModelSpec>& models,
+                          const std::string& models_dir, std::string source,
+                          std::string& resolved) {
+    for (int depth = 0; depth < 8; ++depth) {
+        if (const CppWorkerModelSpec* model = find_model(models, source)) {
+            resolved = model->path;
+            return true;
+        }
+        const std::filesystem::path candidate =
+            std::filesystem::path(models_dir) / std::filesystem::path(source);
+        std::error_code error;
+        if (std::filesystem::is_regular_file(candidate, error) && !error) {
+            resolved = candidate.string();
+            return true;
+        }
+        if (!ends_with_ci(source, ".gguf")) {
+            const std::filesystem::path with_extension =
+                std::filesystem::path(models_dir) /
+                std::filesystem::path(source + ".gguf");
+            std::error_code extension_error;
+            if (std::filesystem::is_regular_file(with_extension,
+                                                 extension_error) &&
+                !extension_error) {
+                resolved = with_extension.string();
+                return true;
+            }
+        }
+        const std::filesystem::path sidecar =
+            std::filesystem::path(models_dir) /
+            std::filesystem::path(source + ".gguf.json");
+        std::string next_name;
+        std::string next_source;
+        if (read_alias_sidecar(sidecar, next_name, next_source)) {
+            source = std::move(next_source);
+            continue;
+        }
+        return false;
+    }
+    return false;
 }
 
 std::string validate_config(const CppWorkerEngineConfig& config) {
@@ -95,6 +172,7 @@ EngineModelMetadata to_metadata(const LlamaEngineMetadata& metadata) {
 struct EngineService::Impl {
     CppWorkerEngineConfig config;
     std::vector<CppWorkerModelSpec> models;
+    std::vector<EngineAliasInfo> aliases;
     std::string default_model;
 
     bool available = false;
@@ -167,6 +245,38 @@ EngineService::EngineService(CppWorkerEngineConfig config)
     impl_->config = std::move(config);
     impl_->models = impl_->config.models;
     impl_->default_model = impl_->config.default_model;
+    if (!impl_->config.models_dir.empty()) {
+        std::error_code error;
+        std::filesystem::directory_iterator iterator(
+            impl_->config.models_dir, error);
+        if (!error) {
+            for (const auto& entry : iterator) {
+                const std::string filename =
+                    entry.path().filename().string();
+                if (!ends_with_ci(filename, ".gguf.json")) continue;
+                std::string alias_name;
+                std::string source;
+                if (!read_alias_sidecar(entry.path(), alias_name, source)) {
+                    continue;
+                }
+                if (alias_name.empty()) {
+                    alias_name = filename.substr(0, filename.size() - 10);
+                }
+                if (find_model(impl_->models, alias_name) != nullptr) {
+                    continue;
+                }
+                std::string resolved;
+                if (!resolve_alias_source(impl_->models,
+                                          impl_->config.models_dir, source,
+                                          resolved)) {
+                    continue;
+                }
+                impl_->aliases.push_back(
+                    EngineAliasInfo{alias_name, source, resolved});
+                impl_->models.push_back(CppWorkerModelSpec{alias_name, resolved});
+            }
+        }
+    }
 
 #if !defined(OL_CPPWORKER_ENGINE_ENABLED)
     impl_->unavailable_error =
@@ -256,6 +366,11 @@ EngineLoadOptions EngineService::loaded_load_options() const {
     std::lock_guard<std::mutex> lock(impl_->state_mutex);
     if (impl_->loaded) result = impl_->loaded_options;
     return result;
+}
+
+std::vector<EngineAliasInfo> EngineService::aliases() const {
+    std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+    return impl_->aliases;
 }
 
 EngineShowResult EngineService::show(const std::string& requested_name) const {

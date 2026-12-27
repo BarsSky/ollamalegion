@@ -51,6 +51,12 @@ struct EngineModelListResult {
     std::vector<EngineModelInfo> models;
 };
 
+struct EngineAliasInfo {
+    std::string name;
+    std::string source;
+    std::string source_path;
+};
+
 struct EngineModelMetadata {
     std::uint32_t n_vocab = 0;
     std::uint32_t n_ctx_train = 0;
@@ -242,6 +248,7 @@ public:
 
     EngineServiceHealth health() const;
     EngineModelListResult list_models() const;
+    std::vector<EngineAliasInfo> aliases() const;
     EngineShowResult show(const std::string& requested_name) const;
     EngineOperationResult load(
         const std::string& requested_name,

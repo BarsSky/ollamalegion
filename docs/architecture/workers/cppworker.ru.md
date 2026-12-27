@@ -147,7 +147,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   summary, профиль/reasoning-default вместо model-specific env, единый chat
   parser; R1123 usage/counts доходит до call-ledger балансера.
 - **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
-  `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, `/api/chat`
+  `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, alias discovery
+  из `.gguf.json` sidecar, `/api/chat`
   и `/v1/chat/completions` (non-stream/SSE) с non-stream и buffered streaming
   tool calls (JSON/XML fallback, tool history, `parse_special=true`),
   data-driven special-token filter, GGUF capability cards in model-dir

@@ -507,6 +507,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] Alias discovery: `<name>.gguf.json` sidecars in `models_dir` with a
+  resolvable `source` (direct file, configured model name, or one-level chain)
+  are added as catalog aliases at startup; `/api/tags`/`/api/show`/load work
+  through the alias, and `/api/models/files` exposes `aliases`/`aliasCount`.
+  Route test with a temporary copied GGUF + alias sidecar covers tags, load,
+  show and files; `/api/create`/copy/delete and refresh-time rescan remain
+  absent.
 - [x] Model card surface: `GET /api/model?name=` returns a loaded model card
   (same geometry as `/api/models`, GGUF `capabilities` and Go-shaped
   `loadCapabilities`); `/api/models` and `/api/models/files` also carry

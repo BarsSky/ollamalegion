@@ -8,6 +8,10 @@
   (legacy) and `/v1/embeddings` (OpenAI) use the loaded model's embedding mode
   through the generation worker and return one 32-float (n_embd) vector per
   input; auto-load and route/engine tests included.
+- Native read-only alias discovery from `<name>.gguf.json` sidecars in
+  `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
+  `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
+  out of scope.
 - Native Prometheus `GET /metrics` endpoint and `/api/v1/cppworker/metrics`
   alias; Prometheus exposition covers totals, active counts, per-model labels
   and duration summaries.

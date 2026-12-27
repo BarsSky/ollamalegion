@@ -148,7 +148,8 @@ Latest Go-worker changes are captured in
   summary, profile/reasoning defaults instead of model-specific env, one chat
   parser; R1123 worker usage/counts reaches the balancer call ledger.
 - **Native status:** Stage 2b; minimal loaded-only `/api/models`, `/api/ps` and
-  `/v1/models`, subset `/api/info`, `POST /api/show`, `/api/chat` and
+  `/v1/models`, subset `/api/info`, `POST /api/show`, alias discovery from
+  `.gguf.json` sidecars, `/api/chat` and
   `/v1/chat/completions` (non-stream/SSE) with non-stream and buffered
   streaming tool calls (JSON/XML fallback, tool history, `parse_special=true`),
   data-driven special-token filter, GGUF capability cards in model-dir

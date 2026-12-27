@@ -313,6 +313,9 @@ func (s *Server) handleImageModelsAggregate(w http.ResponseWriter, r *http.Reque
 
 	backends := make([]types.Backend, 0)
 	for _, b := range s.proxy.GetAllBackends() {
+		if b.Disabled {
+			continue
+		}
 		if b.Type == types.BackendTypeImage {
 			backends = append(backends, b)
 		}

@@ -43,6 +43,9 @@ func (s *Server) handleMediaBackends(w http.ResponseWriter, r *http.Request) {
 	}
 	backends := make([]mediaBackend, 0)
 	for _, b := range s.proxy.GetAllBackends() {
+		if b.Disabled {
+			continue
+		}
 		if b.Type != types.BackendTypeMedia {
 			continue
 		}
@@ -209,6 +212,9 @@ func (s *Server) pickMediaBackend(r *http.Request) (string, bool) {
 	}
 	var fallback string
 	for _, b := range s.proxy.GetAllBackends() {
+		if b.Disabled {
+			continue
+		}
 		if b.Type != types.BackendTypeMedia {
 			continue
 		}

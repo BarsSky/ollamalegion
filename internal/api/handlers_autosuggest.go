@@ -40,6 +40,9 @@ func (s *Server) handleAdminAutosuggest(w http.ResponseWriter, r *http.Request) 
 	backendList := make([]map[string]interface{}, 0, len(backends))
 	loadedByBackend := make(map[string][]string, len(backends))
 	for _, b := range backends {
+		if b.Disabled {
+			continue
+		}
 		loaded := []string{}
 		if metrics != nil {
 			// R245: снапшот под RLock — поллер переписывает поля под Lock.
@@ -145,6 +148,9 @@ func (s *Server) handleAdminAutosuggestApply(w http.ResponseWriter, r *http.Requ
 	metrics := proxy.GetMetricsManager()
 	loadedByBackend := make(map[string][]string, len(backends))
 	for _, b := range backends {
+		if b.Disabled {
+			continue
+		}
 		loaded := []string{}
 		if metrics != nil {
 			// R245: снапшот под RLock — поллер переписывает поля под Lock.

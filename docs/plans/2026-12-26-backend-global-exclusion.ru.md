@@ -1,12 +1,10 @@
 # Глобальное исключение бэкенда: план до включения
 
 **Дата:** 2026-12-26
-**Статус:** P0 shadow-классификация (R1196/R1197/R1199: disabled/health +
-donor_role, group_worker, empty_status, layout_reserved); P1 (R1198 data-plane
-/sticky, R1199 auto-pull); P2 (R1200 placementFit/planCandidates, WebUI
-disabledSince; R1201 group eligible capacity); P3 начат (R1202 disabled
-donor/master исключены из donor index и layout-списков; 15s layout guard
-делает drain/relayout); P4–P5 ещё впереди.
+**Статус:** P0 shadow-классификация (R1196/R1197/R1199); P1 (R1198, R1199);
+P2 (R1200, R1201); P3 начат (R1202); P4 начат (R1203: client inventory
+фильтрует disabled); P5 ещё впереди; необходим полный live-прогон
+drain/relayout и capacity aggregates.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

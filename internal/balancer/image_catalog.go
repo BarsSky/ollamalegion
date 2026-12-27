@@ -157,6 +157,9 @@ func (p *Proxy) ImageCatalogFor(ctx context.Context) *ImageCatalog {
 
 	backends := make([]types.Backend, 0)
 	for _, b := range p.GetAllBackends() {
+		if b.Disabled {
+			continue
+		}
 		if b.Type == types.BackendTypeImage {
 			backends = append(backends, b)
 		}

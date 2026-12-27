@@ -1,3 +1,11 @@
+## [Unreleased — R1203: backend exclusion P4 client inventory filters, 2026-12-27]
+
+- Client-facing inventory paths skip disabled backends: llama.cpp `handlePS`,
+  image aggregate/catalog, media backends and media backend selection,
+  autosuggest collection. Operator `/api/v1/models/catalog` remains visible.
+- Builds/tests for balancer+api pass; P4 still has background schedulers and
+  full operator/admin separation.
+
 ## [Unreleased — R1202: backend exclusion P3 donor/layout eligibility, 2026-12-27]
 
 - `buildDonorIndexLockedR304` skips disabled masters, donor-role nodes and

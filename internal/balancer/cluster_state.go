@@ -80,6 +80,12 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		if status == types.StatusHealthy {
 			state.HealthyBackends++
 		}
+		shadowExcluded, shadowReasons := classifyBackendUseShadow(status, backendConfig.Disabled)
+		if shadowExcluded {
+			state.ShadowExcludedBackends++
+		} else {
+			state.ShadowUsableBackends++
+		}
 
 		// R71: единое правило вместимости (нода-саморегистрация → n_parallel,
 		// иначе операторский runtime-лимит, иначе статический max).
@@ -125,11 +131,13 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			// R250 (2026-10-28): «не использовать бэкенд» — копия операторского
 			// решения в снапшоте кластера. Панель рисует состояние из него, и без
 			// этих полей выключенный узел выглядел бы рабочим.
-			Disabled:         backendConfig.Disabled,
-			DisabledReason:   backendConfig.DisabledReason,
-			DisabledSince:    disabledSinceRFC3339(backendConfig.DisabledAt),
-			BottleneckKind:   string(bottleneckByIdR571[id].Kind),
-			BottleneckAdvice: bottleneckByIdR571[id].Advice,
+			Disabled:               backendConfig.Disabled,
+			DisabledReason:         backendConfig.DisabledReason,
+			DisabledSince:          disabledSinceRFC3339(backendConfig.DisabledAt),
+			ShadowExcluded:         shadowExcluded,
+			ShadowExclusionReasons: shadowReasons,
+			BottleneckKind:         string(bottleneckByIdR571[id].Kind),
+			BottleneckAdvice:       bottleneckByIdR571[id].Advice,
 			// R598 (R495 S2b): средние скорости — данные, не решение.
 			PrefillTpsEma:     throughputByIdR598[id].PrefillTPS,
 			DecodeTpsEma:      throughputByIdR598[id].DecodeTPS,
@@ -171,6 +179,14 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			savedCapacitySource := metrics.MaxConcurrentRequestsSource
 			savedCppWorkerPort := backendConfig.CppWorkerPort
 			savedLlamaCpp := metrics.LlamaCpp
+			// R1196: agent metrics do not carry the operator disable/shadow
+			// fields; without restoring them the cluster snapshot lost
+			// disabled/disabledReason and the P0 shadow classification.
+			savedDisabled := metrics.Disabled
+			savedDisabledReason := metrics.DisabledReason
+			savedDisabledSince := metrics.DisabledSince
+			savedShadowExcluded := metrics.ShadowExcluded
+			savedShadowReasons := metrics.ShadowExclusionReasons
 
 			metrics = *agentMetrics
 
@@ -199,6 +215,11 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			// но кеш метрик может содержать старый ID → listBackends не находит
 			// соответствия в metricsMap (разные ключи) → пустые GPU/VRAM/CPU.
 			metrics.ID = id
+			metrics.Disabled = savedDisabled
+			metrics.DisabledReason = savedDisabledReason
+			metrics.DisabledSince = savedDisabledSince
+			metrics.ShadowExcluded = savedShadowExcluded
+			metrics.ShadowExclusionReasons = savedShadowReasons
 
 			// Мерджим llama.cpp метрики из отдельного кэша metricsMgr.llamaMetrics[id].
 			// agentMetrics приходит от Ollama-agent и не содержит данных о

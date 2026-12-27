@@ -155,6 +155,11 @@ type BackendMetrics struct {
 	DisabledReason string `json:"disabledReason,omitempty"`
 	// DisabledSince — момент выключения (UTC, RFC3339). Пусто = не выключен.
 	DisabledSince string `json:"disabledSince,omitempty"`
+	// R1196 (backend global exclusion P0): shadow-классификация для аудита.
+	// Пока не влияет на решения; disabled/health уже дают причины, роли/доноры —
+	// следующие фазы P0/P1.
+	ShadowExcluded         bool     `json:"shadowExcluded,omitempty"`
+	ShadowExclusionReasons []string `json:"shadowExclusionReasons,omitempty"`
 
 	// RpcRemoteLastKnown — R883 (2026-12-12): ПОСЛЕДНИЙ ИЗМЕРЕННЫЙ вклад узлов
 	// раскладки (доноров) — отдельно от живого llamaCpp.vramRemoteFreeMb.

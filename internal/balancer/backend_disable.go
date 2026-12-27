@@ -132,6 +132,24 @@ func (p *Proxy) backendDisabled(backendID string) bool {
 	return isDisabledBackendState(p.backends[backendID])
 }
 
+// R1196 (backend global exclusion P0): shadow-классификация. Пока не меняет
+// выбор; фиксирует, какие известные причины уже исключают узел. Роли/доноры и
+// layout-reserved добавляются следующими срезами P0/P1.
+const (
+	exclusionReasonDisabledByOperator = "disabled_by_operator"
+	exclusionReasonNotHealthy         = "not_healthy"
+)
+
+func classifyBackendUseShadow(status types.BackendStatus, disabled bool) (excluded bool, reasons []string) {
+	if disabled {
+		reasons = append(reasons, exclusionReasonDisabledByOperator)
+	}
+	if status != types.StatusHealthy {
+		reasons = append(reasons, exclusionReasonNotHealthy)
+	}
+	return len(reasons) > 0, reasons
+}
+
 // LoadedModelNames — имена моделей, которые СЕЙЧАС держатся на бэкенде.
 //
 // Зачем в balancer, а не в API: источник у двух типов бэкендов разный (Ollama

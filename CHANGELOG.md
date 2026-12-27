@@ -1,3 +1,22 @@
+## [Unreleased — R1196: backend exclusion P0 shadow classification, 2026-12-27]
+
+- First safe P0 slice: `/api/v1/cluster` now exposes shadow aggregate
+  `shadowExcludedBackends` / `shadowUsableBackends`, and each backend carries
+  `shadowExcluded` + `shadowExclusionReasons` (`disabled_by_operator`,
+  `not_healthy`). `HealthyBackends` stays transport health and is unchanged.
+- No selection/placement behavior changes yet; roles, donors, layout-reserved
+  and the rest of the P0 audit remain next.
+- Unit test covers disabled+healthy, disabled+unhealthy, healthy, unhealthy.
+- Fixed an existing cluster-snapshot loss: when agent metrics were merged,
+  `metrics = *agentMetrics` dropped `disabled`, `disabledReason`,
+  `disabledSince` and the new shadow fields; they are now restored after the
+  merge.
+- Live r1196: disable healthy `imageworker` -> `healthyBackends=4`,
+  `shadowUsableBackends=3`, `shadowExcludedBackends=3` (disabled + two
+  starting nodes); backend row: `shadowExcluded=true`,
+  `shadowExclusionReasons=["disabled_by_operator"]`. After re-enable:
+  usable=4, excluded=2.
+
 ## [Unreleased — R1195: live draft-memory measurement at N=4, 2026-12-27]
 
 - Qwen3.8, context 4096, `parallel=4`, fixed `gpuLayers=20`; loaded once

@@ -12,7 +12,12 @@ type ClusterState struct {
 	Timestamp        time.Time `json:"timestamp"`
 	TotalBackends    int       `json:"totalBackends"`
 	HealthyBackends  int       `json:"healthyBackends"`
-	TotalRequests    int64     `json:"totalRequests"`
+	// R1196 (backend global exclusion P0): shadow-агрегаты. HealthyBackends
+	// остаётся транспортным; shadow-поля показывают, что было бы исключено при
+	// глобальном контракте. Решения пока не меняются.
+	ShadowUsableBackends   int   `json:"shadowUsableBackends,omitempty"`
+	ShadowExcludedBackends int   `json:"shadowExcludedBackends,omitempty"`
+	TotalRequests          int64 `json:"totalRequests"`
 	// D4.2 (2026-11-25): totalRequests считает ТОЛЬКО успешно проксированные
 	// запросы (инкремент стоит после ответа апстрима). При отказах панель
 	// показывала 0 там, где клиенты уже получали 503: живой замер на стенде —

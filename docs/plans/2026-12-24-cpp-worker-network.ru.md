@@ -515,6 +515,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `done_reason="timeout"`; timer starts at engine execution (queue wait
   excluded). Route test covers tiny generation timeout; load/queue timeout and
   `cancel_load` remain absent.
+- [x] RPC link probe: `GET /api/rpc-link-probe?bytes=` returns deterministic
+  binary payload (64 KiB..64 MiB clamp, default 8 MiB); route test covers
+  payload/content-type/cache-control and invalid bytes. This is a probe only;
+  no RPC backend/session is created.
 - [x] Streaming client-disconnect cancellation: common `StreamWriter` exposes
   `closed()` (write-driven close/queue-overflow signal); cppworker token
   callbacks check it and request cooperative cancellation for generate/chat/

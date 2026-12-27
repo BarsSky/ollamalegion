@@ -229,6 +229,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_infer_metrics(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_rpc_link_probe(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_prometheus_metrics(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_active_queries(

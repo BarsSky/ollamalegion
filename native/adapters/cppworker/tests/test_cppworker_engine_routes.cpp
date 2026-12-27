@@ -829,6 +829,18 @@ void test_available_engine(const std::string& model_path,
                       .get<std::uint64_t>() > 0,
           "/api/infer/metrics must report totals and per-model counters");
 
+    response = call(router, http::verb::get,
+                    "/api/rpc-link-probe?bytes=65536");
+    check(response.result() == http::status::ok &&
+              std::string(response[http::field::content_type]) ==
+                  "application/octet-stream" &&
+              response.body().size() == 65536 &&
+              std::string(response[http::field::cache_control]) == "no-store",
+          "GET /api/rpc-link-probe must return deterministic binary payload");
+    expect_error(call(router, http::verb::get,
+                      "/api/rpc-link-probe?bytes=nope"),
+                 http::status::bad_request, "GET /api/rpc-link-probe invalid");
+
     response = call(router, http::verb::get, "/metrics");
     check(response.result() == http::status::ok &&
               std::string(response[http::field::content_type]).rfind(

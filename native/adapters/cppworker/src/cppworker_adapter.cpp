@@ -2608,6 +2608,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/metrics", [this](const Request& request) {
         return handle_prometheus_metrics(request);
     });
+    router.get("/api/rpc-link-probe", [this](const Request& request) {
+        return handle_rpc_link_probe(request);
+    });
     router.get("/api/v1/cppworker/metrics", [this](const Request& request) {
         return handle_info(request);
     });
@@ -3412,6 +3415,46 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
     return ok_json(json{{"uptime_seconds", uptime.count()},
                         {"totals", totals},
                         {"models", models}});
+}
+
+Response CppWorkerAdapter::handle_rpc_link_probe(
+    const Request& request) const {
+    constexpr std::size_t kDefaultBytes = 8u << 20;
+    constexpr std::size_t kMinBytes = 64u << 10;
+    constexpr std::size_t kMaxBytes = 64u << 20;
+    std::size_t bytes = kDefaultBytes;
+    std::string text;
+    if (query_parameter(request, "bytes", text) && !text.empty()) {
+        try {
+            std::size_t consumed = 0;
+            const unsigned long long parsed = std::stoull(text, &consumed, 10);
+            if (consumed != text.size()) {
+                return error_response(http::status::bad_request,
+                                      "bytes must be an integer");
+            }
+            bytes = static_cast<std::size_t>(parsed);
+        } catch (...) {
+            return error_response(http::status::bad_request,
+                                  "bytes must be an integer");
+        }
+    }
+    if (bytes < kMinBytes) bytes = kMinBytes;
+    if (bytes > kMaxBytes) bytes = kMaxBytes;
+    std::string body;
+    body.resize(bytes);
+    std::uint32_t seed = 0x9e3779b9u;
+    constexpr std::size_t kChunk = 64u << 10;
+    for (std::size_t offset = 0; offset < bytes; ++offset) {
+        if (offset % kChunk == 0) seed ^= 0x9e3779b9u;
+        seed = seed * 1664525u + 1013904223u;
+        body[offset] = static_cast<char>(seed >> 24);
+    }
+    Response response{http::status::ok, 11};
+    response.set(http::field::content_type, "application/octet-stream");
+    response.set(http::field::cache_control, "no-store");
+    response.body() = std::move(body);
+    response.prepare_payload();
+    return response;
 }
 
 Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {

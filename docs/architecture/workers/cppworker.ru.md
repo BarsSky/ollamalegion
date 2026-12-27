@@ -152,7 +152,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   и `/v1/chat/completions` (non-stream/SSE) с non-stream и buffered streaming
   tool calls (JSON/XML fallback, tool history, `parse_special=true`),
   data-driven special-token filter, GGUF capability cards in model-dir
-  inventory, `/api/model`, `/api/models/effective` и `/v1/completions`
+  inventory, `/api/model`, `/api/models/effective`, `/api/rpc-link-probe` и
+  `/v1/completions`
   (non-stream/SSE), embeddings routes (`/api/embed`, `/api/embeddings`,
   `/v1/embeddings`), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, model-dir inventory,

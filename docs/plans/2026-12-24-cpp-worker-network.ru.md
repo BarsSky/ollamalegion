@@ -546,6 +546,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Export conditional GET: `If-Modified-Since` without Range returns
+  `304` with `Last-Modified`/model headers and no body; async test covers it.
 - [x] Export Last-Modified: 200/206 export responses include an HTTP-date
   `Last-Modified` derived from the source file mtime; async test checks it.
 - [x] Export auth/path tests: async test checks unauthorized manifest (`401`)

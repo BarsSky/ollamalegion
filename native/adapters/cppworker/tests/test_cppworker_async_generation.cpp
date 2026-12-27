@@ -1063,6 +1063,13 @@ void test_export_endpoints(const std::string& model_path,
     check(header_value(export_response, "Last-Modified").find("GMT") !=
               std::string::npos,
           "export must include an HTTP Last-Modified header");
+    Headers ims_headers = bearer_headers();
+    ims_headers.emplace_back(
+        "If-Modified-Since", header_value(export_response, "Last-Modified"));
+    HttpResponse not_modified = get(
+        port, "/api/models/export?name=tiny", ims_headers, 5000);
+    check(not_modified.status == 304 && not_modified.body.empty(),
+          "export If-Modified-Since must return 304 without a body");
     const std::filesystem::path scratch_dir =
         std::filesystem::temp_directory_path() /
         ("cppworker-export-outside-" + std::to_string(std::time(nullptr)));

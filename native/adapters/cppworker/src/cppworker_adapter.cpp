@@ -34,6 +34,7 @@ extern "C" {
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <exception>
 #include <limits>
 #include <map>
@@ -1190,6 +1191,30 @@ std::string http_date_value(std::time_t value) {
         return {};
     }
     return buffer;
+}
+
+bool parse_http_date_value(const std::string& text, std::time_t& out) {
+    std::tm tm{};
+    std::istringstream input(text);
+    input >> std::get_time(&tm, "%a, %d %b %Y %H:%M:%S GMT");
+    if (input.fail()) return false;
+    const int year = tm.tm_year + 1900;
+    const int month = tm.tm_mon + 1;
+    const int day = tm.tm_mday;
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const int adjusted_year = year - (month <= 2 ? 1 : 0);
+    const int era = (adjusted_year >= 0 ? adjusted_year : adjusted_year - 399) / 400;
+    const unsigned year_of_era = static_cast<unsigned>(adjusted_year - era * 400);
+    const unsigned day_of_year = (153u * static_cast<unsigned>(month + (month > 2 ? -3 : 9)) + 2u) / 5u +
+                                 static_cast<unsigned>(day) - 1u;
+    const unsigned day_of_era = year_of_era * 365u + year_of_era / 4u -
+                                year_of_era / 100u + day_of_year;
+    const std::int64_t days = static_cast<std::int64_t>(era) * 146097 +
+                              static_cast<std::int64_t>(day_of_era) - 719468;
+    out = static_cast<std::time_t>(days * 86400 +
+                                   tm.tm_hour * 3600 + tm.tm_min * 60 +
+                                   tm.tm_sec);
+    return true;
 }
 
 std::string utc_timestamp_offset(std::time_t offset_seconds) {
@@ -4376,10 +4401,38 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                                json{{"error", "cannot open model file"}});
         }
     }
+    const std::time_t selected_modified =
+        file_modified_time(selected.path.string());
+    const std::string selected_http_date =
+        selected_modified != 0 ? http_date_value(selected_modified) : "";
+    const auto range_header = request["Range"];
+    const auto if_modified_header = request["If-Modified-Since"];
+    if (range_header.empty() && !if_modified_header.empty()) {
+        std::time_t since = 0;
+        if (parse_http_date_value(
+                std::string(if_modified_header.begin(),
+                            if_modified_header.end()),
+                since) &&
+            selected_modified != 0 && selected_modified <= since) {
+            StreamResponse not_modified;
+            not_modified.status = http::status::not_modified;
+            not_modified.content_type.clear();
+            not_modified.headers.emplace_back("Accept-Ranges", "bytes");
+            if (!selected_http_date.empty()) {
+                not_modified.headers.emplace_back("Last-Modified",
+                                                  selected_http_date);
+            }
+            not_modified.headers.emplace_back("X-Model-Filename",
+                                              selected.name);
+            not_modified.headers.emplace_back(
+                "X-Model-SizeBytes", std::to_string(selected.size));
+            not_modified.start = [](StreamWriter writer) { writer.finish(); };
+            return not_modified;
+        }
+    }
     std::uintmax_t range_start = 0;
     std::uintmax_t range_end = selected.size == 0 ? 0 : selected.size - 1;
     bool partial = false;
-    const auto range_header = request["Range"];
     if (!range_header.empty()) {
         const std::string range(range_header.begin(), range_header.end());
         const std::string prefix = "bytes=";
@@ -4451,12 +4504,8 @@ StreamResponse CppWorkerAdapter::handle_export_model(
         partial ? http::status::partial_content : http::status::ok;
     response.content_type = "application/octet-stream";
     response.headers.emplace_back("Accept-Ranges", "bytes");
-    const std::time_t modified_at = file_modified_time(selected.path.string());
-    if (modified_at != 0) {
-        const std::string http_date = http_date_value(modified_at);
-        if (!http_date.empty()) {
-            response.headers.emplace_back("Last-Modified", http_date);
-        }
+    if (!selected_http_date.empty()) {
+        response.headers.emplace_back("Last-Modified", selected_http_date);
     }
     response.headers.emplace_back("X-Model-Filename", selected.name);
     response.headers.emplace_back(

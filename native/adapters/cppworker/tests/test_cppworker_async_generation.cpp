@@ -1134,6 +1134,24 @@ void test_export_endpoints(const std::string& model_path,
     check(stale_etag_response.status == 200 &&
               stale_etag_response.body == expected,
           "stale ETag If-Range must return the full representation");
+    Headers nonmatching_etag_range_headers = bearer_headers();
+    nonmatching_etag_range_headers.emplace_back("Range", "bytes=0-3");
+    nonmatching_etag_range_headers.emplace_back("If-None-Match", "\"other\"");
+    HttpResponse nonmatching_etag_range_response = get(
+        port, "/api/models/export?name=tiny",
+        nonmatching_etag_range_headers, 5000);
+    check(nonmatching_etag_range_response.status == 206 &&
+              nonmatching_etag_range_response.body == expected.substr(0, 4),
+          "non-matching If-None-Match must let Range return 206");
+    Headers ims_range_headers = bearer_headers();
+    ims_range_headers.emplace_back("Range", "bytes=0-3");
+    ims_range_headers.emplace_back(
+        "If-Modified-Since", header_value(export_response, "Last-Modified"));
+    HttpResponse ims_range_response =
+        get(port, "/api/models/export?name=tiny", ims_range_headers, 5000);
+    check(ims_range_response.status == 206 &&
+              ims_range_response.body == expected.substr(0, 4),
+          "If-Modified-Since must be ignored when Range is present");
     Headers weak_if_range_headers = bearer_headers();
     weak_if_range_headers.emplace_back("Range", "bytes=0-3");
     weak_if_range_headers.emplace_back("If-Range", "W/" + etag);
@@ -1253,6 +1271,20 @@ void test_export_split_endpoints(const std::string& model_path,
                   header_value(part_response, "X-Model-SizeBytes") ==
                       std::to_string(filler.size()),
               "split export headers must identify part 2 of 2");
+        std::filesystem::remove(second);
+        HttpResponse incomplete_manifest = get(
+            port, "/api/models/export/manifest?name=exportsplit",
+            bearer_headers(), 5000);
+        const json incomplete = expect_json(
+            incomplete_manifest, 200, "GET incomplete split manifest");
+        check(incomplete.at("complete") == false &&
+                  incomplete.at("parts").at(1).at("exists") == false,
+              "incomplete split manifest must report the missing part");
+        HttpResponse incomplete_export = get(
+            port, "/api/models/export?name=exportsplit&part=1",
+            bearer_headers(), 5000);
+        check(incomplete_export.status == 409,
+              "incomplete split export must return 409");
     }
     std::filesystem::remove_all(temp_dir, std::error_code{});
 }

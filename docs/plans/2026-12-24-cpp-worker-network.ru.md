@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Export condition/interaction tests: non-matching If-None-Match with
+  Range returns `206`; If-Modified-Since is ignored with Range; incomplete
+  split manifest reports missing part and export returns `409`.
 - [x] If-Range validator strength: weak ETags no longer satisfy If-Range
   (only strong ETag or matching date); async test covers W/ + Range fallback.
 - [x] If-None-Match precedence: ETag matching now runs before Range and returns

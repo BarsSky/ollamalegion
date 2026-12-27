@@ -147,6 +147,9 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `dir`, `count`, `scannedAt`); `dirError` when unset/unreadable; no catalog mutation |
+| `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
+| `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
+| `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
 | `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape as `/api/models/files` (no static catalog mutation) |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); `404` unknown `request_id`; `501` `cancel_load`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
@@ -1036,6 +1039,12 @@ Service semantics:
   model name resolves through `default_model` and can trigger the same load.
   Load errors map to the normal `404`/`500`/`409`/`503` responses. A different
   already-loaded model still returns `409`; there is no automatic replacement.
+- **Generation activity observability.** `/api/infer/active` returns the
+  active request plus queued jobs, `/api/infer/users` aggregates them by
+  `X-User-Id`, and `/api/models/active-queries` aggregates per model (optionally
+  filtered by `?model=`). Counts include queued jobs; queued/active metadata is
+  copied under the scheduler mutex. Requests without `X-Request-Id`/`X-User-Id`
+  appear with empty identity fields.
 - **Read-only model-dir inventory.** `/api/models/files` and
   `/api/models/refresh` scan the explicitly configured `models_dir` and return
   sorted `.gguf` entries (`name`, `size`, `sizeBytes`, `quantization`,

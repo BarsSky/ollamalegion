@@ -43,6 +43,9 @@
   flag/result field; request `think` control remains pending.
 - Parity smoke now also validates NDJSON `/api/chat` and OpenAI SSE finish/usage
   ordering plus `include_usage=false`; rerun against Go r1193 passed.
+- Native generation activity observability: `/api/infer/active`,
+  `/api/infer/users` and `/api/models/active-queries` expose active and queued
+  requests (with user/model filters) from the scheduler.
 - Native read-only model-dir inventory: `GET /api/models/files` and
   `POST /api/models/refresh` return sorted `.gguf` file metadata for the
   configured `models_dir` without mutating the static catalog.

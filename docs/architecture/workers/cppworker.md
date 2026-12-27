@@ -147,7 +147,8 @@ Latest Go-worker changes are captured in
   `/v1/models`, subset `/api/info`, `POST /api/show`, basic text-only
   `/api/chat`, `/v1/chat/completions`, `/v1/completions` (non-stream/SSE),
   `load-with-params`/`reload` subsets (runtime flashAttn/useMmap/kvCacheType),
-  `/api/tokenize`, read-only `/api/models/files`/refresh and active `/api/cancel`
+  `/api/tokenize`, read-only `/api/models/files`/refresh, activity snapshots and
+  active `/api/cancel`
   (all/model/user/id)
   now exist; no full model lifecycle/profiles, tool calls/structured parser/
   prompt-side enable_thinking for fallback templates, cancel load/disconnect,

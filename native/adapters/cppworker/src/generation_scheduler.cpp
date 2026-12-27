@@ -279,6 +279,23 @@ void GenerationScheduler::end_admin() noexcept {
     cv_.notify_all();
 }
 
+std::vector<GenerationScheduler::Activity>
+GenerationScheduler::activity_snapshot() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<Activity> result;
+    result.reserve((active_cancel_ ? 1u : 0u) + queue_.size());
+    if (active_cancel_) {
+        result.push_back(Activity{active_request_id_, active_user_id_,
+                                  active_model_, true});
+    }
+    for (const auto& job : queue_) {
+        result.push_back(Activity{job.request.request_id,
+                                  job.request.user_id, job.request.model,
+                                  false});
+    }
+    return result;
+}
+
 bool GenerationScheduler::cancel_active(const std::string& model) {
     return cancel_scope("", model) > 0;
 }

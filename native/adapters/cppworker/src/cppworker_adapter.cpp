@@ -22,6 +22,7 @@ extern "C" {
 #include <filesystem>
 #include <exception>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <regex>
@@ -1604,6 +1605,15 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.post("/api/models/refresh", [this](const Request& request) {
         return handle_models_files(request);
     });
+    router.get("/api/infer/active", [this](const Request& request) {
+        return handle_infer_active(request);
+    });
+    router.get("/api/infer/users", [this](const Request& request) {
+        return handle_infer_users(request);
+    });
+    router.get("/api/models/active-queries", [this](const Request& request) {
+        return handle_active_queries(request);
+    });
     router.add_dispatch(http::verb::post, "/api/generate",
                         [this](const Request& request) {
                             return handle_generate_dispatch(request);
@@ -2029,6 +2039,81 @@ Response CppWorkerAdapter::handle_models_files(const Request&) const {
     out["count"] = files.size();
     out["files"] = std::move(files);
     return ok_json(out);
+}
+
+Response CppWorkerAdapter::handle_infer_active(const Request&) const {
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    const auto snapshot = generation_scheduler_->activity_snapshot();
+    json generations = json::array();
+    for (const auto& activity : snapshot) {
+        generations.push_back(json{
+            {"request_id", activity.request_id},
+            {"user_id", activity.user_id},
+            {"model", activity.model},
+            {"backend", "native"},
+            {"active", activity.active},
+        });
+    }
+    return ok_json(json{{"count", generations.size()},
+                        {"generations", generations}});
+}
+
+Response CppWorkerAdapter::handle_infer_users(const Request&) const {
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    std::map<std::string, std::uint64_t> counts;
+    for (const auto& activity : generation_scheduler_->activity_snapshot()) {
+        if (!activity.user_id.empty()) ++counts[activity.user_id];
+    }
+    json users = json::array();
+    for (const auto& [user_id, current] : counts) {
+        users.push_back(json{{"user_id", user_id}, {"current", current}});
+    }
+    return ok_json(json{{"users", users},
+                        {"max_per_user", 0},
+                        {"enabled", false}});
+}
+
+Response CppWorkerAdapter::handle_active_queries(const Request& request) const {
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    std::string model;
+    query_parameter(request, "model", model);
+    const auto snapshot = generation_scheduler_->activity_snapshot();
+    if (!model.empty()) {
+        std::uint64_t count = 0;
+        for (const auto& activity : snapshot) {
+            if (activity.model == model) ++count;
+        }
+        return ok_json(json{{"model", model}, {"activeQueries", count}});
+    }
+    std::map<std::string, std::uint64_t> queries;
+    for (const auto& activity : snapshot) {
+        if (!activity.model.empty() && activity.model != model) {
+            ++queries[activity.model];
+        }
+    }
+    if (model.empty()) {
+        // All models are included for the unfiltered snapshot.
+        queries.clear();
+        for (const auto& activity : snapshot) {
+            if (!activity.model.empty()) ++queries[activity.model];
+        }
+    }
+    json out_queries = json::object();
+    for (const auto& [name, count] : queries) {
+        if (count > 0) out_queries[name] = count;
+    }
+    return ok_json(json{{"queries", out_queries},
+                        {"count", out_queries.size()},
+                        {"total", snapshot.size()}});
 }
 
 Response CppWorkerAdapter::handle_info(const Request&) const {

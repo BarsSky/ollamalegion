@@ -428,6 +428,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   изменений: target `ol_cppworker`; Qwen3.8 CUDA think=false/true сохраняет
   prompt-side thinking; Qwen3-4B Vulkan отдаёт чистый `Hi!` при max_tokens=4
   (частичный `<|im` не утекает). Полные GPU test-suites не выполнялись.
+- [x] Generation activity observability: `GET /api/infer/active`,
+  `GET /api/infer/users`, `GET /api/models/active-queries` (active+queued,
+  optional model filter); gated test проверяет active/queued distinction,
+  per-user/per-model counts и пустой snapshot после завершения.
 - [x] Model-dir inventory: `GET /api/models/files` и `POST /api/models/refresh`
   возвращают отсортированные `.gguf` (`name`, size, sizeBytes, quantization,
   modifiedAt), `dir`/`count`/`scannedAt` или `dirError`; static catalog не

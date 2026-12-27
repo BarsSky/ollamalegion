@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace ol::adapters::cppworker {
 
@@ -130,6 +131,15 @@ public:
     // cancels when the active request names that model. Returns true when a
     // live active job was signalled.
     bool cancel_active(const std::string& model);
+
+    struct Activity {
+        std::string request_id;
+        std::string user_id;
+        std::string model;
+        bool active = false;
+    };
+    // Copy of the active request and queued jobs for inference observability.
+    std::vector<Activity> activity_snapshot();
 
     // Cancellation by X-Request-Id or X-User-Id (optionally with a model
     // filter). The active generation and matching queued jobs are signalled.

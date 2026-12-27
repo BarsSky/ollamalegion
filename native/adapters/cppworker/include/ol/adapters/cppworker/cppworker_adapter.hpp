@@ -215,6 +215,12 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_models_files(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_infer_active(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_infer_users(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_active_queries(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_load_model(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_unload_model(

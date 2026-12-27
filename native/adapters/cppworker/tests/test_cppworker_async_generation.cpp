@@ -956,6 +956,81 @@ void test_cancel_queued_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_activity_endpoints(const std::string& model_path,
+                             const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 1));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+    PendingHttpRequest active(
+        port, "/api/generate", generate_json("tiny", 2),
+        {{"X-Request-Id", "req-active"}, {"X-User-Id", "user-7"}});
+    wait_for_gate(gate, 1, 1, "activity active start");
+    PendingHttpRequest queued(
+        port, "/api/generate", generate_json("tiny", 2),
+        {{"X-Request-Id", "req-queued"}, {"X-User-Id", "user-7"}});
+    wait_for_gate(gate, 2, 1, "activity queued enqueue");
+
+    const json snapshot = expect_json(
+        get(port, "/api/infer/active", {}, 2000), 200,
+        "GET /api/infer/active");
+    check(snapshot.at("count") == 2, "active snapshot must include queued job");
+    bool saw_active = false;
+    bool saw_queued = false;
+    for (const auto& generation : snapshot.at("generations")) {
+        if (generation.at("request_id") == "req-active") {
+            saw_active = generation.at("active") == true &&
+                         generation.at("user_id") == "user-7" &&
+                         generation.at("model") == "tiny";
+        }
+        if (generation.at("request_id") == "req-queued") {
+            saw_queued = generation.at("active") == false;
+        }
+    }
+    check(saw_active && saw_queued,
+          "active snapshot must distinguish active and queued jobs");
+
+    const json users = expect_json(get(port, "/api/infer/users", {}, 2000), 200,
+                                   "GET /api/infer/users");
+    bool saw_user = false;
+    for (const auto& user : users.at("users")) {
+        if (user.at("user_id") == "user-7" && user.at("current") == 2) {
+            saw_user = true;
+        }
+    }
+    check(saw_user, "infer users must aggregate active+queued by user");
+
+    const json per_model = expect_json(
+        get(port, "/api/models/active-queries?model=tiny", {}, 2000), 200,
+        "GET /api/models/active-queries?model=tiny");
+    check(per_model.at("activeQueries") == 2,
+          "per-model active queries must include queued job");
+    const json all_models = expect_json(
+        get(port, "/api/models/active-queries", {}, 2000), 200,
+        "GET /api/models/active-queries");
+    check(all_models.at("queries").at("tiny") == 2 &&
+              all_models.at("count") == 1 && all_models.at("total") == 2,
+          "unfiltered active queries must aggregate models");
+
+    release_generation_gate(gate);
+    expect_json(active.wait_for(std::chrono::seconds(10), "activity active done"),
+                200, "activity active done");
+    expect_json(queued.wait_for(std::chrono::seconds(10), "activity queued done"),
+                200, "activity queued done");
+    check(expect_json(get(port, "/api/infer/active", {}, 2000), 200,
+                      "idle infer active").at("count") == 0,
+          "idle inference snapshot must be empty");
+    check(expect_json(get(port, "/api/infer/users", {}, 2000), 200,
+                      "idle infer users").at("users").empty(),
+          "idle inference users must be empty");
+    check(expect_json(get(port, "/api/models/active-queries", {}, 2000), 200,
+                      "idle active queries").at("total") == 0,
+          "idle active queries must be empty");
+    clear_generation_gate();
+}
+
 void test_openai_stream_usage(const std::string& model_path,
                               const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1097,6 +1172,7 @@ int main(int argc, char** argv) {
     test_cancel_active_generation(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);
     test_openai_stream_usage(model_path, eos_path);
+    test_activity_endpoints(model_path, eos_path);
     test_cancel_queued_generation(model_path, eos_path);
     std::cout << "cppworker async generation tests passed\n";
     return 0;

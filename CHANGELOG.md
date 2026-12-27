@@ -17,6 +17,8 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native opt-in `wait=false` async load response (`202` + progress metadata);
+  background operation and polling route test included.
 - Native force reload (`force=true`) cancels matching generations and waits
   for the admin gate; gated test included.
 - Native force unload (`force=true`) cancels matching generations/active load

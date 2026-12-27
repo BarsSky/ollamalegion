@@ -5179,15 +5179,91 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
 AsyncResponse CppWorkerAdapter::make_async_model_operation(
     Request request,
     std::function<Response(const Request&)> operation) {
+    bool wait = true;
+    {
+        std::string wait_text;
+        if (query_parameter(request, "wait", wait_text) &&
+            !wait_text.empty()) {
+            const std::string value = lower_trim(wait_text);
+            wait = !(value == "0" || value == "false");
+        }
+    }
+    std::string progress_name;
+    if (!request.body().empty()) {
+        json body;
+        std::string error;
+        if (parse_json_object(request.body(), body, error)) {
+            std::string value;
+            bool present = false;
+            if (read_json_alias(body, value, present, error) && present) {
+                progress_name = value;
+            }
+        }
+    }
+    if (progress_name.empty()) {
+        progress_name = config_.engine.default_model;
+    }
+    const std::string progress_url =
+        "/api/models/load/progress?model=" + progress_name;
+    std::uint64_t estimated_ms = 0;
+    if (engine_service_ && !progress_name.empty()) {
+        const EngineModelListResult list = engine_service_->list_models();
+        if (list.status == EngineServiceStatus::ok) {
+            for (const auto& entry : list.models) {
+                if (entry.name != progress_name || !entry.has_size) continue;
+                const std::uint64_t size = entry.size_bytes;
+                estimated_ms = 1000;
+                estimated_ms = std::max<std::uint64_t>(
+                    estimated_ms, size / (100ull * 1024ull * 1024ull) * 1000ull);
+                estimated_ms +=
+                    (static_cast<std::uint64_t>(config_.engine.n_ctx) /
+                     4096ull) *
+                    500ull;
+                estimated_ms += 2000;
+                break;
+            }
+        }
+    }
     return AsyncResponse{
         [this, request = std::move(request),
-         operation = std::move(operation)](ResponseCompletion done) mutable {
+         operation = std::move(operation), wait, progress_name, progress_url,
+         estimated_ms](ResponseCompletion done) mutable {
             std::thread thread(
                 [this, request = std::move(request),
-                 operation = std::move(operation),
+                 operation = std::move(operation), wait, progress_name,
+                 progress_url, estimated_ms,
                  done = std::move(done)]() mutable {
-                    Response response = operation(request);
-                    done(std::move(response));
+                    if (!wait) {
+                        Response accepted{http::status::accepted, 11};
+                        accepted.set(http::field::content_type,
+                                     "application/json");
+                        accepted.set(http::field::location, progress_url);
+                        accepted.body() = json{
+                            {"status", "loading"},
+                            {"name", progress_name},
+                            {"model", progress_name},
+                            {"progressUrl", progress_url},
+                            {"location", progress_url},
+                            {"estimatedLoadTimeMs", estimated_ms},
+                        }.dump();
+                        accepted.prepare_payload();
+                        done(std::move(accepted));
+                    }
+                    try {
+                        Response response = operation(request);
+                        if (wait) done(std::move(response));
+                    } catch (const std::exception& error) {
+                        if (wait) {
+                            done(error_response(http::status::internal_server_error,
+                                                std::string("model operation failed: ") +
+                                                    error.what()));
+                        }
+                    } catch (...) {
+                        if (wait) {
+                            done(error_response(http::status::internal_server_error,
+                                                "model operation failed"));
+                        }
+                    }
                 });
             std::lock_guard<std::mutex> lock(load_threads_mutex_);
             load_threads_.push_back(std::move(thread));

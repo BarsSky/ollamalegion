@@ -1468,6 +1468,43 @@ void test_generation_timeout(const std::string& model_path,
     adapter.stop();
 }
 
+void test_async_load_accepted(const std::string& model_path,
+                              const std::string& eos_path) {
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.default_model = "";
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load?wait=false",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::accepted,
+                  "POST /api/models/load?wait=false");
+    const json accepted =
+        parse_json(response, "POST /api/models/load?wait=false");
+    check(accepted.at("status") == "loading" &&
+              accepted.at("progressUrl") ==
+                  "/api/models/load/progress?model=tiny" &&
+              accepted.at("estimatedLoadTimeMs").get<std::uint64_t>() >= 1000,
+          "async load must return progress metadata");
+    bool loaded = false;
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline) {
+        response = call(router, http::verb::get,
+                        "/api/models/load/progress?model=tiny");
+        if (response.result() == http::status::ok) {
+            const json progress =
+                parse_json(response, "async load progress");
+            if (progress.at("state") == "loaded") {
+                loaded = true;
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    check(loaded, "async load must eventually report loaded");
+}
+
 void test_load_progress_failure(const std::string& model_path,
                                  const std::string& eos_path) {
     CppWorkerConfig config = engine_config(model_path, eos_path);
@@ -1639,6 +1676,7 @@ int main(int argc, char** argv) {
     test_split_path_normalization(model_path);
     test_model_alias(model_path);
     test_create_alias(model_path);
+    test_async_load_accepted(model_path, eos_path);
     test_load_progress_failure(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;

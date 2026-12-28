@@ -555,6 +555,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Streaming last-prompt: EngineService stores its last generate result;
   adapter stream dispatch records the snapshot after streaming completes;
   async streaming test checks `/api/v1/cppworker/debug/last-prompt`.
+- [x] Post-streaming sweep: after last-prompt/streaming changes, MinGW 4/4,
+  runtime 11/11, MSVC engine/routes/async 3/3 ×3, CUDA/Vulkan 8/8 each, and
+  docs gates remain green.
 - [x] Final local sweep (round 151): MinGW 4/4, worker-runtime 11/11,
   MSVC engine/routes/async 3/3 ×3, CUDA 8/8, Vulkan 8/8, docs gates green;
   untracked/modified files from other sessions were left unstaged.

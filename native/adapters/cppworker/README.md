@@ -1445,8 +1445,8 @@ Model routes (in addition to the table above):
   profiles are not consumed. Profile `operatorLoad` is consumed as a
   load-default subset. A single-slot `slotPlan` (version 1, one class with
   `count=1`, 256-token-aligned `ctx`/`total_ctx`) is accepted by load/reload and
-  maps to `n_ctx`/`parallel=1`; multi-slot plans and profile `slotPlan` remain
-  unsupported.
+  maps to `n_ctx`/`parallel=1`; the same single-slot plan is also consumed as a
+  profile load default. Multi-slot plans remain unsupported.
   Profiles also apply to lazy generation auto-load; `/api/models/effective`
   shows the cached profile. Fake-balancer route tests verify load/reload and
   lazy-auto-load defaults via the file-owner profile key.

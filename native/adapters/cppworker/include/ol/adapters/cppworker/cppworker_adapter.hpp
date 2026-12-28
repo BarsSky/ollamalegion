@@ -396,6 +396,7 @@ private:
         std::optional<std::uint64_t> operator_moe_cache_mib;
         std::optional<double> operator_moe_cache_cpu_share;
         std::optional<bool> operator_mtp;
+        std::optional<std::uint32_t> slot_plan_ctx;
     };
     mutable std::mutex profiles_mutex_;
     mutable std::map<std::string, ModelProfile> profiles_;

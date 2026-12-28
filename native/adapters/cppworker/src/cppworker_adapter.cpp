@@ -9246,6 +9246,16 @@ void CppWorkerAdapter::ensure_profiles() {
                     parsed_profile_options.operator_load->mtp;
             }
         }
+        if (value.contains("slotPlan") && value.at("slotPlan").is_object()) {
+            EngineLoadOptions slot_plan_options;
+            std::string slot_plan_error;
+            const json wrapped = {{"slotPlan", value.at("slotPlan")}};
+            if (read_slot_plan_options(wrapped, slot_plan_options,
+                                       slot_plan_error) &&
+                slot_plan_options.n_ctx) {
+                profile.slot_plan_ctx = *slot_plan_options.n_ctx;
+            }
+        }
         if (value.contains("kvCacheType") &&
             value.at("kvCacheType").is_string()) {
             profile.kv_cache_type = value.at("kvCacheType").get<std::string>();
@@ -9320,6 +9330,10 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
         return false;
     }
     if (profile.ignore_defaults) return true;
+    if (profile.slot_plan_ctx && !options.n_ctx && !options.n_seq_max) {
+        options.n_ctx = *profile.slot_plan_ctx;
+        options.n_seq_max = 1;
+    }
     if (!options.n_ctx && profile.context_length > 0) {
         options.n_ctx = static_cast<std::uint32_t>(profile.context_length);
     }

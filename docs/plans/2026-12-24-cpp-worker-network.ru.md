@@ -1170,7 +1170,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   не начаты.
 - 2026-12-29: `slotPlan` single-slot subset: load/reload принимают version 1 с
   одной класс-группой `count=1` и ctx/total_ctx, кратными 256; маппится в
-  `n_ctx`/`parallel=1` (validated на tiny). Multi-slot планы и profile
+  `n_ctx`/`parallel=1` (validated на tiny); single-slot `slotPlan` из profile
+  также применяется как default. Multi-slot планы и профильный multi-slot
   `slotPlan` остаются открытыми.
 - 2026-12-29: RPC-клиент native: `GGML_RPC=ON`, `--rpc-enable`/`--rpc-servers`
   (env `CPPWORKER_RPC_ENABLE`/`CPPWORKER_RPC_SERVERS`), явный device list

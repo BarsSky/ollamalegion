@@ -61,6 +61,7 @@
 - Model export responses now include `Last-Modified` (HTTP date from file
   mtime); async test checked.
 - Export auth/path tests now cover `401` and out-of-`models_dir` `403`.
+- GPU CTest revalidation: CUDA and Vulkan MSVC suites 8/8 each.
 - Architecture cppworker RU/EN status updated to the current native feature set.
 - HEAD export tests now cover If-None-Match/If-Modified-Since precedence with Range.
 - HEAD export tests now cover strong/weak If-Range and split-part Range.

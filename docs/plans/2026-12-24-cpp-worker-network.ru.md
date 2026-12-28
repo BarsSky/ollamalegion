@@ -1084,7 +1084,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [ ] Слоты/классы/need, batched-декод, slotPlan (включая R1184
   `ContextPerSeq`/maxSlotCtx), приоритеты, несколько параллельных генераций,
   drain/reload.
-- [ ] Prefix-cache/состояние; conformance с существующими тестами.
+- [x] Prefix-cache: single-sequence KV prefix reuse for a repeated/shared
+  prompt; `prompt_tokens_reused` is reported by the engine test; cache is
+  invalidated on embedding/load/error. Multi-slot/state parity remains open.
 - [ ] Регрессия очереди/активных слотов/длительных запросов.
 
 ### Этап 4. RPC, MoE, MTP

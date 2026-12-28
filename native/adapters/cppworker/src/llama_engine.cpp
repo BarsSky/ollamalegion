@@ -159,14 +159,15 @@ bool decode_prompt(llama_context* context,
                    const std::vector<std::int32_t>& tokens,
                    std::uint32_t n_batch,
                    std::string& error,
-                   bool all_outputs = false) {
+                   bool all_outputs = false,
+                   std::uint32_t start_position = 0) {
     if (n_batch == 0) {
         error = "context batch size is zero";
         return false;
     }
 
     std::size_t offset = 0;
-    std::uint32_t position = 0;
+    std::uint32_t position = start_position;
     while (offset < tokens.size()) {
         const std::size_t chunk = std::min<std::size_t>(
             static_cast<std::size_t>(n_batch), tokens.size() - offset);
@@ -969,6 +970,7 @@ LlamaEmbeddingResult LlamaEngine::embed(std::string_view text) {
     }
     llama_set_embeddings(context_, true);
     llama_memory_clear(llama_get_memory(context_), true);
+    cached_tokens_.clear();
     if (!decode_prompt(context_, tokens, metadata_.n_batch, error, true)) {
         llama_set_embeddings(context_, false);
         result.error = error.empty() ? "embedding decode failed" : error;
@@ -1109,14 +1111,41 @@ LlamaGenerationResult LlamaEngine::generate(
         return result;
     }
     llama_set_embeddings(context_, false);
-    llama_memory_clear(memory, true);
-
+    std::size_t common = 0;
+    while (common < cached_tokens_.size() &&
+           common < result.prompt_tokens.size() &&
+           cached_tokens_[common] == result.prompt_tokens[common]) {
+        ++common;
+    }
+    // We need logits for the final prompt token, so always re-decode at least
+    // that one token. This also avoids relying on stale logits after trimming.
+    if (common == result.prompt_tokens.size()) {
+        common = result.prompt_tokens.empty() ? 0 : common - 1;
+    }
+    bool reuse = common > 0;
+    if (reuse && common < cached_tokens_.size()) {
+        if (!llama_memory_seq_rm(memory, 0, static_cast<llama_pos>(common), -1)) {
+            reuse = false;
+            common = 0;
+        }
+    }
+    if (!reuse) {
+        common = 0;
+        cached_tokens_.clear();
+        llama_memory_clear(memory, true);
+    }
+    const std::vector<std::int32_t> prompt_suffix(
+        result.prompt_tokens.begin() + static_cast<std::ptrdiff_t>(common),
+        result.prompt_tokens.end());
     std::string decode_error;
-    if (!decode_prompt(context_, result.prompt_tokens, metadata_.n_batch,
-                       decode_error)) {
+    if (!decode_prompt(context_, prompt_suffix, metadata_.n_batch,
+                       decode_error, false, static_cast<std::uint32_t>(common))) {
+        cached_tokens_.clear();
         result.error = decode_error;
         return result;
     }
+    result.prompt_tokens_reused = static_cast<std::uint32_t>(common);
+    std::vector<std::int32_t> decoded_tokens = result.prompt_tokens;
 
     SamplerPtr sampler;
     const bool has_penalties =
@@ -1411,9 +1440,11 @@ LlamaGenerationResult LlamaEngine::generate(
             break;
         }
         if (!decode_token(context_, next, position, decode_error)) {
+            cached_tokens_.clear();
             result.error = decode_error;
             break;
         }
+        decoded_tokens.push_back(static_cast<std::int32_t>(next));
         ++position;
     }
 
@@ -1445,6 +1476,9 @@ LlamaGenerationResult LlamaEngine::generate(
         static_cast<std::uint32_t>(result.prompt_tokens.size());
     if (result.error.empty()) {
         result.ok = true;
+        cached_tokens_ = std::move(decoded_tokens);
+    } else {
+        cached_tokens_.clear();
     }
     return result;
 }

@@ -206,6 +206,8 @@ struct LlamaGenerationResult {
     LlamaStopReason stop_reason = LlamaStopReason::none;
     std::uint32_t prompt_token_count = 0;
     std::uint32_t generated_token_count = 0;
+    // Number of prompt tokens reused from the previous generation's KV state.
+    std::uint32_t prompt_tokens_reused = 0;
 };
 
 // Single-owner RAII wrapper around one llama.cpp model and context.
@@ -309,6 +311,9 @@ private:
     // referenced by it (the template/stop-string policy is applied per request).
     std::string special_template_;
     std::vector<std::string> special_drop_tokens_;
+    // Token ids currently resident in sequence 0 of the KV memory. Used to
+    // reuse a common prompt prefix when the next request keeps it.
+    std::vector<std::int32_t> cached_tokens_;
 };
 
 }  // namespace ol::adapters::cppworker

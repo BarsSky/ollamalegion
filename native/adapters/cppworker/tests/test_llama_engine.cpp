@@ -510,6 +510,22 @@ void test_fallback_thinking_soft_prompt(const std::string& model_path) {
           "fallback soft prompt must follow the conversation language");
 }
 
+void test_prefix_cache_reuse(const std::string& model_path) {
+    LlamaEngine engine(test_config(model_path));
+    std::string error;
+    check(engine.load(error), "prefix-cache fixture failed to load: " + error);
+    LlamaGenerationOptions options;
+    options.max_tokens = 1;
+    const LlamaGenerationResult first = engine.generate("a", options);
+    check(first.ok, "prefix-cache first generate");
+    const LlamaGenerationResult second = engine.generate("a", options);
+    check(second.ok, "prefix-cache second generate");
+    check(second.prompt_tokens_reused > 0,
+          "repeated prompt must reuse the resident KV prefix");
+    check(second.text == first.text,
+          "prefix reuse must not change deterministic generation");
+}
+
 void test_load_cancelled(const std::string& model_path) {
     LlamaEngineConfig config = test_config(model_path);
     config.load_cancel = std::make_shared<std::atomic<bool>>(true);
@@ -545,6 +561,7 @@ int main(int argc, char** argv) {
     test_special_token_filter_in_generation(special_model_path);
     test_chat_template_override(model_path);
     test_fallback_thinking_soft_prompt(model_path);
+    test_prefix_cache_reuse(model_path);
     test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";

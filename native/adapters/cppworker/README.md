@@ -125,7 +125,8 @@ Explicitly out of scope in this increment:
   `mirostat`/`mirostat_tau`/`mirostat_eta`/`min_keep`/`top_n_sigma`/
   `xtc_probability`/`xtc_threshold`/`dry_multiplier`/`dry_base`/
   `dry_allowed_length`/`dry_penalty_last_n`/`dry_sequence_breakers`
-  (generation defaults to deterministic greedy);
+  (generation defaults to deterministic greedy); repeated prompts reuse a
+  common resident KV prefix when the model's memory supports partial removal;
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
 - `authMiddleware` admin/debug/config-update/config-reload/thermal routes and

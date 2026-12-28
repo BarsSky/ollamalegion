@@ -242,9 +242,10 @@ reasoning-сессии. Включение MTP без изменения reasoni
 
 - [x] Per-session поля в `BatchedScheduler`/snapshot: queueWait,
       prefillDone, generated, lastTokenAt, batch size, phase.
-- [ ] Monitor: queued vs active vs client_write; slot class/seq. R1232:
+- [x] Monitor: queued vs active vs client_write; slot class/seq. R1232:
       таблица model operations показывает worker-state/elapsed из `progress`
-      (активные R1229 и terminal R1230); active-calls уже отдаёт phase/slot.
+      (активные R1229 и terminal R1230); R1235: `usage-calls` рендеринг
+      active-calls покрыт тестом на phase/stream/slot class#seq/ctx.
       Отдельная колонка worker prefill/decode для batched-session остаётся
       открытой.
 - [x] Docs: how to read; Qwen4 target: 2 Cline 80k → 2 agent slots,
@@ -408,6 +409,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1232 monitor model-operation progress: `node --check webui/js/monitor/ui-renderer.js` — pass; таблица показывает worker state/elapsed и error в title; отдельная batched prefill/decode колонка не добавлялась.
 - R1233 apply progress summary: targeted `TestR1233`, полный `internal/api` (100 с) и полный `internal/balancer` (448 с) — pass; apply recent-запись содержит `progress.state` (`completed`/`partial`/`error`) и карту статусов backends.
 - R1234 worker identity digest: targeted `TestR1234`, `TestR486`, `TestR493`, `TestR715`, полный `internal/agent` (30 с), `pkg/version`, полный `internal/api` (98 с), полный `internal/balancer` (417 с) и сборка `cmd/cppworker`/`cmd/sdworker` — pass; digest идёт из `build_identity_digest` воркера через агента в `workerIdentityDigest` и показывается в диагностике.
+- R1235 active-calls monitor test: `node webui/js/monitor/usage-calls-r1235.test.js` и полный WebUI suite (285/285) — pass; phase/stream/slot class#seq/ctx зафиксированы.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

@@ -204,5 +204,5 @@
     renderUsage(cluster.usageByClient || [], cluster.usageBySession || []);
   }
 
-  window.MonitorUsageCalls = { render: render };
+  window.MonitorUsageCalls = { render: render, renderActive: renderActive };
 })();

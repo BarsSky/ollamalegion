@@ -1,3 +1,11 @@
+## [Unreleased — R1235: active-calls monitor test, 2026-12-28]
+
+- Added a WebUI regression test for the active-calls table: phase
+  (`queued`/`active`/`client_write`), stream marker, slot class#sequence and
+  slot context are all rendered from `activeRequestList`. The monitor
+  checklist item is now backed by a test; worker prefill/decode columns remain
+  a separate open item.
+
 ## [Unreleased — R1234: worker identity digest propagation, 2026-12-28]
 
 - Workers expose `build_identity_digest` from the baked manifest in

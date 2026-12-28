@@ -189,7 +189,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest inference snapshot (stream and non-stream) (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
 | `GET` | `/api/v1/cppworker/debug/bundle` | `auth.wrap` | `200` native diagnostics ZIP (`README.txt`, `info.json`, `identity.json`, `flags.json`, redacted `env.json`, `gpu.json`, `mtp.json`, `rpc-server-log.json`, `config.json`, `last-prompt.json`, `logs.txt`); no Go log/crash rings in the native bundle |
 | `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit note; `400` invalid JSON/fields; `503` engine unavailable |
-| `POST` | `/api/pull` | public | `501` — Ollama registry pull is not supported; use the `/api/hf/*` downloader |
+| `POST` | `/api/pull` | public | `hf:<repo>/<filename>` / `<repo>/<filename>` starts the HF downloader (`202`, `status:"pulling"` + progress) or returns `200` `status:"present"` when the file already exists; names without `/` return `501` (Ollama registry pull unsupported); `400` missing name/invalid JSON; `500` start failure |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
 | `GET` | `/api/hf/search` | public | `200` Hugging Face search over GGUF repos (`results`, `count`, `query`), enriching each repo with weight files (`files`, `totalSize`, `hasGguf`, `recommended`); supports `limit` 1..100, optional `task`, `X-HF-Token`/Bearer; `400` missing query; `500` upstream failure; follows tree `Link` cursors up to 10 pages; Windows WinHTTP only |
 | `GET` | `/api/hf/files` | public | `200` Hugging Face model weight tree (`files`, `count`, `modelId`, `revision`), sorted by size with `path`/`sizeBytes`/`format`/`isGGUF`/`quantization`; `revision` defaults to `main`; `400` missing `modelId`; `500` upstream failure; follows tree `Link` cursors up to 10 pages; Windows WinHTTP only |
@@ -1199,10 +1199,12 @@ Service semantics:
   descriptive/no-recommendation response. `operatorLoad` for MoE cache /
   nCpuMoe is accepted by load/reload; single-sequence MTP load is available
   for MTP-capable models; full memfit equivalence remains open.
-- **Transfer surfaces.** `/api/pull` and `/api/push` return explicit `501`.
-  Hugging Face search/files/download/progress/downloads/cancel/cleanup are
-  available under `/api/hf/*` (Windows WinHTTP), including `.download` resume
-  and orphan listing; bundle-specific HF flows remain unavailable. RPC devices
+- **Transfer surfaces.** `/api/push` returns explicit `501`; `/api/pull`
+  accepts `hf:<repo>/<filename>` (or `<repo>/<filename>`) and delegates to the
+  native HF downloader. Hugging Face
+  search/files/download/progress/downloads/cancel/cleanup are available under
+  `/api/hf/*` (Windows WinHTTP), including `.download` resume and orphan
+  listing; bundle-specific HF flows remain unavailable. RPC devices
   are reported as disabled/empty via `/api/v1/cppworker/rpc-devices`.
 - **Capacity plan subset.** `/api/v1/cppworker/capacity/plan` serves a fresh
   flat native probe: model states/active query counts, free/total RAM/VRAM,

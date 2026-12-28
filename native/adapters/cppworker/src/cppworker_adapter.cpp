@@ -4106,7 +4106,7 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                     return handle_capacity_plan(request);
                 }));
     router.post("/api/pull", [this](const Request& request) {
-        return handle_unsupported_pull(request);
+        return handle_pull(request);
     });
     router.post("/api/push", [this](const Request& request) {
         return handle_unsupported_push(request);
@@ -6150,6 +6150,71 @@ Response CppWorkerAdapter::handle_rpc_devices(
         {"enabled", false},
         {"running", false},
     });
+}
+
+Response CppWorkerAdapter::handle_pull(
+    const Request& request) const {
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    std::string name;
+    if (body.contains("name") && body.at("name").is_string()) {
+        name = body.at("name").get<std::string>();
+    }
+    if (name.empty() && body.contains("model") &&
+        body.at("model").is_string()) {
+        name = body.at("model").get<std::string>();
+    }
+    if (name.empty()) {
+        return error_response(http::status::bad_request,
+                              "name or model is required");
+    }
+    constexpr const char kPrefix[] = "hf:";
+    std::string reference = name;
+    if (reference.rfind(kPrefix, 0) == 0) {
+        reference.erase(0, sizeof(kPrefix) - 1);
+    }
+    const std::size_t separator = reference.rfind('/');
+    if (separator == std::string::npos) {
+        return handle_unsupported_pull(request);
+    }
+    const std::string model_id = reference.substr(0, separator);
+    const std::string filename = reference.substr(separator + 1);
+    if (model_id.empty() || filename.empty()) {
+        return error_response(http::status::bad_request,
+                              "filename is required (expected hf:<repo>/<filename.gguf>)");
+    }
+    const std::string local_path =
+        (std::filesystem::path(config_.engine.models_dir) / filename).string();
+    std::error_code exists_error;
+    if (!config_.engine.models_dir.empty() &&
+        std::filesystem::exists(local_path, exists_error)) {
+        return ok_json(json{{"status", "present"},
+                            {"name", name},
+                            {"modelId", model_id},
+                            {"filename", filename},
+                            {"localPath", local_path}});
+    }
+    HfDownloadRequest download;
+    download.model_id = model_id;
+    download.filename = filename;
+    download.revision = "main";
+    download.token = hf_bearer_token(request);
+    HfDownloadProgress progress;
+    if (!hf_downloads_->start(download, progress, error)) {
+        return error_response(http::status::internal_server_error,
+                              "pull failed: " + error);
+    }
+    Response response = ok_json(
+        json{{"status", "pulling"},
+             {"name", name},
+             {"modelId", model_id},
+             {"filename", filename},
+             {"progress", hf_progress_json(progress)}});
+    response.result(http::status::accepted);
+    return response;
 }
 
 Response CppWorkerAdapter::handle_unsupported_pull(

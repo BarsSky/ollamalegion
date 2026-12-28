@@ -278,6 +278,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_info(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_gpu_info(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_models_files(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::DispatchResult handle_embeddings_request(

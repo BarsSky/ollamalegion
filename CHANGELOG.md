@@ -254,6 +254,8 @@
   after the reasoning-default change.
 - Native chat/OpenAI reasoning now defaults off unless requested or supplied
   by a loaded model/profile default, matching Go `EnableReasoning=false`.
+- Native `/api/gpu` now reports ggml GPU/IGPU devices (name, type, free/total
+  VRAM) for the build's active backend; route count is 65.
 - Native `/api/v1/cppworker/debug/bundle` now returns a stored ZIP with
   `README.txt`, `info.json`, `flags.json`, redacted `env.json` and
   `last-prompt.json`; route count is 64.

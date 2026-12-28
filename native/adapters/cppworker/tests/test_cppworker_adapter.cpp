@@ -385,6 +385,15 @@ void test_config_state_and_direct_routes() {
 #else
     unsetenv("CPPWORKER_TEST_SECRET");
 #endif
+    const Response gpu = router.handle(authenticated_request(
+        http::verb::get, "/api/gpu"));
+    check(gpu.result() == http::status::ok,
+          "GET /api/gpu must return 200");
+    const json gpu_body = parse_json(gpu, "GET /api/gpu");
+    check(gpu_body.contains("gpuCount") && gpu_body.contains("devices") &&
+              gpu_body.at("devices").is_array() &&
+              gpu_body.at("gpuCount") == gpu_body.at("devices").size(),
+          "/api/gpu must expose a consistent device list");
     const Response bundle = router.handle(authenticated_request(
         http::verb::get, "/api/v1/cppworker/debug/bundle"));
     check(bundle.result() == http::status::ok,

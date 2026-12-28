@@ -3711,6 +3711,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/v1/models", [this](const Request& request) {
         return handle_v1_models(request);
     });
+    router.get("/api/gpu", [this](const Request& request) {
+        return handle_gpu_info(request);
+    });
     router.get("/api/ps", [this](const Request& request) {
         return handle_ps(request);
     });
@@ -7550,6 +7553,36 @@ Response CppWorkerAdapter::handle_active_queries(const Request& request) const {
     return ok_json(json{{"queries", out_queries},
                         {"count", out_queries.size()},
                         {"total", snapshot.size()}});
+}
+
+Response CppWorkerAdapter::handle_gpu_info(const Request&) const {
+    json devices = json::array();
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    for (std::size_t index = 0; index < ggml_backend_dev_count(); ++index) {
+        ggml_backend_dev_t device = ggml_backend_dev_get(index);
+        if (device == nullptr) continue;
+        const auto dev_type = ggml_backend_dev_type(device);
+        if (dev_type != GGML_BACKEND_DEVICE_TYPE_GPU &&
+            dev_type != GGML_BACKEND_DEVICE_TYPE_IGPU) {
+            continue;
+        }
+        const char* name = ggml_backend_dev_name(device);
+        const char* description = ggml_backend_dev_description(device);
+        std::size_t free_bytes = 0;
+        std::size_t total_bytes = 0;
+        ggml_backend_dev_memory(device, &free_bytes, &total_bytes);
+        devices.push_back(json{
+            {"index", devices.size()},
+            {"name", name != nullptr ? name : ""},
+            {"description", description != nullptr ? description : ""},
+            {"type", dev_type == GGML_BACKEND_DEVICE_TYPE_IGPU ? "igpu" : "gpu"},
+            {"vramTotalMB", total_bytes / (1024ull * 1024ull)},
+            {"vramFreeMB", free_bytes / (1024ull * 1024ull)},
+        });
+    }
+#endif
+    return ok_json(json{{"gpuCount", devices.size()},
+                        {"devices", std::move(devices)}});
 }
 
 Response CppWorkerAdapter::handle_info(const Request&) const {

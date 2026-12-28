@@ -163,6 +163,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/copy` | `auth.wrap` | copies a model file (or a complete split set, `split`/`filesCopied`) into `models_dir` as `<destination>.gguf` or `<destination>-0000N-of-0000M.gguf` parts with a `<destination>.gguf.json` sidecar and refreshes the catalog; `400` missing/invalid names; `404` source; `409` existing destination/missing split part; `503` no models dir/engine |
 | `GET`/`HEAD` | `/api/models/export/manifest` | `auth.wrap` | `200` export manifest for `?name=` (`name`, `model`, `split`, `complete`, `fileCount`, `totalBytes`, `parts[]` with name/size/index/exists); `403` path outside `models_dir`; `404` unknown; `503` engine unavailable |
 | `GET`/`HEAD` | `/api/models/export` | `auth.wrap_stream`/`auth.wrap` | chunked binary download of a managed model file; single file or split part selected with `?part=1..N`; single `Range: bytes=...` returns `206` with `Content-Range`/`Accept-Ranges: bytes`; headers `ETag`, `Last-Modified`, `X-Model-Filename`, `X-Model-SizeBytes`, split `X-Model-Part`/`X-Model-Parts`; `If-Modified-Since` (without Range) or `If-None-Match` returns `304` (If-None-Match wins over Range); matching date/ETag `If-Range` preserves Range, stale If-Range returns full `200`; `409` split without part/incomplete set; non-numeric/trailing-junk `part`/Range values are rejected (`404`/`416`); `416` includes `Content-Range: bytes */size`; `403` path outside; `404` unknown/out-of-range/missing file; `503` unavailable |
+| `POST` | `/api/models/import` | `auth.wrap` | `200` local GGUF upload (`?filename=plain.gguf`, optional `overwrite`, `size`, `sha256`) writes via `.importing` temp, verifies size/SHA-256, atomically renames, registers the model in the live catalog; `400` `filename_required`/`invalid_filename`/`size_mismatch`/`sha256_mismatch`; `409 model_exists`; `503` models dir missing |
 | `POST` | `/api/delete` | `auth.wrap` | `200 {"status":"deleted",...}`; deletes an alias sidecar, or a managed configured GGUF under `models_dir` (single file or complete split set) plus its `.deleted.json` persistence marker and removes catalog/aliases from memory; `409` loaded/missing file/missing split part; `501` outside `models_dir`; `400` unsafe name; `404` unknown; `503` unavailable |
 | `POST` | `/api/models/delete` | `auth.wrap` | alias of `/api/delete` with the same name/body contract |
 | `DELETE` | `/api/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/delete` |
@@ -1300,7 +1301,8 @@ Service semantics:
   `models_dir` and returns sorted `.gguf` entries (`name`, `size`, `sizeBytes`,
   `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;
   entries include GGUF metadata and split grouping. `POST /api/models/refresh`
-  additionally rescans alias sidecars. Downloads/import remain unimplemented;
+  additionally rescans alias sidecars. Local GGUF import is implemented via
+  `POST /api/models/import`; Hugging Face downloads remain unimplemented;
   export is implemented (`/api/models/export/manifest`, `/api/models/export`);
   configured GGUF deletion covers unloaded managed single-file
   and complete split sets under `models_dir`: every part is removed, a

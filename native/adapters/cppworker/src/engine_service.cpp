@@ -391,6 +391,20 @@ EngineService::EngineService(CppWorkerEngineConfig config)
 #endif
 }
 
+bool EngineService::add_model_file(const std::string& name,
+                                   const std::string& path) {
+    if (name.empty() || path.empty()) return false;
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    for (auto& model : impl_->models) {
+        if (model.name == name) {
+            model.path = path;
+            return true;
+        }
+    }
+    impl_->models.push_back(CppWorkerModelSpec{name, path});
+    return true;
+}
+
 std::size_t EngineService::refresh_aliases() {
     std::size_t added = 0;
     std::lock_guard<std::mutex> lock(impl_->state_mutex);

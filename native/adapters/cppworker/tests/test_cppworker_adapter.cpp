@@ -939,6 +939,64 @@ void test_operator_load_advisor() {
           "advisor must stay degraded without a VRAM/RAM budget");
 }
 
+void test_model_import() {
+    const auto temp_dir =
+        std::filesystem::temp_directory_path() / "ol-cppworker-import-test";
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(temp_dir, cleanup_error);
+    std::filesystem::create_directories(temp_dir);
+    CppWorkerConfig config;
+    config.api_token = kTestToken;
+    config.engine.models_dir = temp_dir.string();
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    const auto post = [&](const std::string& target,
+                          const std::string& body) {
+        Request request{http::verb::post, target, 11};
+        request.set(http::field::host, "127.0.0.1");
+        request.set(http::field::authorization,
+                    std::string("Bearer ") + kTestToken);
+        request.body() = body;
+        return request;
+    };
+    const std::string body = "GGUF-test-payload";
+    const std::string sha =
+        "8738101d2fefdb5adeef54b03b5d66921b9918e20fe849b1e98c93b7e3f71e69";
+    Response response = router.handle(post(
+        "/api/models/import?filename=tiny-import.gguf&size=17&sha256=" + sha,
+        body));
+    check(response.result() == http::status::ok,
+          "POST /api/models/import must return 200");
+    const json imported = parse_json(response, "POST /api/models/import");
+    check(imported.at("filename") == "tiny-import.gguf" &&
+              imported.at("sizeBytes") == body.size() &&
+              imported.at("sha256") == sha,
+          "import response must report filename/size/sha256");
+    std::ifstream input(temp_dir / "tiny-import.gguf", std::ios::binary);
+    const std::string stored((std::istreambuf_iterator<char>(input)),
+                             std::istreambuf_iterator<char>());
+    check(stored == body, "imported file bytes must match the request body");
+    response = router.handle(post(
+        "/api/models/import?filename=tiny-import.gguf", body));
+    check(response.result() == http::status::conflict &&
+              parse_json(response, "duplicate import").at("code") ==
+                  "model_exists",
+          "duplicate import without overwrite must return 409 model_exists");
+    response = router.handle(post(
+        "/api/models/import?filename=bad.gguf", "other"));
+    check(response.result() == http::status::ok &&
+              std::filesystem::exists(temp_dir / "bad.gguf"),
+          "second import must create its own file");
+    response = router.handle(post(
+        "/api/models/import?filename=..%2Fevil.gguf", body));
+    check(response.result() == http::status::bad_request &&
+              parse_json(response, "traversal import").at("code") ==
+                  "invalid_filename",
+          "path traversal import must be rejected");
+    std::filesystem::remove_all(temp_dir, cleanup_error);
+}
+
 void test_identity_file_loader() {
     using ol::adapters::cppworker::load_build_identity_file;
     const std::string payload =
@@ -997,6 +1055,7 @@ int main() {
     test_runtime_http();
     test_special_token_filter();
     test_fallback_tool_calls();
+    test_model_import();
     test_identity_file_loader();
     std::cout << "PASS: cppworker health aliases, version identity and public routes\n";
     return 0;

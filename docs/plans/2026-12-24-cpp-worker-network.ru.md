@@ -16,8 +16,8 @@ reasoning, active cancel, usage, non-stream и buffered streaming tool calls
 теперь тоже есть; дополнительно реализованы cancel_load, pull-профили,
 operatorLoad/enableReasoning defaults, alias/copy/delete, managed delete,
 export manifest и chunked export с HEAD/Range/conditional GET, last-prompt.
-Slots/slotPlan, RPC, MoE/MTP, import/HF и полный R1124/R1126 ещё не
-реализованы. Vulkan
+Slots/slotPlan, RPC, MoE/MTP, HF-загрузка и полный R1124/R1126 ещё не
+реализованы; локальный `/api/models/import` добавлен. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
 Go-воркера + C ABI-моста. **2026-12-27:** проведена сверка с последними
@@ -689,7 +689,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW 4/4 also remained green.
 - [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
   updated from the outdated "no full lifecycle/profiles" wording to the current
-  65-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  66-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
   remaining MTP/RPC/slots/import/HF and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).
@@ -770,8 +770,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/models/export` serve single/split managed files under `models_dir`;
   async HTTP test verifies manifest size/parts and byte-identical download.
   Manifest/export support HEAD (export HEAD carries file Content-Length);
-  export GET supports Range/conditional GET but remains chunked; import/HF
-  remain out of scope.
+  export GET supports Range/conditional GET but remains chunked. Local
+  `/api/models/import` is implemented with filename/path validation, `.importing`
+  temp file, size/SHA-256 checks, atomic rename and live-catalog registration;
+  Hugging Face downloads remain out of scope.
 - [x] Split copy: `/api/copy` duplicates every part of a complete split model
   under the destination prefix, writes a sidecar pointing at part 1 and
   reports `split`/`filesCopied`; dummy split route test covers destination

@@ -258,6 +258,8 @@
   event ring in addition to the JSON artifacts.
 - Native debug bundle now also carries `identity.json`, `gpu.json`,
   `rpc-server-log.json` and `config.json` alongside the existing files.
+- Native `/api/models/import` now accepts local GGUF uploads with filename,
+  overwrite, size and SHA-256 validation; route count is 66.
 - Native `/api/gpu` now reports ggml GPU/IGPU devices (name, type, free/total
   VRAM) for the build's active backend; route count is 65.
 - Native `/api/v1/cppworker/debug/bundle` now returns a stored ZIP with

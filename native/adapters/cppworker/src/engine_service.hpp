@@ -306,6 +306,9 @@ public:
     // Rescan sidecar aliases and append newly discovered ones. Returns the
     // number of aliases added; existing entries and the loaded model are kept.
     std::size_t refresh_aliases();
+    // R1118 local import: register/update one imported model file in the live
+    // catalog without disturbing the loaded model. No disk scan is implied.
+    bool add_model_file(const std::string& name, const std::string& path);
     // Removes one configured model and aliases pointing at it from the live
     // catalog. The caller has already checked that it is unloaded.
     bool remove_model(const std::string& name);

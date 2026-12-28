@@ -3781,6 +3781,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_export_manifest(request);
                }));
+    router.post("/api/models/import",
+                auth.wrap([this](const Request& request) {
+                    return handle_import_model(request);
+                }));
     router.add(http::verb::head, "/api/models/export/manifest",
                auth.wrap([this](const Request& request) {
                    return handle_export_manifest(request);
@@ -4622,6 +4626,132 @@ Response CppWorkerAdapter::handle_export_manifest(
         {"totalBytes", total_bytes},
         {"parts", std::move(part_list)},
     });
+}
+
+Response CppWorkerAdapter::handle_import_model(const Request& request) {
+    const auto bad = [](http::status status, const std::string& error,
+                        const std::string& code) {
+        return json_response(status, json{{"error", error}, {"code", code}});
+    };
+    std::string raw_filename;
+    query_parameter(request, "filename", raw_filename);
+    const std::string filename =
+        std::filesystem::path(raw_filename).filename().string();
+    if (raw_filename.empty()) {
+        return bad(http::status::bad_request, "filename is required",
+                   "filename_required");
+    }
+    if (filename.empty() || filename == "." ||
+        raw_filename.find('/') != std::string::npos ||
+        raw_filename.find('\\') != std::string::npos) {
+        return bad(http::status::bad_request,
+                   "filename must be a plain file name (no path separators)",
+                   "invalid_filename");
+    }
+    if (!string_ends_with_ci(filename, ".gguf")) {
+        return bad(http::status::bad_request,
+                   "only .gguf files can be imported", "invalid_filename");
+    }
+    const std::string& dir = config_.engine.models_dir;
+    if (dir.empty()) {
+        return error_response(http::status::service_unavailable,
+                              "models directory is not configured");
+    }
+    std::error_code directory_error;
+    std::filesystem::create_directories(dir, directory_error);
+    const std::filesystem::path final_path =
+        std::filesystem::path(dir) / filename;
+    const std::filesystem::path temp_path =
+        std::filesystem::path(final_path.string() + ".importing");
+    std::string overwrite_text;
+    const bool overwrite =
+        query_parameter(request, "overwrite", overwrite_text) &&
+        (overwrite_text == "1" || overwrite_text == "true" ||
+         overwrite_text == "True");
+    std::error_code exists_error;
+    const bool exists = std::filesystem::exists(final_path, exists_error);
+    if (exists && !overwrite) {
+        return json_response(http::status::conflict,
+                             json{{"error",
+                                   "model \"" + filename +
+                                       "\" already exists on this worker"},
+                                  {"code", "model_exists"}});
+    }
+    {
+        std::ofstream out(temp_path, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            return error_response(http::status::internal_server_error,
+                                  "cannot create temp file: " +
+                                      temp_path.string());
+        }
+        out.write(request.body().data(),
+                  static_cast<std::streamsize>(request.body().size()));
+        out.flush();
+        if (!out) {
+            std::filesystem::remove(temp_path, exists_error);
+            return error_response(http::status::internal_server_error,
+                                  "cannot flush temp file");
+        }
+    }
+    const std::uint64_t received = request.body().size();
+    std::string size_text;
+    if (query_parameter(request, "size", size_text) && !size_text.empty()) {
+        try {
+            const std::uint64_t expected = std::stoull(size_text);
+            if (expected != received) {
+                std::filesystem::remove(temp_path, exists_error);
+                return json_response(
+                    http::status::bad_request,
+                    json{{"error", "size mismatch: got " +
+                                       std::to_string(received) +
+                                       " bytes, want " +
+                                       std::to_string(expected)},
+                         {"code", "size_mismatch"},
+                         {"received", received},
+                         {"expected", expected}});
+            }
+        } catch (...) {
+        }
+    }
+    unsigned char digest[SHA256_DIGEST_SIZE] = {};
+    sha256_hash(digest,
+                reinterpret_cast<const unsigned char*>(request.body().data()),
+                request.body().size());
+    const std::string sha256 = hex_bytes(digest, sizeof(digest));
+    std::string expected_sha;
+    if (query_parameter(request, "sha256", expected_sha) &&
+        !expected_sha.empty()) {
+        for (char& c : expected_sha) {
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        }
+        if (expected_sha != sha256) {
+            std::filesystem::remove(temp_path, exists_error);
+            return json_response(
+                http::status::bad_request,
+                json{{"error", "sha256 mismatch"},
+                     {"code", "sha256_mismatch"},
+                     {"received", sha256},
+                     {"expected", expected_sha}});
+        }
+    }
+    if (overwrite) {
+        std::filesystem::remove(final_path, exists_error);
+    }
+    std::error_code rename_error;
+    std::filesystem::rename(temp_path, final_path, rename_error);
+    if (rename_error) {
+        std::filesystem::remove(temp_path, exists_error);
+        return error_response(http::status::internal_server_error,
+                              "cannot move into place: " +
+                                  rename_error.message());
+    }
+    std::string model_name = filename;
+    model_name.resize(model_name.size() - 5);
+    engine_service_->add_model_file(model_name, final_path.string());
+    return ok_json(json{{"filename", filename},
+                        {"path", final_path.string()},
+                        {"sizeBytes", received},
+                        {"sha256", sha256}});
 }
 
 StreamResponse CppWorkerAdapter::handle_export_model(

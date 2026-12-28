@@ -420,31 +420,35 @@ void test_config_state_and_direct_routes() {
         Request update = authenticated_request(
             http::verb::put, "/api/v1/cppworker/config/update");
         update.set(http::field::content_type, "application/json");
-        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"unknownField":1})";
+        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","unknownField":1})";
         update.prepare_payload();
         const Response updated = router.handle(update);
         check(updated.result() == http::status::ok,
               "PUT config/update must return 200");
         const json updated_body =
             parse_json(updated, "PUT config/update");
-        check(updated_body.at("applied").size() == 2 &&
+        check(updated_body.at("applied").size() == 3 &&
                   updated_body.contains("validation_errors") &&
                   updated_body.at("validation_errors").size() == 1,
-              "config/update must apply MoE gates and report unknown fields");
+              "config/update must apply MoE/toolsThinking and report unknown fields");
         const json updated_flags = parse_json(
             router.handle(authenticated_request(
                 http::verb::get, "/api/v1/cppworker/flags")),
             "flags after config/update");
         check(updated_flags.at("effective").at("enable_moe_cache") == false &&
-                  updated_flags.at("effective").at("enable_n_cpu_moe") == false,
-              "config/update must update effective MoE gates");
+                  updated_flags.at("effective").at("enable_n_cpu_moe") == false &&
+                  updated_flags.at("effective").at("env_effective").at(
+                      "CPPWORKER_TOOLS_THINKING") == "on",
+              "config/update must update effective MoE gates and toolsThinking env");
     }
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_ENABLE_MOE_CACHE", "");
     _putenv_s("CPPWORKER_ENABLE_N_CPU_MOE", "");
+    _putenv_s("CPPWORKER_TOOLS_THINKING", "");
 #else
     unsetenv("CPPWORKER_ENABLE_MOE_CACHE");
     unsetenv("CPPWORKER_ENABLE_N_CPU_MOE");
+    unsetenv("CPPWORKER_TOOLS_THINKING");
 #endif
     const Response flags_unauth = router.handle(
         Request{http::verb::get, "/api/v1/cppworker/flags", 11});

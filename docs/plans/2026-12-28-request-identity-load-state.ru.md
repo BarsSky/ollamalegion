@@ -1,7 +1,7 @@
 # R1218+: единая идентичность запроса и серверное состояние загрузки
 
 **Дата:** 2026-12-28  
-**Статус:** план принят в работу; первые этапы реализованы.  
+**Статус:** локальная часть реализована (R1218–R1241); live/benchmark на втором стенде — owner: пользователь. Остатки вынесены в [2026-12-28-stand-remnants.ru.md](2026-12-28-stand-remnants.ru.md).
 **Коммиты:** `14ffcfc9` (R1218 identity/load-state/gates/telemetry),
 `62405e1e` (R1219 MTP draft), `c6334a7c` (structural session test,
 переименование production-файлов по теме), `cfbf50fe` (structured profile
@@ -432,15 +432,12 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1240 plan reconciliation: checklist LoadOperation закрыт по R1221–R1239 (terminal/error/progress/requested/applied/applyId); canonical/alias закрыт решением — SessionManager memory-only, R1223 канонизирует входящие ID, заданных legacy-строк для миграции нет. Live-пункты и benchmark остаются открытыми.
 - R1241 batched telemetry transport: targeted `TestR1241`, полный `internal/balancer` (382 с) и `internal/api` targeted — pass; `loadedModels[].batchedSessions` доступны в балансере/кластере; отдельная UI-колонка ещё не добавлена.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
-  `tests` остаётся красным из-за **предсуществующего** structural debt
-  (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы
-  переименованы из `*_r1218.go` в `request_identity.go`/`batched_sessions.go`,
-  чтобы не добавлять новый R506-долг. R1236: четыре старых
-  `internal/cppbackend/*_rNNN.go` переименованы в тематические
-  (`host_experts.go`, `mtp_replay.go`, `mtp_stats.go`, `mtp_verify.go`);
-  `TestR506_NoRoundNamedProdFiles` теперь pass. R1237: тестовый
-  `c/bridge/tests/CMakeLists.txt` компилирует `csrc/mtp_helper.cpp`, как и
-  образ; R734 pass. R628 (native/WebUI-файлы) остаётся предсуществующим.
+  `tests` остаётся красным из-за **предсуществующего** R628 (native/WebUI
+  giants). R506 и R734 закрыты: R1236 переименовал четыре старых
+  `internal/cppbackend/*_rNNN.go` в тематические файлы, R1237 добавил
+  `csrc/mtp_helper.cpp` в compile-only цель тестов. Задача по R628 и
+  batched-UI вынесена в
+  [2026-12-28-stand-remnants.ru.md](2026-12-28-stand-remnants.ru.md).
 - В образе WebUI `/app/identity.json` уже есть (R486/R715); в архиве он не
   был подключён к `WEBUI_IDENTITY_FILE`, поэтому `services.webui` показывал
   `latest/dev`. Это operational-настройка диагностики, не отсутствие кода.

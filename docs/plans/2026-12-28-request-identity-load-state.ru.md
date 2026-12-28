@@ -411,7 +411,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1233 apply progress summary: targeted `TestR1233`, полный `internal/api` (100 с) и полный `internal/balancer` (448 с) — pass; apply recent-запись содержит `progress.state` (`completed`/`partial`/`error`) и карту статусов backends.
 - R1234 worker identity digest: targeted `TestR1234`, `TestR486`, `TestR493`, `TestR715`, полный `internal/agent` (30 с), `pkg/version`, полный `internal/api` (98 с), полный `internal/balancer` (417 с) и сборка `cmd/cppworker`/`cmd/sdworker` — pass; digest идёт из `build_identity_digest` воркера через агента в `workerIdentityDigest` и показывается в диагностике.
 - R1235 active-calls monitor test: `node webui/js/monitor/usage-calls-r1235.test.js` и полный WebUI suite (285/285) — pass; phase/stream/slot class#seq/ctx зафиксированы.
-- R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles` и `TestR1144`/`TestR1175`/`TestR1174` — pass. R628 (native/WebUI giants) остаётся предсуществующим.
+- R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles`, `TestR1144`/`TestR1175`/`TestR1174` и полный `internal/cppbackend` (52 с) — pass. R628 (native/WebUI giants) остаётся предсуществующим.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы

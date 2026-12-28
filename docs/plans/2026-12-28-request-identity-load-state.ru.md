@@ -18,7 +18,8 @@ summary), `b327d776` (R1234 worker identity digest), `4e3c0918` (R1235
 active-calls monitor test), `01ee6bf4` (R1236 R506 file renames), `f297e9df` (R1237 bridge test CMake
 parity), `272c3627` (R1238 dirty build marker), `d51e8c21` (R1239
 load-failure cleanup), `5e970fa5` (R1240 plan reconciliation), `c5d1b3b7`
-(R1241 batched telemetry transport).  
+(R1241 batched telemetry transport), `c9e476e3` (R1250 measurement pool),
+`7164d0a7` (R1251 batched Monitor badge).  
 **Основание:** диагностические архивы второго стенда 07:41/08:07/08:20 UTC и
 разбор кода после теста образов с тегом `r1134` (фактический commit
 `5d0d0c8d`; WebUI identity в архиве неизвестна: `version=dev`).

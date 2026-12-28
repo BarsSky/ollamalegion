@@ -2452,6 +2452,27 @@ bool openai_include_reasoning(const json& body, bool& include,
     return true;
 }
 
+bool read_reasoning_budget(const json& body, std::optional<int>& out,
+                          std::string& error) {
+    if (!body.contains("reasoning_budget") ||
+        body.at("reasoning_budget").is_null()) {
+        return true;
+    }
+    const auto& field = body.at("reasoning_budget");
+    if (!field.is_number_integer()) {
+        error = "'reasoning_budget' must be an integer";
+        return false;
+    }
+    const std::int64_t value = field.get<std::int64_t>();
+    if (value < std::numeric_limits<int>::min() ||
+        value > std::numeric_limits<int>::max()) {
+        error = "'reasoning_budget' is out of range";
+        return false;
+    }
+    out = static_cast<int>(value);
+    return true;
+}
+
 std::string hex_bytes(const unsigned char* data, std::size_t size) {
     static constexpr char kHex[] = "0123456789abcdef";
     std::string out;
@@ -10245,6 +10266,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     if (body.contains("think")) {
         think_enabled_from_value(body.at("think"), include_reasoning);
     }
+    std::optional<int> reasoning_budget;
+    if (!read_reasoning_budget(body, reasoning_budget, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     std::vector<std::string> stop_strings;
     if (!read_ollama_stop(body, stop_strings, error)) {
         return error_response(http::status::bad_request, error);
@@ -10307,6 +10332,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.logit_bias = std::move(logit_bias);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
+    engine_request.reasoning_budget = reasoning_budget;
     engine_request.stop_strings = std::move(stop_strings);
     engine_request.temperature = temperature;
     engine_request.top_k = top_k;
@@ -10469,6 +10495,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     if (!openai_include_reasoning(body, include_reasoning, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    std::optional<int> reasoning_budget;
+    if (!read_reasoning_budget(body, reasoning_budget, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
     bool include_usage = true;
     if (!read_openai_stream_usage(body, include_usage, error)) {
         return openai_error_response(http::status::bad_request, error);
@@ -10537,6 +10567,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
+    engine_request.reasoning_budget = reasoning_budget;
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
     engine_request.response_schema = std::move(response_schema);

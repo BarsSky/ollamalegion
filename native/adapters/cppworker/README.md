@@ -1270,8 +1270,9 @@ Service semantics:
   controls with fallback for unsupported sampler options); single sequence
   only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
   generated token. Loaded MTP models expose cumulative `mtp_stats`
-  (`active`/`requests`/`drafted`/`accepted`/`generated`). Env-driven
-  `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET` forces MTP
+  (`active`/`requests`/`drafted`/`accepted`/`generated`). Explicit
+  `reasoning_budget` on `/api/chat` and `/v1/chat/completions`, or env-driven
+  `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET`, forces MTP
   requests onto the normal path, where the reasoning-budget controller forces
   the closing marker; parallel/default-on MTP and memory reserve remain open.
 - **enableReasoning.** `enableReasoning` is accepted on load/reload/profile and

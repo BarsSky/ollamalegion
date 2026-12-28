@@ -1168,6 +1168,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: latest MSVC CUDA и Vulkan пересобраны после MTP guard/profile
+  slotPlan; CTest 8/8 каждый.
 - 2026-12-29: route-тест profile single-slot `slotPlan` (fake profile,
   contextSize=256/parallel=1, batchSize=32) — passed.
 - 2026-12-29: MTP pre-load guard: при активном single-seq MTP load/reload/

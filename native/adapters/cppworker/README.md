@@ -135,12 +135,14 @@ Explicitly out of scope in this increment:
   `dry_allowed_length`/`dry_penalty_last_n`/`dry_sequence_breakers`
   (generation defaults to deterministic greedy); repeated prompts reuse a
   common resident KV prefix when the model's memory supports partial removal;
-- RPC/other GPU backends, the cgo/C ABI bridge, Hugging Face downloads and the
-  model manager file operations beyond import/export/delete/alias/copy/files/refresh;
+- a local RPC `rpc-server` child and its log; full RPC proto negotiation/unknown-donor
+  rejection and RPC `rpc_excluded` classification beyond the current gate/TCP evidence;
+  CUDA/Vulkan are opt-in backends; the cgo/C ABI bridge is not used;
 - `authMiddleware` admin/debug/config-update/config-reload/thermal routes and
   other admin surfaces;
-- access-log/recover middleware and other admin/debug surfaces (CORS and
-  OPTIONS preflight are implemented in the common worker runtime);
+- access-log/error-response middleware and other admin/debug surfaces (CORS,
+  OPTIONS preflight and handler-exception recovery are implemented in the
+  common worker runtime);
 - registration status/debug HTTP endpoints, inbound registration surfaces;
 - full Go env/flag/identity-file configuration parity (the standalone CLI has
   its own explicit minimal flags; see `src/main.cpp`).
@@ -1227,9 +1229,9 @@ Service semantics:
   60s `plan_id` (with `expires_at`) that load/load-with-params/reload consume
   via the `plan_id` request field; reuse/expiry/model mismatch returns `409`;
   `lease:false` issues a non-stored precheck token. It does not implement Go
-  memfit, snapshot sequencing, cgroup limits, swap, remote RAM,
-  `allow_last_known` or RPC exclusion classification; the response carries a
-  note.
+  memfit, snapshot sequencing, cgroup limits, swap, `allow_last_known` or full
+  RPC classification; RPC readiness/TCP/build-proto evidence and remote VRAM/RAM
+  from the donor manifest are reported, and the response carries a note.
 - **Debug bundle.** `/api/v1/cppworker/debug/bundle` returns a stored
   (uncompressed) ZIP with `README.txt`, `info.json`, `identity.json`,
   `flags.json`, redacted `env.json`, `gpu.json`, `mtp.json`, `rpc-server-log.json`,

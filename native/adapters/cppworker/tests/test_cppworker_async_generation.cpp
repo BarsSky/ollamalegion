@@ -636,6 +636,38 @@ void test_streaming_generation(const std::string& model_path,
           "streaming generation must populate last-prompt");
 }
 
+void test_openai_completions_stream_last_prompt(const std::string& model_path,
+                                                 const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+    HttpResponse response = post_json(
+        port, "/v1/completions",
+        json{{"model", "tiny"},
+             {"prompt", "a"},
+             {"stream", true},
+             {"max_tokens", 1}},
+        {}, 5000);
+    const std::vector<json> frames =
+        expect_sse_frames(response, "streaming /v1/completions");
+    bool finished = false;
+    for (const auto& frame : frames) {
+        if (frame.contains("choices") && frame.at("choices").is_array() &&
+            !frame.at("choices").empty() &&
+            frame.at("choices").at(0).contains("finish_reason")) {
+            finished = true;
+        }
+    }
+    check(finished, "streaming completions must finish with a finish_reason");
+    HttpResponse last_prompt_response = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    const json last_prompt = expect_json(
+        last_prompt_response, 200, "completions stream last-prompt");
+    check(last_prompt.at("endpoint") == "/v1/completions" &&
+              last_prompt.at("model") == "tiny",
+          "streaming completions must populate last-prompt");
+}
+
 void test_chat_streaming_response(const std::string& model_path,
                                   const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1805,6 +1837,7 @@ int main(int argc, char** argv) {
     test_async_generation_response(model_path, eos_path);
     test_streaming_generation(model_path, eos_path);
     test_chat_streaming_response(model_path, eos_path);
+    test_openai_completions_stream_last_prompt(model_path, eos_path);
     test_bounded_queue_and_busy_admin(model_path, eos_path);
     test_streaming_queue_and_busy_admin(model_path, eos_path);
     test_clean_stop_with_queued_and_running(model_path, eos_path);

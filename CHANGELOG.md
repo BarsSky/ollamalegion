@@ -303,6 +303,7 @@
 - Cancelling an HF download now removes its `.download` partial (matching Go), while failed/interrupted partials remain resumable by default.
 - `/api/pull` now accepts `hf:<repo>/<filename>` and delegates to the native
   HF downloader, returning `present` when the file already exists.
+- HF cleanup now forgets the deleted unloaded GGUF from the live catalog.
 - Completed HF downloads now refresh the native live model catalog automatically (matching Go R66d), so the new GGUF appears without a manual refresh.
 - Native `DELETE`/`POST /api/hf/cleanup` now deletes final and `.download`
   files with bytes-freed/noop reporting.

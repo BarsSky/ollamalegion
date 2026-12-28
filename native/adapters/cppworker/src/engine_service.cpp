@@ -523,6 +523,20 @@ bool EngineService::add_model_file(const std::string& name,
     return true;
 }
 
+bool EngineService::forget_model_file(const std::string& name) {
+    if (name.empty()) return false;
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    if (impl_->loaded && impl_->loaded_name == name) return false;
+    const auto before = impl_->models.size();
+    impl_->models.erase(
+        std::remove_if(impl_->models.begin(), impl_->models.end(),
+                       [&](const CppWorkerModelSpec& model) {
+                           return model.name == name;
+                       }),
+        impl_->models.end());
+    return impl_->models.size() != before;
+}
+
 std::size_t EngineService::refresh_aliases() {
     std::size_t added = 0;
     std::lock_guard<std::mutex> lock(impl_->state_mutex);

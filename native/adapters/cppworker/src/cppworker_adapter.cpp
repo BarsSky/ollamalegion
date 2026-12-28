@@ -6205,6 +6205,17 @@ Response CppWorkerAdapter::handle_hf_cleanup(
     if (!hf_downloads_->cleanup(model_id, filename, result, error)) {
         return ok_json(json{{"status", "noop"}, {"message", error}});
     }
+    if (result.final_deleted && engine_service_) {
+        std::string model_name = result.filename;
+        constexpr const char kGgufSuffix[] = ".gguf";
+        if (model_name.size() > sizeof(kGgufSuffix) - 1 &&
+            lower_trim(model_name.substr(
+                model_name.size() - (sizeof(kGgufSuffix) - 1))) ==
+                kGgufSuffix) {
+            model_name.resize(model_name.size() - (sizeof(kGgufSuffix) - 1));
+        }
+        engine_service_->forget_model_file(model_name);
+    }
     return ok_json(json{
         {"status", "deleted"},
         {"result",

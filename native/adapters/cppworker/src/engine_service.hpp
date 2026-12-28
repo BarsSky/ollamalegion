@@ -343,6 +343,7 @@ public:
     // R1118 local import: register/update one imported model file in the live
     // catalog without disturbing the loaded model. No disk scan is implied.
     bool add_model_file(const std::string& name, const std::string& path);
+    bool forget_model_file(const std::string& name);
     // Removes one configured model and aliases pointing at it from the live
     // catalog. The caller has already checked that it is unloaded.
     bool remove_model(const std::string& name);

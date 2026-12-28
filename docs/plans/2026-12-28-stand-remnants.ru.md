@@ -1,7 +1,7 @@
 # Остатки R1218+ (второй стенд) — предлагаемая задача
 
 **Дата:** 2026-12-28  
-**Статус:** предложение, не начато; live/benchmark — owner: пользователь.  
+**Статус:** локальная часть выполнена (R1251/R1252, образы r1252); live/benchmark — owner: пользователь.  
 **Связанный план:** [2026-12-28-request-identity-load-state.ru.md](2026-12-28-request-identity-load-state.ru.md)
 **Пул замеров:** [2026-12-28-measurement-pool-webui.ru.md](2026-12-28-measurement-pool-webui.ru.md)
 

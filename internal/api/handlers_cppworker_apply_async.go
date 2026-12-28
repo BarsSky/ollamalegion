@@ -57,6 +57,7 @@ type applyJob struct {
 type applyBackendState struct {
 	Status     string    `json:"status"` // "reloaded" | "skipped" | "error" | "pending"
 	Message    string    `json:"message,omitempty"`
+	ErrorCode  string    `json:"errorCode,omitempty"`
 	StartedAt  time.Time `json:"startedAt,omitempty"`
 	FinishedAt time.Time `json:"finishedAt,omitempty"`
 }
@@ -222,8 +223,9 @@ func (s *Server) runAsyncApplyJob(job *applyJob, busyBackends []string) {
 				j.Terminal = true
 				for b := range j.Backends {
 					j.Backends[b] = applyBackendState{
-						Status:  "error",
-						Message: fmt.Sprintf("timeout %s waiting for in-flight to drain", maxWait),
+						Status:    "error",
+						Message:   fmt.Sprintf("timeout %s waiting for in-flight to drain", maxWait),
+						ErrorCode: "apply_timeout",
 					}
 				}
 			})
@@ -252,22 +254,29 @@ func (s *Server) runAsyncApplyJob(job *applyJob, busyBackends []string) {
 		backend, ok := backendByID[bID]
 		if !ok {
 			updateApplyJob(job.ApplyID, func(j *applyJob) {
-				j.Backends[bID] = applyBackendState{Status: "error", Message: "backend not found"}
+				j.Backends[bID] = applyBackendState{
+					Status:    "error",
+					Message:   "backend not found",
+					ErrorCode: backendNotFoundErrorCode(),
+				}
 			})
 			results = append(results, modelProfileApplyBackendResult{
 				BackendID: bID,
 				Status:    "error",
 				Message:   "backend not found",
+				ErrorCode: backendNotFoundErrorCode(),
 			})
 			continue
 		}
 		if _, err := s.reloadModelOnCppWorker(backend, job.Model, job.Profile); err != nil {
 			log.Warnw("async apply: reload failed",
 				"applyId", job.ApplyID, "backend", bID, "error", err)
+			code := profileApplyErrorCode(err)
 			updateApplyJob(job.ApplyID, func(j *applyJob) {
 				j.Backends[bID] = applyBackendState{
 					Status:     "error",
 					Message:    err.Error(),
+					ErrorCode:  code,
 					FinishedAt: time.Now(),
 				}
 			})
@@ -275,6 +284,7 @@ func (s *Server) runAsyncApplyJob(job *applyJob, busyBackends []string) {
 				BackendID: bID,
 				Status:    "error",
 				Message:   err.Error(),
+				ErrorCode: code,
 			})
 			continue
 		}

@@ -1949,8 +1949,9 @@
                 if (b.status === 'reloaded') { icon = '✓'; cls = 'done'; }
                 else if (b.status === 'skipped') { icon = '⤳'; cls = 'pending'; }
                 else if (b.status === 'error') { icon = '✗'; cls = 'error'; }
+                const code = b.errorCode ? ' [' + escapeHtml(b.errorCode) + ']' : '';
                 const msg = b.message ? ' — ' + escapeHtml(b.message) : '';
-                return `<div class="reload-step ${cls}"><span class="reload-step-icon">${icon}</span><span class="reload-step-text">${escapeHtml(b.backendId)}${msg}</span></div>`;
+                return `<div class="reload-step ${cls}"><span class="reload-step-icon">${icon}</span><span class="reload-step-text">${escapeHtml(b.backendId)}${code}${msg}</span></div>`;
             }).join('');
             if (details) {
                 body.insertAdjacentHTML('beforeend', details);
@@ -2021,7 +2022,7 @@
                                     else if (b.status === 'pending') icon.textContent = '⟳';
                                     else icon.textContent = '⏵';
                                     const txt = stepEl.querySelector('.reload-step-text');
-                                    txt.textContent = bid + (b.message ? ' — ' + b.message : '');
+                                    txt.textContent = bid + (b.errorCode ? ' [' + b.errorCode + ']' : '') + (b.message ? ' — ' + b.message : '');
                                 });
                             }
                         },

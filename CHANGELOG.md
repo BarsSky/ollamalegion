@@ -26,6 +26,11 @@
 - BatchedScheduler exposes per-session phase/prompt/generated/lastTokenAt for
   model/diagnostics snapshots; this distinguishes a queued/prefill/decode
   session during Qwen4 parallel investigations.
+- Manual profile apply now returns a stable `backends[].errorCode` in both
+  synchronous and asynchronous results (for example `operator_gate_disabled`,
+  `cppworker_unreachable`, `apply_timeout`). The historical human message is
+  preserved, so existing clients keep working while WebUI/API can distinguish a
+  disabled MoE/MTP gate from a transport or reload failure.
 - Plan and operational notes: `docs/plans/2026-12-28-request-identity-load-state.ru.md`.
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]

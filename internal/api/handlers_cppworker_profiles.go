@@ -110,6 +110,7 @@ type modelProfileApplyBackendResult struct {
 	BackendID string `json:"backendId"`
 	Status    string `json:"status"`            // "reloaded" | "skipped" | "error"
 	Message   string `json:"message,omitempty"` // детали ошибки или причина skip
+	ErrorCode string `json:"errorCode,omitempty"`
 }
 
 // handleListModelProfiles — GET /api/v1/cppworker/model-profiles.
@@ -833,6 +834,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 				BackendID: backendID,
 				Status:    "error",
 				Message:   err.Error(),
+				ErrorCode: profileApplyErrorCode(err),
 			})
 			continue
 		}
@@ -1115,7 +1117,7 @@ func (s *Server) reloadModelOnCppWorker(backend types.Backend, modelName string,
 				"body", redact.Preview(msg, 500))
 			return s.loadModelOnCppWorker(backend, body)
 		}
-		return "", fmt.Errorf("cppworker reload returned %d: %s", resp.StatusCode, msg)
+		return "", newCppWorkerHTTPError("reload", resp.StatusCode, respBody)
 	}
 
 	// R1109: 2xx reload — операторская смена конфигурации. Старый chat-owner
@@ -1208,11 +1210,7 @@ func (s *Server) loadModelOnCppWorker(backend types.Backend, body map[string]int
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := string(respBody)
-		if len(msg) > 2048 {
-			msg = msg[:2048]
-		}
-		return "", fmt.Errorf("cppworker load returned %d: %s", resp.StatusCode, msg)
+		return "", newCppWorkerHTTPError("load", resp.StatusCode, respBody)
 	}
 	return "loaded", nil
 }

@@ -189,9 +189,12 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - [x] WebUI: cppworker `state="failed"` нормализуется в terminal error;
       ошибка не рисуется спиннером и удаляется на серверном refresh
       (тест `gguf-load-progress-failed-r1218` + R395 prune).
-- [ ] Профильный apply: failure возвращает структурированный
+- [x] Профильный apply: failure возвращает структурированный
       `backends[].status=error` + `errorCode`; UI показывает ошибку и
-      очищает loading.
+      очищает loading. Worker `code=operator_gate_disabled` сохраняется
+      в sync и async ответе; transport/fallback получают стабильные коды
+      (`cppworker_unreachable`, `cppworker_reload_failed`, `apply_timeout`,
+      `backend_not_found`).
 - [x] Тесты WebUI/Go: failed → error; серверный failed progress не
       оставляет спиннер; gate preflight; успешные loaded/202/stillLoading
       не изменены.
@@ -336,6 +339,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
   `pkg/types`, `internal/balancer`, `internal/cppbackend`, `cmd/cppworker` —
   pass (balancer ~348 s).
 - Полный `node scripts/run-webui-tests.js --quiet`: 284/284 наборов зелёные.
+- R1218 follow-up (profile apply errorCode): `go test -tags llama_stub ./internal/api` — pass; `node --check webui/js/modules/cppworker-params.js` и `cppworker-params-r400.test.js` (7/7) — pass; docs gates — pass. `backends[].errorCode` и async `applyBackendState.errorCode` проверяются тестами `profile_apply_error_code_r1218_test.go`.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

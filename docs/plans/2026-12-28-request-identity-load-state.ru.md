@@ -159,7 +159,10 @@ reasoning-сессии. Включение MTP без изменения reasoni
       появляется при двух и более разных `ChatKey`/`ChatID`.
 - [ ] Проверка: одновременно 2 Cline 80k + OpenWebUI 12k; слоты
       agent1/agent2/chat; в логах разные client/session ID, нет cross-
-      delivery по request_id.
+      delivery по request_id. Unit-часть идентичностей закрыта тестом
+      `TestR1218_TwoClineAndOpenWebUISeparateSessions`: два Cline с разными
+      `X-Client-ID`/`X-Tab-ID` и OpenWebUI без заголовка получают три разные
+      сессии; live-слоты и cross-delivery остаются открытыми.
 
 ### P3 — Feature gates, MoE/MTP, diagnostics
 
@@ -345,6 +348,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - Полный `node scripts/run-webui-tests.js --quiet`: 284/284 наборов зелёные.
 - R1218 follow-up (profile apply errorCode): `go test -tags llama_stub ./internal/api` — pass; `node --check webui/js/modules/cppworker-params.js` и `cppworker-params-r400.test.js` (7/7) — pass; docs gates — pass. `backends[].errorCode` и async `applyBackendState.errorCode` проверяются тестами `profile_apply_error_code_r1218_test.go`.
 - R1218 follow-up (identity collision warning): `go test -tags llama_stub ./internal/api -run 'TestR476_SummaryPayloadWithoutProxy|TestR1218'` и `go test -tags llama_stub ./internal/balancer -run 'TestR1218_IdentityCollision'` — pass; docs gates — pass. Warning строится по recent ring и не участвует в маршрутизации; тесты `identity_collision_warnings_test.go` проверяют shared fingerprint, explicit header и одну беседу.
+- R1218 multi-client unit check: `go test -tags llama_stub ./internal/balancer -run 'TestR1218_TwoClineAndOpenWebUISeparateSessions'` — pass; проверяет три разные сессии для Cline A/B с явными ID и OpenWebUI без заголовка.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

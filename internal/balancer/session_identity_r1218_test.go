@@ -1,6 +1,7 @@
 package balancer
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -84,6 +85,56 @@ func TestR1218_StableClientKeyIgnoresSourcePort(t *testing.T) {
 	b := mk("192.168.151.151:43690")
 	if a == "" || a != b {
 		t.Fatalf("stable client key depends on ephemeral port: a=%q b=%q", a, b)
+	}
+}
+
+func TestR1218_TwoClineAndOpenWebUISeparateSessions(t *testing.T) {
+	p := newReplicationFreeProxyR379(t, "b1")
+	p.sessionMgr.Clear()
+
+	type clientCase struct {
+		name       string
+		clientID   string
+		tabID      string
+		clientName string
+		task       string
+		numCtx     int
+	}
+	cases := []clientCase{
+		{name: "cline-a", clientID: "cline-project-a", tabID: "tab-a", clientName: "Cline", task: "task alpha", numCtx: 80000},
+		{name: "cline-b", clientID: "cline-project-b", tabID: "tab-b", clientName: "Cline", task: "task beta", numCtx: 80000},
+		// OpenWebUI normally sends no X-Client-ID; its task still identifies the
+		// conversation. It must not collide with either explicit Cline instance.
+		{name: "openwebui", clientName: "OpenWebUI", task: "task gamma", numCtx: 12288},
+	}
+
+	seen := make(map[string]string, len(cases))
+	for _, tc := range cases {
+		body := fmt.Sprintf(`{"model":"m","num_ctx":%d,"messages":[{"role":"system","content":"system for %s"},{"role":"user","content":"%s"}]}`,
+			tc.numCtx, tc.name, tc.task)
+		r := httptest.NewRequest("POST", "/api/chat", strings.NewReader(body))
+		if tc.clientID != "" {
+			r.Header.Set("X-Client-ID", tc.clientID)
+		}
+		if tc.tabID != "" {
+			r.Header.Set("X-Tab-ID", tc.tabID)
+		}
+		if tc.clientName != "" {
+			r.Header.Set("X-Client-Name", tc.clientName)
+		}
+		r = withRequestIdentityR1218(r)
+		sessionID := p.getSessionIDWithModel(r, tc.clientName, "m")
+		if sessionID == "" {
+			t.Fatalf("%s: empty session ID", tc.name)
+		}
+		if previous, ok := seen[sessionID]; ok {
+			t.Fatalf("%s collided with %s: %q", tc.name, previous, sessionID)
+		}
+		seen[sessionID] = tc.name
+		p.sessionMgr.SetWithProtocol(sessionID, "b1", "m", tc.clientName, "127.0.0.1", "test", "ollama")
+	}
+	if rows := p.sessionMgr.GetAll(); len(rows) != len(cases) {
+		t.Fatalf("sessions = %d, want %d: %+v", len(rows), len(cases), rows)
 	}
 }
 

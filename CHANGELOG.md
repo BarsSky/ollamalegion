@@ -1,3 +1,11 @@
+## [Unreleased — R1226: WebUI baked identity in diagnostics, 2026-12-28]
+
+- The main stack now shares a `webui_identity` volume between webui and
+  balancer. WebUI's entrypoint publishes the baked `/app/identity.json` to it
+  and the balancer reads it through `WEBUI_IDENTITY_FILE`; `services.webui`
+  gets the real `source=identity_file` instead of only env hints/manual
+  `docker cp`. The alternate bundled compose still needs the same wiring.
+
 ## [Unreleased — R1225: unified operation IDs for active and terminal model ops, 2026-12-28]
 
 - Active ModelManager operations now carry the same `id` that their terminal

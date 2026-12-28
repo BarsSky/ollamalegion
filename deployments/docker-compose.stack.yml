@@ -242,13 +242,13 @@ services:
       # сеть только к бэкендам кластера), поэтому тег передаётся тем же
       # значением, из которого собирается сам webui (deployments/.env).
       #
-      # Источник = НАМЕРЕНИЕ оператора. Точный ФАКТ (что запечено в образ) даёт
-      # WEBUI_IDENTITY_FILE: положите копию /app/identity.json из контейнера
-      # webui (`docker cp ol-stack-webui:/app/identity.json ./webui-identity.json`)
-      # и смонтируйте её в балансер — services.webui возьмёт данные оттуда.
+      # Источник = НАМЕРЕНИЕ оператора. Точный ФАКТ (что запечено в образ)
+      # R1226: webui пишет свой /app/identity.json в общий named volume
+      # webui_identity, а балансер читает его read-only по этому пути. Это
+      # заменяет ручной docker cp и даёт services.webui источник identity_file.
       - WEBUI_TAG=${WEBUI_TAG:-}
       - WEBUI_VERSION=${WEBUI_VERSION:-}
-      # WEBUI_IDENTITY_FILE=${WEBUI_IDENTITY_FILE:-}
+      - WEBUI_IDENTITY_FILE=/app/webui-identity/identity.json
       # Backend capacity = the ACTUAL number of model slots (cppworker reports
       # max_slots in /api/models), so the balancer admits as many parallel requests
       # as the loaded model has slots instead of serialising them.
@@ -712,6 +712,7 @@ services:
     volumes:
       - ../config:/app/config:ro
       - balancer_data:/app/data
+      - webui_identity:/app/webui-identity:ro
     networks: [ol-net]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:18081/api/v1/ping"]
@@ -784,6 +785,8 @@ services:
       # (WEBUI_DEMO_MODE=1 в deployments/.env). Внутри UI переключателя нет:
       # это режим развёртывания (витрина/обучение без доступа к стенду).
       - WEBUI_DEMO_MODE=${WEBUI_DEMO_MODE:-0}
+    volumes:
+      - webui_identity:/identity
     networks: [ol-net]
     profiles: ["balancer", "full", "all"]
 
@@ -2406,6 +2409,11 @@ networks:
 volumes:
   balancer_data:
     name: ol-balancer-data
+  # R1226: байт-в-байт /app/identity.json образа webui, записывается
+  # entrypoint'ом webui и читается балансером для services.webui без сетевого
+  # запроса.
+  webui_identity:
+    name: ol-webui-identity
   cppworker_cache:
     name: ol-cppworker-cache
   # R119: настройки cppworker, изменяемые из WebUI (переживают пересоздание контейнера).

@@ -119,6 +119,16 @@ fi
 : "${GIT_COMMIT:=unknown}"
 : "${BUILD_DATE:=unknown}"
 
+# R1226: if a shared identity volume is mounted (the stack mounts it at
+# /identity), publish the baked manifest byte-for-byte for the balancer's
+# services.webui diagnostics. Standalone runs without the mount keep working.
+if [ -f "$IDENTITY_FILE" ] && [ -d /identity ]; then
+    if cp "$IDENTITY_FILE" /identity/identity.json 2>/dev/null; then
+        chmod 0644 /identity/identity.json 2>/dev/null || true
+        echo "[entrypoint] shared identity: /identity/identity.json"
+    fi
+fi
+
 # 1. Генерация nginx.conf из шаблона (подстановка ${VAR} — см. ниже).
 #
 # R67a (2026-09-23): вместо envsubst используем busybox sed.

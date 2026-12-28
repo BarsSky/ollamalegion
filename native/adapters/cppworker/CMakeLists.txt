@@ -83,7 +83,7 @@ target_include_directories(ol_cppworker_adapter PRIVATE
 )
 target_link_libraries(ol_cppworker_adapter PUBLIC ol_worker_runtime)
 if(WIN32)
-    target_link_libraries(ol_cppworker_adapter PRIVATE winhttp)
+    target_link_libraries(ol_cppworker_adapter PRIVATE winhttp ws2_32)
 endif()
 
 # Minimal standalone composition root: explicitly configured host/port, token
@@ -135,7 +135,7 @@ if(OL_CPPWORKER_ENABLE_LLAMA)
         set(GGML_METAL OFF)
         set(GGML_MUSA OFF)
         set(GGML_OPENCL OFF)
-        set(GGML_RPC OFF)
+        set(GGML_RPC ON)
         set(GGML_SYCL OFF)
         if(OL_CPPWORKER_LLAMA_VULKAN)
             set(GGML_VULKAN ON)

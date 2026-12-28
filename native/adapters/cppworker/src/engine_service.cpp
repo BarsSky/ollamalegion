@@ -1038,6 +1038,9 @@ EngineOperationResult EngineService::load(
     }
     engine_config.n_seq_max =
         options.n_seq_max.value_or(impl_->config.n_seq_max);
+    if (impl_->config.rpc_enabled && !impl_->config.rpc_servers.empty()) {
+        engine_config.rpc_servers = impl_->config.rpc_servers;
+    }
     engine_config.n_threads =
         options.n_threads.value_or(impl_->config.n_threads);
     engine_config.n_threads_batch =

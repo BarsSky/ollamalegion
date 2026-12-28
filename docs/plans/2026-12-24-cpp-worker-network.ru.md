@@ -1096,9 +1096,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 
 ### Этап 4. RPC, MoE, MTP
 
-- [ ] RPC master/donor, `rpc-server` child/варианты, identity/version;
-  build/proto gate и `rpc_servers`/`rpc_excluded`; unknown donor исключается,
-  не fallback; role/donor/`rpc_server` отчетность.
+- [ ] RPC: native RPC client (`GGML_RPC=ON`, explicit local+RPC device list,
+  `rpc_enable`/`rpc_servers`, TCP peer probe) и реальная загрузка/генерация
+  через донор 13.34 проверены. Остаются proto/build gate, `rpc_excluded` и
+  capacity integration, unknown-donor rejection, а также role/donor/`rpc_server`
+  отчётность; локального `rpc-server` child и его логов у native нет.
 - [ ] MoE: `operatorLoad`/capability/gates, кэш/размещение экспертов,
   host-expert fit (R1144), advisor (R1141), `operator_load_*`/`mtp_stats`.
 - [ ] MTP: single-sequence native helper + auto default-on/opt-out через
@@ -1166,6 +1168,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: RPC-клиент native: `GGML_RPC=ON`, `--rpc-enable`/`--rpc-servers`
+  (env `CPPWORKER_RPC_ENABLE`/`CPPWORKER_RPC_SERVERS`), явный device list
+  local+RPC, TCP-probe `/rpc-peers`; Qwen3 с D-диска текущего хоста загружен и
+  сгенерирован через донор 13.34:50052 (RPC0/RPC1 в раскладке); полный
+  `parity_smoke --native-only --with-tools` через RPC прошёл. RPC proto
+  gate, `rpc_excluded`/capacity integration, role/donor reporting и RPC-логи
+  остаются открытыми.
 - 2026-12-29: предварительный native CPU smoke на узле 13.34 (SSH):
   `ol_cppworker.exe` собран из 1f80edb7, запущен на порту 18271 с
   `--n-gpu-layers 0` и уже имеющейся моделью

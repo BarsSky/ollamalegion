@@ -33,6 +33,11 @@ struct CppWorkerEngineConfig {
     // explicit opt-in; nothing is inferred from the host or GPU.
     std::int32_t n_gpu_layers = 0;
 
+    // Optional RPC layout: only active when enabled and rpc_servers is non-empty.
+    // Endpoints are explicit "host:port" strings; nothing is inferred.
+    bool rpc_enabled = false;
+    std::vector<std::string> rpc_servers;
+
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round effective values; /api/show reports the actual ones.
     // Thread counts of 0 leave the llama.cpp defaults in place.

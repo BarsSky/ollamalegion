@@ -12,7 +12,8 @@ route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
 (`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
 generation runs; model load/unload reject as busy instead of blocking (unload
 supports `force=true`).
-There is no multi-slot scheduler, RPC or full Go parity; chat and OpenAI
+There is no multi-slot scheduler or full Go parity; RPC client layout support
+is available (RPC servers are registered at model load); chat and OpenAI
 chat/completions surfaces exist, including non-stream and buffered streaming
 tool calls for models with an embedded chat template. The default
 `OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **4/4** and its engine
@@ -34,19 +35,20 @@ the native port must eventually preserve:
 - operator-only `operatorLoad` (`moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`,
   `mtp`) with requested/planned/applied, capability gates and
   `/api/v1/cppworker/operator-load/advice`; never inference-body control;
-- MTP target/draft helper: native currently supports single-sequence opt-in
-  `operatorLoad.mtp` (verify/rollback and `mtp_stats`); env reasoning budget
-  forces MTP to the normal path; parallel MTP default-on/opt-out and draft
-  memory reserve remain;
-- RPC build/proto gate, `rpc_servers`/`rpc_excluded` in capacity/plan, truthful
-  role/donor/`rpc_server` reporting, no per-feature negotiation;
+- MTP target/draft helper: native supports single-sequence default-on/opt-out
+  (`CPPWORKER_ENABLE_MTP` + `operatorLoad.mtp=false`), `mtp_stats`, advisor
+  draft reserve and env reasoning-budget fallback; parallel MTP and per-seq
+  verify/rollback remain;
+- RPC build/client registration exists (`--rpc-enable --rpc-servers`, TCP peer
+  probe, RPC devices used during model load); `rpc_excluded` in capacity/plan,
+  proto gate and role/donor/`rpc_server` reporting remain;
 - backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
   R1196–R1217): the worker reports evidence and does not own disabled filtering;
 - R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
 
-Major parity items (parallel MTP/RPC/slots/HF bundle/advanced flows) remain unimplemented; the current
+Major parity items (parallel MTP, slots, RPC exclusion/proto gate, HF bundle/advanced flows) remain unimplemented; the current
 Stage 2b+ adapter covers health/identity, the single-model engine with lazy
 auto-load, profiles/operatorLoad defaults, managed copy/delete/export, generate/
 chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, non-stream and
@@ -183,8 +185,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
 | `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, `prompt_tokens_reused`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU memory totals come from ggml devices; `503` no worker |
 | `GET` | `/api/rpc-link-probe` | public | `200` `application/octet-stream` deterministic payload, `bytes` clamped to 64 KiB..64 MiB (default 8 MiB), `Cache-Control: no-store`; `400` invalid bytes |
-| `GET` | `/api/v1/cppworker/rpc-peers` | public | truthful disabled RPC status (`rpcEnabled:false`, empty `servers`, `total:0`, `probe:"none"`, `checkedAt`) |
-| `GET` | `/api/v1/cppworker/rpc-devices` | public | truthful disabled RPC devices (`devices:[]`, `enabled:false`, `running:false`) |
+| `GET` | `/api/v1/cppworker/rpc-peers` | public | TCP probe of configured RPC endpoints: `{servers:[{addr,reachable,latencyMs,error}],reachable,total,rpcEnabled,probe:"tcp"}`, or truthful disabled (`rpcEnabled:false`) when RPC is not enabled/configured |
+| `GET` | `/api/v1/cppworker/rpc-devices` | public | native RPC-client status: configured `servers`, `enabled`, `running` (after a model load), empty local `rpc-server` child `devices`, with note |
 | `GET` | `/api/v1/cppworker/link-bench` | public | `200` usage/`maxMb:64`/note for the native link-bench contract |
 | `POST` | `/api/v1/cppworker/link-bench` | public | reads the body and returns `bytes`, `durationMs`, `mbps`; timing starts at request read on the serving thread (coarse; includes headers and any keepalive idle) |
 | `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest inference snapshot (stream and non-stream) (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
@@ -742,7 +744,7 @@ GGML_HIP=OFF
 GGML_METAL=OFF
 GGML_MUSA=OFF
 GGML_OPENCL=OFF
-GGML_RPC=OFF
+GGML_RPC=ON (native RPC client device registration; no local rpc-server child)
 GGML_SYCL=OFF
 GGML_VULKAN=OFF (ON only with OL_CPPWORKER_LLAMA_VULKAN=ON)
 GGML_WEBGPU=OFF
@@ -1208,8 +1210,9 @@ Service semantics:
   native HF downloader. Hugging Face
   search/files/download/progress/downloads/cancel/cleanup are available under
   `/api/hf/*` (Windows WinHTTP), including `.download` resume and orphan
-  listing; bundle-specific HF flows remain unavailable. RPC devices
-  are reported as disabled/empty via `/api/v1/cppworker/rpc-devices`.
+  listing; bundle-specific HF flows remain unavailable. RPC client endpoints
+  are configured by the composition root and registered on model load; no
+  local `rpc-server` child exists.
 - **Capacity plan subset.** `/api/v1/cppworker/capacity/plan` serves a fresh
   flat native probe: model states/active query counts, free/total RAM/VRAM,
   empty disabled RPC maps and `rpc_ready:false`. `lease:true` issues a one-time
@@ -1248,13 +1251,18 @@ Service semantics:
   timestamp is thread-local and set when the next request read begins; it is
   coarse (includes headers and any keepalive idle) and not available to async
   handler threads. No RPC session is created.
-- **RPC status truthfulness.** `/api/v1/cppworker/rpc-peers` and
-  `/api/v1/cppworker/rpc-server/log` report `rpcEnabled:false` and
-  `state:"disabled"` because the native build has no RPC backend; they do not
-  fabricate peers or logs.
+- **RPC client layout.** When `rpc_enabled` and `rpc_servers` are configured,
+  the engine builds a llama.cpp device list (local non-CPU devices first, then
+  remote RPC devices; explicit `model_params.devices`) before model load.
+  `/api/v1/cppworker/rpc-peers` performs a bounded TCP probe per endpoint;
+  `/api/v1/cppworker/rpc-devices` reports the configured client endpoints and
+  whether a model is loaded. The native worker has no local `rpc-server` child,
+  so `/api/v1/cppworker/rpc-server/log` stays truthfully disabled. RPC proto
+  negotiation, rejection classification and `rpc_excluded` capacity-plan maps
+  remain open.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
-  for link/throughput probes. It does not create an RPC backend, link, or
-  `rpc-server` session; those remain out of scope.
+  for link/throughput probes. It does not by itself create an RPC backend; RPC
+  client registration happens when a model load is configured with endpoints.
 - **Effective configuration.** `/api/models/effective?model=` resolves
   request → default for `ctx`/`kvCacheType`/`useMmap`, reports the loaded
   context and `differs_from_effective`. When GGUF geometry is available it
@@ -2104,8 +2112,8 @@ Known differences from the Go worker in this increment:
   host CPU flags (MSVC `/arch:AVX2`; MinGW `-march=native`). Pass
   `-DGGML_NATIVE=OFF` for a portable CPU build; that variant was not measured
   here. CUDA architecture is selected with `CMAKE_CUDA_ARCHITECTURES` (86 for
-  the RTX 3070 run) and is not hardcoded; RPC/other GPU backends remain off
-  (CUDA and Vulkan are opt-in and mutually exclusive);
+  the RTX 3070 run) and is not hardcoded; RPC is built as a native client
+  backend, while CUDA and Vulkan remain opt-in and mutually exclusive);
 - the CUDA build links CUDA runtime/cuBLAS/cuBLASLt DLLs from the local toolkit
   (CUDA 13.3 on Windows has no static cuBLAS), and the smoke was run with the
   toolkit `bin` on `PATH`. Packaging those DLLs is out of scope. The 2026-12-27

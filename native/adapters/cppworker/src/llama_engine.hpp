@@ -54,6 +54,7 @@ struct LlamaEngineConfig {
     std::shared_ptr<std::atomic<int>> load_progress_pct;
     std::vector<float> tensor_split;
     std::int32_t split_mode = -1;
+    std::vector<std::string> rpc_servers;
     bool mtp_enabled = false;
     bool mtp_auto = true;
     std::int32_t mtp_max_draft = 3;

@@ -15,6 +15,7 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstdint>
 #include <exception>
@@ -277,6 +278,63 @@ bool engine_reasoning_open_pair(std::string_view text, std::string& open,
     if (best == nullptr || best_close_end > best_open_end) return false;
     open = std::string(best->open);
     close = std::string(best->close);
+    return true;
+}
+
+bool collect_rpc_devices(const std::vector<std::string>& servers,
+                         std::vector<ggml_backend_dev_t>& devices,
+                         std::string& error) {
+    if (servers.empty()) return true;
+    ggml_backend_load_all();
+    ggml_backend_reg_t rpc_reg = ggml_backend_reg_by_name("RPC");
+    if (rpc_reg == nullptr) {
+        error = "RPC backend is not built in this native engine "
+                "(GGML_RPC=OFF)";
+        return false;
+    }
+    typedef ggml_backend_reg_t (*rpc_add_server_fn)(const char*);
+    auto add_server = reinterpret_cast<rpc_add_server_fn>(
+        ggml_backend_reg_get_proc_address(rpc_reg,
+                                          "ggml_backend_rpc_add_server"));
+    if (add_server == nullptr) {
+        error = "RPC backend has no ggml_backend_rpc_add_server entry";
+        return false;
+    }
+    // Local non-CPU devices first: main_gpu/tensor_split indices and the
+    // master placement rely on local accelerators preceding remote ones.
+    for (std::size_t index = 0; index < ggml_backend_dev_count(); ++index) {
+        ggml_backend_dev_t device = ggml_backend_dev_get(index);
+        if (device == nullptr) continue;
+        if (ggml_backend_dev_type(device) == GGML_BACKEND_DEVICE_TYPE_CPU) {
+            continue;
+        }
+        devices.push_back(device);
+    }
+    std::size_t connected = 0;
+    for (const auto& endpoint : servers) {
+        if (endpoint.empty()) continue;
+        ggml_backend_reg_t server_reg = add_server(endpoint.c_str());
+        if (server_reg == nullptr) {
+            error = "RPC server unavailable: " + endpoint;
+            return false;
+        }
+        const std::size_t device_count =
+            ggml_backend_reg_dev_count(server_reg);
+        for (std::size_t index = 0; index < device_count; ++index) {
+            ggml_backend_dev_t device =
+                ggml_backend_reg_dev_get(server_reg, index);
+            if (device != nullptr) devices.push_back(device);
+        }
+        ++connected;
+        std::fprintf(stderr,
+                     "[native-rpc] connected %s (%zu devices)\n",
+                     endpoint.c_str(), device_count);
+    }
+    if (connected == 0) {
+        error = "no RPC server was connected";
+        return false;
+    }
+    devices.push_back(nullptr);
     return true;
 }
 
@@ -664,6 +722,13 @@ bool LlamaEngine::load(std::string& error) {
     // Backend registration is process-wide; unload() intentionally does not
     // call llama_backend_free(), so other engines/tests are unaffected.
     llama_backend_init();
+    std::vector<ggml_backend_dev_t> rpc_devices;
+    if (!collect_rpc_devices(config_.rpc_servers, rpc_devices, error)) {
+        return false;
+    }
+    if (!rpc_devices.empty()) {
+        model_params.devices = rpc_devices.data();
+    }
 
     llama_model* model =
         llama_model_load_from_file(config_.model_path.c_str(), model_params);

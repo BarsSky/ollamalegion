@@ -15,6 +15,8 @@
 #endif
 
 #if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #endif
 
@@ -29,6 +31,7 @@ extern "C" {
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -66,6 +69,91 @@ using ol::worker_runtime::ResponseCompletion;
 using ol::worker_runtime::StreamResponse;
 using ol::worker_runtime::StreamWriter;
 namespace http = boost::beast::http;
+
+#if defined(_WIN32)
+bool probe_rpc_endpoint(const std::string& endpoint, int timeout_ms,
+                        int& latency_ms, std::string& error) {
+    latency_ms = 0;
+    error.clear();
+    const std::size_t colon = endpoint.rfind(':');
+    if (colon == std::string::npos || colon == 0 ||
+        colon + 1 >= endpoint.size()) {
+        error = "invalid RPC endpoint (expected host:port)";
+        return false;
+    }
+    const std::string host = endpoint.substr(0, colon);
+    const std::string port = endpoint.substr(colon + 1);
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        error = "WSAStartup failed";
+        return false;
+    }
+    addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* results = nullptr;
+    if (getaddrinfo(host.c_str(), port.c_str(), &hints, &results) != 0 ||
+        results == nullptr) {
+        WSACleanup();
+        error = "cannot resolve RPC endpoint";
+        return false;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    bool reachable = false;
+    for (addrinfo* entry = results; entry != nullptr && !reachable;
+         entry = entry->ai_next) {
+        SOCKET fd = socket(entry->ai_family, entry->ai_socktype,
+                           entry->ai_protocol);
+        if (fd == INVALID_SOCKET) continue;
+        u_long nonblock = 1;
+        ioctlsocket(fd, FIONBIO, &nonblock);
+        const int rc = connect(fd, entry->ai_addr,
+                               static_cast<int>(entry->ai_addrlen));
+        if (rc == 0) {
+            reachable = true;
+        } else if (WSAGetLastError() == WSAEWOULDBLOCK) {
+            fd_set write_set;
+            FD_ZERO(&write_set);
+            FD_SET(fd, &write_set);
+            timeval timeout{};
+            timeout.tv_sec = timeout_ms / 1000;
+            timeout.tv_usec = (timeout_ms % 1000) * 1000;
+            if (select(0, nullptr, &write_set, nullptr, &timeout) > 0) {
+                int socket_error = 0;
+                int length = static_cast<int>(sizeof(socket_error));
+                if (getsockopt(fd, SOL_SOCKET, SO_ERROR,
+                               reinterpret_cast<char*>(&socket_error),
+                               &length) == 0 &&
+                    socket_error == 0) {
+                    reachable = true;
+                }
+            }
+        }
+        linger linger_value{};
+        linger_value.l_onoff = 1;
+        linger_value.l_linger = 0;
+        setsockopt(fd, SOL_SOCKET, SO_LINGER,
+                   reinterpret_cast<const char*>(&linger_value),
+                   sizeof(linger_value));
+        closesocket(fd);
+    }
+    freeaddrinfo(results);
+    WSACleanup();
+    latency_ms = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started)
+            .count());
+    if (!reachable) error = "TCP connect failed or timed out";
+    return reachable;
+}
+#else
+bool probe_rpc_endpoint(const std::string&, int, int& latency_ms,
+                        std::string& error) {
+    latency_ms = 0;
+    error = "RPC TCP probe is not implemented on this platform";
+    return false;
+}
+#endif
 
 std::string request_header_value(const Request& request, const char* name);
 
@@ -6266,10 +6354,19 @@ Response CppWorkerAdapter::handle_reset_reload_counter(
 
 Response CppWorkerAdapter::handle_rpc_devices(
     const Request&) const {
+    const bool enabled = config_.engine.rpc_enabled &&
+                         !config_.engine.rpc_servers.empty();
+    const EngineServiceHealth health = engine_service_->health();
+    json servers = json::array();
+    for (const auto& server : config_.engine.rpc_servers) {
+        servers.push_back(server);
+    }
     return ok_json(json{
         {"devices", json::array()},
-        {"enabled", false},
-        {"running", false},
+        {"enabled", enabled},
+        {"running", enabled && health.loaded},
+        {"servers", std::move(servers)},
+        {"note", "native worker is an RPC client; it has no local rpc-server child"},
     });
 }
 
@@ -6354,14 +6451,42 @@ Response CppWorkerAdapter::handle_unsupported_push(
 
 Response CppWorkerAdapter::handle_rpc_peers(
     const Request&) const {
+    const bool enabled = config_.engine.rpc_enabled &&
+                         !config_.engine.rpc_servers.empty();
+    if (!enabled) {
+        return ok_json(json{
+            {"servers", json::array()},
+            {"reachable", 0},
+            {"total", 0},
+            {"rpcEnabled", false},
+            {"checkedAt", utc_timestamp()},
+            {"probe", "none"},
+            {"note", "RPC is not enabled or configured in the native worker"},
+        });
+    }
+    json servers = json::array();
+    int reachable_count = 0;
+    for (const auto& endpoint : config_.engine.rpc_servers) {
+        int latency_ms = 0;
+        std::string error;
+        const bool reachable =
+            probe_rpc_endpoint(endpoint, 1500, latency_ms, error);
+        if (reachable) ++reachable_count;
+        servers.push_back(json{
+            {"addr", endpoint},
+            {"reachable", reachable},
+            {"latencyMs", latency_ms},
+            {"error", error},
+        });
+    }
     return ok_json(json{
-        {"servers", json::array()},
-        {"reachable", 0},
-        {"total", 0},
-        {"rpcEnabled", false},
+        {"servers", std::move(servers)},
+        {"reachable", reachable_count},
+        {"total", config_.engine.rpc_servers.size()},
+        {"rpcEnabled", true},
         {"checkedAt", utc_timestamp()},
-        {"probe", "none"},
-        {"note", "RPC is not built or configured in the native worker"},
+        {"probe", "tcp"},
+        {"note", "native RPC client endpoints; registration occurs on model load"},
     });
 }
 
@@ -8423,8 +8548,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"default_n_parallel", config_.engine.n_seq_max},
         {"default_max_tokens", config_.engine.default_max_tokens},
         {"models_dir", config_.engine.models_dir},
-        {"rpc_enabled", false},
-        {"rpc_servers", json::array()},
+        {"rpc_enabled", config_.engine.rpc_enabled},
+        {"rpc_servers", config_.engine.rpc_servers},
         {"enable_moe_cache", true},
         {"enable_n_cpu_moe", true},
         {"enable_mtp", native_mtp_feature_enabled()},

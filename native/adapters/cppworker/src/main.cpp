@@ -103,6 +103,9 @@ void print_usage(std::ostream& out) {
            "  --batch-size <n>          n_batch (env CPPWORKER_BATCH_SIZE; default 2048)\n"
            "  --ubatch-size <n>         n_ubatch (default 512)\n"
            "  --parallel <n>            n_seq_max (env CPPWORKER_N_PARALLEL; default 1)\n"
+           "  --rpc-enable              enable RPC server registration (env CPPWORKER_RPC_ENABLE)\n"
+           "  --rpc-servers <list>      comma-separated host:port RPC endpoints\n"
+           "                             (env CPPWORKER_RPC_SERVERS)\n"
            "  --threads <n>             n_threads (env CPPWORKER_N_THREADS; default 0)\n"
            "  --threads-batch <n>       n_threads_batch (default 0)\n"
            "  --default-max-tokens <n>  default max tokens when request omits it (default 32)\n"
@@ -136,6 +139,8 @@ struct Options {
     std::uint32_t generation_queue_timeout_ms = 0;
     std::uint32_t load_timeout_ms = 0;
     std::uint32_t queue_limit = 0;
+    bool rpc_enabled = false;
+    std::vector<std::string> rpc_servers;
     std::string identity_file;
     bool help = false;
     bool version = false;
@@ -182,6 +187,31 @@ void apply_env_defaults(Options& options) {
     if (const std::string v = env_string("CPPWORKER_MODELS_DIR"); !v.empty()) {
         add_models_from_directory(options, v);
         options.models_dir = v;
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_ENABLE"); !v.empty()) {
+        const std::string lower = [&] {
+            std::string out = v;
+            std::transform(out.begin(), out.end(), out.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return out;
+        }();
+        options.rpc_enabled = lower == "1" || lower == "true";
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_SERVERS"); !v.empty()) {
+        std::size_t start = 0;
+        while (start <= v.size()) {
+            const std::size_t comma = v.find(',', start);
+            const std::string item = v.substr(start, comma == std::string::npos
+                                                      ? std::string::npos
+                                                      : comma - start);
+            const auto first = item.find_first_not_of(" \t\r\n");
+            const auto last = item.find_last_not_of(" \t\r\n");
+            if (first != std::string::npos) {
+                options.rpc_servers.push_back(item.substr(first, last - first + 1));
+            }
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
     }
     if (const std::string v = env_string("IDENTITY_FILE"); !v.empty()) {
         options.identity_file = v;
@@ -271,6 +301,24 @@ Options parse_options(int argc, char** argv) {
             if (!parse_u32(value("--load-timeout-ms"), options.load_timeout_ms)) throw std::invalid_argument("invalid --load-timeout-ms");
         } else if (arg == "--queue-limit") {
             if (!parse_u32(value("--queue-limit"), options.queue_limit)) throw std::invalid_argument("invalid --queue-limit");
+        } else if (arg == "--rpc-enable") {
+            options.rpc_enabled = true;
+        } else if (arg == "--rpc-servers") {
+            const std::string list = value("--rpc-servers");
+            std::size_t start = 0;
+            while (start <= list.size()) {
+                const std::size_t comma = list.find(',', start);
+                const std::string item = list.substr(start, comma == std::string::npos
+                                                               ? std::string::npos
+                                                               : comma - start);
+                const auto first = item.find_first_not_of(" \t\r\n");
+                const auto last = item.find_last_not_of(" \t\r\n");
+                if (first != std::string::npos) {
+                    options.rpc_servers.push_back(item.substr(first, last - first + 1));
+                }
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
         } else if (arg == "--identity-file") {
             options.identity_file = value("--identity-file");
         } else {
@@ -325,6 +373,8 @@ int main(int argc, char** argv) {
         options.generation_queue_timeout_ms;
     config.engine.load_timeout_ms = options.load_timeout_ms;
     config.engine.generation_queue_limit = options.queue_limit;
+    config.engine.rpc_enabled = options.rpc_enabled;
+    config.engine.rpc_servers = options.rpc_servers;
 
     std::string identity_path = options.identity_file;
     if (identity_path.empty()) {

@@ -207,6 +207,9 @@ add_library(bridge_compile_all OBJECT
     # llama.cpp/chat.h всплывало бы лишь на релизной сборке (так уже было с
     # chat_thinking.cpp при обновлении до 1.0.0).
     ../csrc/chat_parse.cpp
+    # R1237: MTP helper входит в образ, но выпал из compile-only цели тестов.
+    # Держим тот же список, что production c/bridge/CMakeLists.txt.
+    ../csrc/mtp_helper.cpp
 )
 target_include_directories(bridge_compile_all PRIVATE
     ${CMAKE_SOURCE_DIR}/..

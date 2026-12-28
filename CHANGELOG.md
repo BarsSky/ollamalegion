@@ -1,3 +1,9 @@
+## [Unreleased — R1237: bridge test CMake parity for mtp_helper, 2026-12-28]
+
+- `c/bridge/tests/CMakeLists.txt` now compiles `csrc/mtp_helper.cpp` in the
+  compile-all object target, matching the production bridge build. The R734
+  source-parity structural tests are green; R628's oversized files remain.
+
 ## [Unreleased — R1236: remove R506 round-named production files, 2026-12-28]
 
 - Renamed the four remaining production files in `internal/cppbackend` from

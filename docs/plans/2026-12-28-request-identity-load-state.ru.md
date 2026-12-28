@@ -412,6 +412,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1234 worker identity digest: targeted `TestR1234`, `TestR486`, `TestR493`, `TestR715`, полный `internal/agent` (30 с), `pkg/version`, полный `internal/api` (98 с), полный `internal/balancer` (417 с) и сборка `cmd/cppworker`/`cmd/sdworker` — pass; digest идёт из `build_identity_digest` воркера через агента в `workerIdentityDigest` и показывается в диагностике.
 - R1235 active-calls monitor test: `node webui/js/monitor/usage-calls-r1235.test.js` и полный WebUI suite (285/285) — pass; phase/stream/slot class#seq/ctx зафиксированы.
 - R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles`, `TestR1144`/`TestR1175`/`TestR1174` и полный `internal/cppbackend` (52 с) — pass. R628 (native/WebUI giants) остаётся предсуществующим.
+- R1237 bridge parity: `TestR734_BridgeTestSourcesCoverBridgeSources`, `TestR734_BridgeIncludeDirsParity`, `TestR734_BridgeTestsCompileEveryCsrc` — pass; `mtp_helper.cpp` добавлен в compile-only цель тестов.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы
@@ -419,8 +420,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
   чтобы не добавлять новый R506-долг. R1236: четыре старых
   `internal/cppbackend/*_rNNN.go` переименованы в тематические
   (`host_experts.go`, `mtp_replay.go`, `mtp_stats.go`, `mtp_verify.go`);
-  `TestR506_NoRoundNamedProdFiles` теперь pass. R628 и R734 остаются
-  предсуществующими (native/WebUI-файлы и CMake-мост).
+  `TestR506_NoRoundNamedProdFiles` теперь pass. R1237: тестовый
+  `c/bridge/tests/CMakeLists.txt` компилирует `csrc/mtp_helper.cpp`, как и
+  образ; R734 pass. R628 (native/WebUI-файлы) остаётся предсуществующим.
 - В образе WebUI `/app/identity.json` уже есть (R486/R715); в архиве он не
   был подключён к `WEBUI_IDENTITY_FILE`, поэтому `services.webui` показывал
   `latest/dev`. Это operational-настройка диагностики, не отсутствие кода.

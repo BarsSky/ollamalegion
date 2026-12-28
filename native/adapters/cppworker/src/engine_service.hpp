@@ -157,6 +157,14 @@ struct EngineMetricsSnapshot {
     std::vector<EngineModelMetrics> models;
 };
 
+struct EngineMtpStats {
+    bool active = false;
+    std::uint64_t requests = 0;
+    std::uint64_t drafted = 0;
+    std::uint64_t accepted = 0;
+    std::uint64_t generated = 0;
+};
+
 struct EngineOperationResult {
     EngineServiceStatus status = EngineServiceStatus::failed;
     std::string error;
@@ -346,6 +354,7 @@ public:
     // Effective options of the currently loaded model (all fields populated);
     // empty when no model is loaded.
     EngineLoadOptions loaded_load_options() const;
+    EngineMtpStats mtp_stats() const;
     EngineOperationResult unload(const std::string& requested_name);
     // Requests cooperative cancellation of the currently running model load.
     // Returns false when no load is active.

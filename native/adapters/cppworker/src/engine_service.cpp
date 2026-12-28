@@ -686,6 +686,22 @@ EngineLoadOptions EngineService::loaded_load_options() const {
     return result;
 }
 
+EngineMtpStats EngineService::mtp_stats() const {
+    EngineMtpStats result;
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    std::lock_guard<std::mutex> lock(impl_->tokenize_mutex);
+    if (impl_->engine) {
+        const LlamaMtpStats stats = impl_->engine->mtp_stats();
+        result.active = stats.active;
+        result.requests = stats.requests;
+        result.drafted = stats.drafted;
+        result.accepted = stats.accepted;
+        result.generated = stats.generated;
+    }
+#endif
+    return result;
+}
+
 std::vector<EngineAliasInfo> EngineService::aliases() const {
     std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
     return impl_->aliases;

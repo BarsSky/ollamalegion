@@ -1255,8 +1255,9 @@ Service semantics:
   draft/MTP context and generation uses the helper (sampling/grammar/stop
   controls with fallback for unsupported sampler options); single sequence
   only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
-  generated token. Parallel/default-on MTP, reasoning-budget fallback, memory
-  reserve and `mtp_stats` remain open.
+  generated token. Loaded MTP models expose cumulative `mtp_stats`
+  (`active`/`requests`/`drafted`/`accepted`/`generated`); parallel/default-on
+  MTP, reasoning-budget fallback and memory reserve remain open.
 - **enableReasoning.** `enableReasoning` is accepted on load/reload/profile and
   stored/echoed in `applied`, the cached profile and runtime loaded-model view.
   For `/api/chat` and `/v1/chat/completions` it is the default reasoning mode

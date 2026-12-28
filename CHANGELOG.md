@@ -293,6 +293,8 @@
   before creating/renaming files (`invalid_gguf`).
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
+- Loaded native MTP models expose cumulative `mtp_stats`
+  (`active`/`requests`/`drafted`/`accepted`/`generated`) on model cards.
 - Native MTP is wired for MTP-capable models via opt-in `operatorLoad.mtp`
   (single sequence, sampling/grammar/stop controls); Qwen4-35B-A3B smoke
   loaded MTP and generated one token.

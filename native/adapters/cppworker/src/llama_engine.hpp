@@ -127,6 +127,14 @@ struct LlamaChatParseResult {
     std::string error;
 };
 
+struct LlamaMtpStats {
+    bool active = false;
+    std::uint64_t requests = 0;
+    std::uint64_t drafted = 0;
+    std::uint64_t accepted = 0;
+    std::uint64_t generated = 0;
+};
+
 struct LlamaTokenLogprob {
     std::int32_t token = 0;
     std::string text;
@@ -258,6 +266,7 @@ public:
     // Snapshot of the loaded model/context facts. Returns zeroed fields when
     // the engine is not loaded.
     LlamaEngineMetadata metadata() const;
+    LlamaMtpStats mtp_stats() const;
 
     // Formats chat messages using the model's embedded chat template when
     // llama.cpp supports it; otherwise uses the Go-compatible manual fallback.

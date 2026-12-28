@@ -6410,6 +6410,16 @@ void append_operator_load_fields(json& item, EngineService& engine_service) {
     item["operator_load"] = operator_json;
     item["operator_load_planned"] = operator_json;
     item["operator_load_applied"] = operator_json;
+    const EngineMtpStats mtp = engine_service.mtp_stats();
+    if (mtp.active) {
+        item["mtp_stats"] = json{
+            {"active", true},
+            {"requests", mtp.requests},
+            {"drafted", mtp.drafted},
+            {"accepted", mtp.accepted},
+            {"generated", mtp.generated},
+        };
+    }
 }
 
 Response CppWorkerAdapter::handle_model(const Request& request) const {

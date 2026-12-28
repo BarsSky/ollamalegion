@@ -711,6 +711,15 @@ LlamaEngineMetadata LlamaEngine::metadata() const {
     return metadata_;
 }
 
+LlamaMtpStats LlamaEngine::mtp_stats() const {
+    LlamaMtpStats stats;
+    if (mtp_ == nullptr) return stats;
+    stats.active = true;
+    bridge_mtp_get_stats(mtp_, &stats.requests, &stats.drafted,
+                         &stats.accepted, &stats.generated);
+    return stats;
+}
+
 namespace {
 
 // Go cmd/cppworker thinking_lang.go: language-specific soft prompt for fallback

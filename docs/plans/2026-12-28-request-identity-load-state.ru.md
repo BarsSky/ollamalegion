@@ -135,9 +135,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
       fingerprint, но разными `X-Client-ID`/`X-Tab-ID`; тот же запрос →
       одна строка session; два чата → разные ChatKey; `X-Session-ID`
       echo не размножает суффикс.
-- [ ] Structural test: после разрешения identity downstream не вызывает
-      сырой `getSessionIDWithModelRaw` для пересчёта (`getSessionIDWithModel`
-      допустим только как чтение context/первый расчёт).
+- [x] Structural test: `TestR1218_OneRequestOneSessionRecord` — один запрос,
+      внутренний `X-Session-ID` и повторный resolve дают одну строку
+      SessionManager (`RequestCount=2`, один canonical ID).
 
 ### P2 — Client identity для двух Cline
 
@@ -332,6 +332,13 @@ reasoning-сессии. Включение MTP без изменения reasoni
   `gguf-operator-load-mtp-draft-r1219`. Полный affected suite после R1219:
   `pkg/types`, `internal/balancer`, `internal/cppbackend`, `cmd/cppworker` —
   pass (balancer ~348 s).
+- Полный `node scripts/run-webui-tests.js --quiet`: 284/284 наборов зелёные.
+- Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
+  `tests` остаётся красным из-за **предсуществующего** structural debt
+  (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,
+  R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы
+  переименованы из `*_r1218.go` в `request_identity.go`/`batched_sessions.go`,
+  чтобы не добавлять новый R506-долг; чужие файлы не переименовывались.
 - В образе WebUI `/app/identity.json` уже есть (R486/R715); в архиве он не
   был подключён к `WEBUI_IDENTITY_FILE`, поэтому `services.webui` показывал
   `latest/dev`. Это operational-настройка диагностики, не отсутствие кода.

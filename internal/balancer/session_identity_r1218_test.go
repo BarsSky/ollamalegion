@@ -25,6 +25,34 @@ func TestR1218_ResolvedSessionIDIsStable(t *testing.T) {
 	}
 }
 
+func TestR1218_OneRequestOneSessionRecord(t *testing.T) {
+	p := newReplicationFreeProxyR379(t, "b1")
+	if p.sessionMgr == nil {
+		t.Fatal("session manager missing")
+	}
+	p.sessionMgr.Clear()
+	body := `{"model":"m","messages":[{"role":"system","content":"sys"},{"role":"user","content":"hello"}]}`
+	r := httptest.NewRequest("POST", "/api/chat", strings.NewReader(body))
+	r = withRequestIdentityR1218(r)
+	first := p.getSessionIDWithModel(r, "cline", "m")
+	if first == "" {
+		t.Fatal("empty session ID")
+	}
+	// Handler writes the internal ID to X-Session-ID; proxyRequest resolves
+	// again. Both SetWithProtocol calls must hit one canonical session row.
+	p.sessionMgr.SetWithProtocol(first, "b1", "m", "cline", "127.0.0.1", "ai-sdk", "ollama")
+	r.Header.Set("X-Session-ID", first)
+	second := p.getSessionIDWithModel(r, "cline", "m")
+	p.sessionMgr.SetWithProtocol(second, "b1", "m", "cline", "127.0.0.1", "ai-sdk", "ollama")
+	rows := p.sessionMgr.GetAll()
+	if len(rows) != 1 {
+		t.Fatalf("one request produced %d session rows: %+v", len(rows), rows)
+	}
+	if rows[0].ID != first || rows[0].RequestCount != 2 {
+		t.Fatalf("canonical session row = %+v", rows[0])
+	}
+}
+
 func TestR1218_EchoedInternalSessionIDIsStable(t *testing.T) {
 	p := newReplicationFreeProxyR379(t, "b1")
 	body := `{"model":"m","messages":[{"role":"system","content":"sys"},{"role":"user","content":"hello"}]}`

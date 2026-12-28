@@ -223,6 +223,9 @@ void HfDownloadManager::run(std::shared_ptr<Task> task) {
     if (result.cancelled || task->cancel.load()) {
         task->progress.status = "cancelled";
         task->progress.error_message.clear();
+        task->progress.resumable = false;
+        std::error_code remove_error;
+        std::filesystem::remove(task->progress.temp_path, remove_error);
     } else if (!result.ok) {
         task->progress.status = "failed";
         task->progress.error_message = result.error;
@@ -249,7 +252,12 @@ void HfDownloadManager::run(std::shared_ptr<Task> task) {
             task->progress.resumable = false;
         }
     }
-    task->progress.completed_at = utc_now();
+    if (task->progress.status == "completed" ||
+        task->progress.status == "failed") {
+        task->progress.completed_at = utc_now();
+    } else {
+        task->progress.completed_at.clear();
+    }
 }
 
 std::optional<HfDownloadProgress> HfDownloadManager::lookup(

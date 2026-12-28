@@ -13,7 +13,8 @@ operation IDs), `422b99d1` (R1226 WebUI baked identity volume), `74dff880` (bund
 mirror), `ae600f50` (R1227 applyId in history), `83509fd7` (R1228 sync
 applyId), `5c096637` (R1229 active operation progress), `bcfee364`
 (R1230 terminal progress), `72e775bb` (R1231 identity digest), `1c942a2c`
-(R1232 monitor operation progress).  
+(R1232 monitor operation progress), `69bb3778` (R1233 apply progress
+summary).  
 **Основание:** диагностические архивы второго стенда 07:41/08:07/08:20 UTC и
 разбор кода после теста образов с тегом `r1134` (фактический commit
 `5d0d0c8d`; WebUI identity в архиве неизвестна: `version=dev`).

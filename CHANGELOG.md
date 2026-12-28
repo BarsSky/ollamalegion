@@ -295,6 +295,7 @@
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now supports `--native-only` for standalone native checks (including the planned 13.34 run).
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Native capacity plan now reports RPC `rpc_ready`, per-endpoint `rpc_servers`, reachability-based `rpc_excluded`, and `rpc_servers_active` from bounded TCP probes.
 - Native cppworker now builds llama.cpp with `GGML_RPC=ON` and supports client-side RPC layout: `--rpc-enable`/`CPPWORKER_RPC_ENABLE` plus `--rpc-servers`/`CPPWORKER_RPC_SERVERS`, explicit local+RPC device list at load, TCP peer probing, and RPC status/flags fields. Verified on current host with a D-drive Qwen3 model and the 13.34 RPC donor, including the native-only parity smoke with tools and reasoning; MSVC CPU/CUDA/Vulkan builds with RPC passed 8/8 and live local CUDA/Vulkan+RPC layouts were verified with the same D-drive model and donor.
 - Common HTTP runtime now catches handler/async-start exceptions and returns `500` without killing the session/server; worker-runtime test covers a throwing route.
 - Added a truthful no-op `/api/v1/cppworker/reset-reload-counter` endpoint (`resetCount:0`).

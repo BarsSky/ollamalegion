@@ -40,8 +40,9 @@ the native port must eventually preserve:
   draft reserve and env reasoning-budget fallback; parallel MTP and per-seq
   verify/rollback remain;
 - RPC build/client registration exists (`--rpc-enable --rpc-servers`, TCP peer
-  probe, RPC devices used during model load); `rpc_excluded` in capacity/plan,
-  proto gate and role/donor/`rpc_server` reporting remain;
+  probe, RPC devices used during model load, capacity/plan `rpc_ready`/
+  `rpc_servers`/`rpc_excluded` from TCP probes); proto gate, remote VRAM/memfit
+  accounting and role/donor/`rpc_server` reporting remain;
 - backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
   R1196–R1217): the worker reports evidence and does not own disabled filtering;
 - R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
@@ -191,7 +192,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/v1/cppworker/link-bench` | public | reads the body and returns `bytes`, `durationMs`, `mbps`; timing starts at request read on the serving thread (coarse; includes headers and any keepalive idle) |
 | `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest inference snapshot (stream and non-stream) (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
 | `GET` | `/api/v1/cppworker/debug/bundle` | `auth.wrap` | `200` native diagnostics ZIP (`README.txt`, `info.json`, `identity.json`, `flags.json`, redacted `env.json`, `gpu.json`, `mtp.json`, `rpc-server-log.json`, `config.json`, `last-prompt.json`, `logs.txt`); no Go log/crash rings in the native bundle |
-| `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit note; `400` invalid JSON/fields; `503` engine unavailable |
+| `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, RPC `rpc_ready`/`rpc_servers`/`rpc_excluded` from TCP probes, and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit/remote-VRAM note; `400` invalid JSON/fields; `503` engine unavailable |
 | `POST` | `/api/pull` | public | `hf:<repo>/<filename>` / `<repo>/<filename>` starts the HF downloader (`202`, `status:"pulling"` + progress) or returns `200` `status:"present"` when the file already exists; names without `/` return `501` (Ollama registry pull unsupported); `400` missing name/invalid JSON; `500` start failure |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
 | `POST` | `/load` | `auth.wrap` | alias for `/api/models/load` (balancer warmup) |
@@ -1215,7 +1216,8 @@ Service semantics:
   local `rpc-server` child exists.
 - **Capacity plan subset.** `/api/v1/cppworker/capacity/plan` serves a fresh
   flat native probe: model states/active query counts, free/total RAM/VRAM,
-  empty disabled RPC maps and `rpc_ready:false`. `lease:true` issues a one-time
+  RPC `rpc_ready`/`rpc_servers`/`rpc_excluded` populated from bounded TCP
+  probes of the configured endpoints (no remote VRAM accounting). `lease:true` issues a one-time
   60s `plan_id` (with `expires_at`) that load/load-with-params/reload consume
   via the `plan_id` request field; reuse/expiry/model mismatch returns `409`;
   `lease:false` issues a non-stored precheck token. It does not implement Go
@@ -1258,8 +1260,8 @@ Service semantics:
   `/api/v1/cppworker/rpc-devices` reports the configured client endpoints and
   whether a model is loaded. The native worker has no local `rpc-server` child,
   so `/api/v1/cppworker/rpc-server/log` stays truthfully disabled. RPC proto
-  negotiation, rejection classification and `rpc_excluded` capacity-plan maps
-  remain open.
+  negotiation, rejection classification, remote VRAM/memfit accounting and
+  role/donor reporting remain open.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
   for link/throughput probes. It does not by itself create an RPC backend; RPC
   client registration happens when a model load is configured with endpoints.

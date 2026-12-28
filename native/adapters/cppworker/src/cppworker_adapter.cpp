@@ -4899,6 +4899,29 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
                                   std::chrono::seconds(60)};
         }
     }
+    json rpc_servers = json::object();
+    json rpc_excluded = json::object();
+    json rpc_active = json::array();
+    bool rpc_ready = false;
+    if (config_.engine.rpc_enabled) {
+        for (const auto& endpoint : config_.engine.rpc_servers) {
+            int latency_ms = 0;
+            std::string error;
+            const bool reachable =
+                probe_rpc_endpoint(endpoint, 1500, latency_ms, error);
+            if (reachable) {
+                rpc_servers[endpoint] = json{
+                    {"reachable", true},
+                    {"latencyMs", latency_ms},
+                };
+                rpc_active.push_back(endpoint);
+                rpc_ready = true;
+            } else {
+                rpc_excluded[endpoint] =
+                    error.empty() ? "unreachable" : error;
+            }
+        }
+    }
     json response = {
         {"plan_id", plan_id},
         {"fresh", true},
@@ -4910,12 +4933,12 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         {"rpc_registry_expected_devices", 0},
         {"rpc_registry_actual_devices", 0},
         {"device_classification", json::object()},
-        {"rpc_ready", false},
-        {"rpc_servers", json::object()},
-        {"rpc_excluded", json::object()},
+        {"rpc_ready", rpc_ready},
+        {"rpc_servers", rpc_servers},
+        {"rpc_excluded", rpc_excluded},
         {"models", std::move(models)},
-        {"rpc_enabled", false},
-        {"rpc_servers_active", json::array()},
+        {"rpc_enabled", config_.engine.rpc_enabled},
+        {"rpc_servers_active", rpc_active},
         {"available_vram_mb", vram_free / kMiB},
         {"total_vram_mb", vram_total / kMiB},
         {"available_ram_mb", ram_free / kMiB},
@@ -4944,7 +4967,7 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         {"ram_swap_total_mb", 0},
         {"ram_swap_free_mb", 0},
         {"ram_swap_known", false},
-        {"note", "native flat capacity probe; no RPC/memfit accounting; lease is a one-time 60s plan token"},
+        {"note", "native flat capacity probe; RPC fields are TCP reachability only, no remote VRAM/memfit accounting; lease is a one-time 60s plan token"},
     };
     if (lease) {
         response["expires_at"] =

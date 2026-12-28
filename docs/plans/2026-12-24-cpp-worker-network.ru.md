@@ -555,6 +555,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Streaming last-prompt: EngineService stores its last generate result;
   adapter stream dispatch records the snapshot after streaming completes;
   async streaming test checks `/api/v1/cppworker/debug/last-prompt`.
+- [x] Architecture last-prompt sync: RU/EN cppworker architecture status now
+  says debug/last-prompt covers streaming and non-streaming inference.
 - [x] README summary sync: top-level "current Stage 2b+" paragraph now lists
   profiles/lifecycle/export, last-prompt and buffered streaming tools and names
   the still-missing MTP/RPC/slots/import/HF.

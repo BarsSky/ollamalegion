@@ -392,8 +392,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] `POST /api/cancel` (auth): кооперативная отмена active + matching queued
   генераций по all/model/user/id, `done_reason="cancelled"`; request_id/
   user_id из `X-Request-Id`/`X-User-Id`, неизвестный id → 404; queued cancel
-  сохраняет порядок очереди и завершает job cancelled (gated test); cancel_load
-  и non-stream disconnect — не реализованы.
+  сохраняет порядок очереди и завершает job cancelled (gated test);
+  cancel_load и non-stream disconnect реализованы и покрыты async-тестами.
   Deterministic async test с gated generation подтверждает `cancelled=1`,
   пустой вывод и последующий `cancelled=0`; `/api/info.cancel_supported`
   теперь true при наличии scheduler. MinGW default CTest 3/3, MSVC route/async
@@ -407,11 +407,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   and streaming fields for generate/chat/OpenAI/completions; unit tests;
   4/4 default CTest; route/async regressions passed. Prompt-implied reasoning
   is now propagated from `EngineService` into generate/chat/OpenAI/completions;
-  request `think` policy is still not wired.
-  tests прошли.
-- [ ] cancel load/disconnect, таймауты, полный OpenAI finish/usage
-  semantics.
-- [ ] Тесты сети и жизненного цикла.
+  request `think` policy is wired for `/api/chat` and OpenAI chat (generate has
+  no think field). tests прошли.
+- [x] cancel_load/non-stream disconnect, queue/load timeouts, OpenAI finish/
+  usage semantics реализованы; async/route тесты покрывают соответствующие пути.
+- [x] Сетевые/жизненные тесты: health/auth/load/unload/tags/show/cancel/
+  streaming/tool/export/delete/last-prompt; локальные прогоны зелёные.
 
 ### Этап 2. Паритет inference/API
 

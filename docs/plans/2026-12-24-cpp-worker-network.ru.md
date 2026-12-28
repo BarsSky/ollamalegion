@@ -1168,6 +1168,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: RPC peers measurement: `/api/v1/cppworker/rpc-peers?bench=1`
+  отправляет HTTP POST в peer `/api/v1/cppworker/link-bench` и отдаёт
+  `linkSpeed` (как Go); live на 13.34 benchPort 18092, 1 MiB → ~62.5 MB/s.
 - 2026-12-29: native Vulkan build на 13.34 (Windows host, RTX 5060): запущен
   `ol_cppworker` Vulkan с C-моделью Qwen3, Vulkan0 подтверждён в логе;
   `parity_smoke --native-only --with-tools` (tools+reasoning, streaming, OpenAI)

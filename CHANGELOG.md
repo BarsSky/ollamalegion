@@ -309,6 +309,7 @@
 - `/api/chat` and `/v1/chat/completions` now accept explicit `reasoning_budget` (`-1` disabled, `0` close immediately); it overrides the env fallback and triggers MTP→normal fallback.
 - Native engine reasoning-budget tag detection is self-contained again (adapter parser no longer required by engine-only links); MSVC CPU/CUDA/Vulkan suites rebuilt and passed.
 - Native normal generation now implements the env `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET` controller (forced close marker); with a budget active, MTP requests fall back to the normal path.
+- Native `/api/v1/cppworker/rpc-peers?bench=1&mb=N&benchPort=P` now runs real HTTP link-speed measurements against each peer (`/api/v1/cppworker/link-bench`) and returns Go-shaped `linkSpeed` records.
 - Latest native Vulkan build ran on node 13.34 with the existing `C:\ollama\ollamalegion\models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf` on the host RTX 5060 (Vulkan0): full `parity_smoke --native-only --with-tools` including tools and reasoning PASSED.
 - Preliminary native CPU smoke on node 13.34 (192.168.13.34) passed using the existing `C:\ollama\ollamalegion\models` Qwen3 model: native-only parity smoke (including tools and reasoning) PASSED. The D: models are on the current host and are reserved for the RPC-layout verification with 13.34; 13.34 itself has no D: drive. This was not the final RPC/CUDA/Vulkan validation.
 - Native engine now reads/writes Go-compatible `.name_history.json` alias history (container-style paths resolved against `models_dir`).

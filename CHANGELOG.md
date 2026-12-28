@@ -295,6 +295,7 @@
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now supports `--native-only` for standalone native checks (including the planned 13.34 run).
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Re-ran native-vs-Go `gpu-r1252` parity smoke after the config-update/MoE/toolsThinking/maxNCtx changes (Qwen3-4B, tools+reasoning): PASSED; temp container removed.
 - Added `CPPWORKER_MAX_N_CTX` / `config/update.maxNCtx` runtime load-window cap (per-sequence cap × parallel); live tiny load with request 512 was capped to 128.
 - Config-update adapter test now also covers `toolsThinking`; CUDA/Vulkan rebuilds after the config-subset changes passed CTest 8/8 each.
 - Added `CPPWORKER_TOOLS_THINKING` (`auto` default, `on`, `off`) for tools-path reasoning echo and `toolsThinking` in config/update; default preserves prior behavior.

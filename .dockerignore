@@ -188,3 +188,5 @@ _tmp_*
 .tmp-*
 .tmp-diag*
 *_tmp*
+native/**/build/
+native/**/build-*/

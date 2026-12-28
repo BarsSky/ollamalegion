@@ -1,5 +1,7 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Docker build context now excludes `native/**/build/` and `native/**/build-*`
+  trees; they added multi-GB local build artifacts to every image build.
 - Windows MSVC CUDA and Vulkan builds rebuilt after the latest native
   tool/special-token/capability changes; full CTest passed 8/8 in both, GPU
   visibility smokes reported CUDA0/Vulkan0 (RTX 3070), and Qwen3-4B chat

@@ -45,8 +45,10 @@ std::string hf_progress_key(const std::string& model_id,
 
 } // namespace
 
-HfDownloadManager::HfDownloadManager(std::string models_dir)
-    : models_dir_(std::move(models_dir)) {}
+HfDownloadManager::HfDownloadManager(std::string models_dir,
+                                     std::function<void()> on_complete)
+    : models_dir_(std::move(models_dir)),
+      on_complete_(std::move(on_complete)) {}
 
 HfDownloadManager::~HfDownloadManager() {
     stopping_.store(true);
@@ -209,6 +211,8 @@ void HfDownloadManager::run(std::shared_ptr<Task> task) {
         result.error = "download failed";
     }
 
+    bool completed = false;
+    {
     std::lock_guard<std::mutex> lock(mutex_);
     task->progress.downloaded = result.downloaded_bytes;
     if (result.total_bytes > 0) {
@@ -261,6 +265,14 @@ void HfDownloadManager::run(std::shared_ptr<Task> task) {
         task->progress.completed_at = utc_now();
     } else {
         task->progress.completed_at.clear();
+    }
+    completed = task->progress.status == "completed";
+    }
+    if (completed && on_complete_) {
+        try {
+            on_complete_();
+        } catch (...) {
+        }
     }
 }
 

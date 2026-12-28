@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -55,7 +56,8 @@ struct HfCleanupResult {
 
 class HfDownloadManager {
 public:
-    explicit HfDownloadManager(std::string models_dir);
+    explicit HfDownloadManager(std::string models_dir,
+                               std::function<void()> on_complete = {});
     ~HfDownloadManager();
 
     HfDownloadManager(const HfDownloadManager&) = delete;
@@ -89,6 +91,7 @@ private:
     void run(std::shared_ptr<Task> task);
 
     std::string models_dir_;
+    std::function<void()> on_complete_;
     mutable std::mutex mutex_;
     std::map<std::string, std::shared_ptr<Task>> tasks_;
     std::atomic<bool> stopping_{false};

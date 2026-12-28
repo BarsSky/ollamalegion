@@ -3865,8 +3865,12 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
       state_(std::move(state)),
       started_at_(std::chrono::steady_clock::now()) {
     engine_service_ = std::make_unique<EngineService>(config_.engine);
-    hf_downloads_ =
-        std::make_unique<HfDownloadManager>(config_.engine.models_dir);
+    hf_downloads_ = std::make_unique<HfDownloadManager>(
+        config_.engine.models_dir, [this]() {
+            if (engine_service_) {
+                engine_service_->refresh_models_from_dir();
+            }
+        });
     if (engine_service_->health().available) {
         generation_scheduler_ = std::make_shared<GenerationScheduler>(
             config_.engine.generation_queue_limit,

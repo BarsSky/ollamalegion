@@ -1653,11 +1653,29 @@ void test_embedding_does_not_populate_last_prompt(
         port, "/v1/embeddings",
         json{{"model", "tiny"}, {"input", "a"}}, {}, 5000);
     expect_json(openai_after, 200, "OpenAI embeddings after generate");
-    HttpResponse still_generation = get(
+    HttpResponse streaming = post_json(
+        port, "/api/chat",
+        json{{"model", "tiny"},
+             {"messages",
+              json::array({json{{"role", "user"}, {"content", "a"}}})},
+             {"stream", true},
+             {"max_tokens", 1}},
+        {}, 5000);
+    expect_stream_frames(streaming, "chat stream before embedding");
+    HttpResponse after_stream = get(
         port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
-    check(expect_json(still_generation, 200, "last-prompt after embeddings")
-                  .at("endpoint") == "/api/generate",
-          "embedding routes must not overwrite an existing generation snapshot");
+    check(expect_json(after_stream, 200, "last-prompt after chat stream")
+                  .at("endpoint") == "/api/chat",
+          "streaming chat must populate last-prompt before embeddings");
+    HttpResponse embed_after_stream = post_json(
+        port, "/api/embed",
+        json{{"model", "tiny"}, {"input", "a"}}, {}, 5000);
+    expect_json(embed_after_stream, 200, "embed after chat stream");
+    HttpResponse still_stream = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    check(expect_json(still_stream, 200, "last-prompt after stream embedding")
+                  .at("endpoint") == "/api/chat",
+          "embedding must not overwrite a streaming last-prompt");
 }
 
 void test_cancel_active_generation(const std::string& model_path,

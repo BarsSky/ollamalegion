@@ -2,6 +2,7 @@
 
 **Дата:** 2026-12-28  
 **Статус:** первый исправленный дефект закрыт; остальные проверки открыты.  
+**Коммит:** `99b9d1ba` (R1220).  
 **Основание:** архив второго стенда `ollamalegion-diag-51907b1f01a5-20261228-100335.zip`
 (образ cppworker `r1134`, без R1218/R1219) и правило AGENTS **P-9**.
 
@@ -56,3 +57,14 @@ DSH отправлял 16 запросов через `/v1/chat/completions`. В
   остаются safety net, а не заменой проверке стандартной поверхности.
 - Нужна матрица одной фикстуры по путям: direct stream, buffered tool-loop,
   non-stream, auto-stream для OpenAI и Ollama.
+
+## 5. Проверка
+
+- `go test -tags llama_stub ./internal/balancer` — pass (366 с).
+- `go test -tags llama_stub ./internal/balancer -run 'TestR1220|TestSynthesizeChatSSE'`
+  — pass.
+- docs gates (`verify-docs-complete.py`, `check_docs_claims.py`) — pass.
+- Structural-стражи `TestR506_NoRoundNamedProdFiles` и
+  `TestR628_NoNewGiantFiles` остаются красными на **предсуществующем** долге
+  (`internal/cppbackend/*_r11xx.go`, native build trees, разросшиеся WebUI
+  файлы); наших новых production-файлов в их выводе нет.

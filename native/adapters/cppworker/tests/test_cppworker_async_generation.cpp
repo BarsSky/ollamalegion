@@ -1514,6 +1514,33 @@ void test_export_split_endpoints(const std::string& model_path,
     std::filesystem::remove_all(temp_dir, std::error_code{});
 }
 
+void test_openai_chat_nonstream_last_prompt(const std::string& model_path,
+                                             const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+    HttpResponse response = post_json(
+        port, "/v1/chat/completions",
+        json{{"model", "tiny"},
+             {"messages",
+              json::array({json{{"role", "user"}, {"content", "a"}}})},
+             {"stream", false},
+             {"max_tokens", 1}},
+        {}, 5000);
+    const json completion = expect_json(
+        response, 200, "non-stream OpenAI chat last-prompt");
+    check(!completion.at("choices").empty(),
+          "non-stream OpenAI chat must return choices");
+    HttpResponse last_prompt_response = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    const json last_prompt = expect_json(
+        last_prompt_response, 200, "non-stream OpenAI last-prompt");
+    check(last_prompt.at("endpoint") == "/v1/chat/completions" &&
+              last_prompt.at("model") == "tiny" &&
+              last_prompt.at("status") == "ok",
+          "non-stream OpenAI chat must populate last-prompt");
+}
+
 void test_cancel_active_generation(const std::string& model_path,
                                    const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1838,6 +1865,7 @@ int main(int argc, char** argv) {
     test_streaming_generation(model_path, eos_path);
     test_chat_streaming_response(model_path, eos_path);
     test_openai_completions_stream_last_prompt(model_path, eos_path);
+    test_openai_chat_nonstream_last_prompt(model_path, eos_path);
     test_bounded_queue_and_busy_admin(model_path, eos_path);
     test_streaming_queue_and_busy_admin(model_path, eos_path);
     test_clean_stop_with_queued_and_running(model_path, eos_path);

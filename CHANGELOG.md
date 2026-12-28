@@ -65,6 +65,7 @@
 - Architecture RU/EN status synced for streaming last-prompt.
 - README summary updated to the current Stage 2b+ feature set and remaining gaps.
 - Post-streaming full local test sweep green (MinGW/MSVC/runtime/CUDA/Vulkan/docs).
+- Async test now covers non-stream OpenAI chat last-prompt recording.
 - Async tests now cover `/v1/completions` streaming and its last-prompt.
 - Async tests now cover last-prompt endpoints for chat and OpenAI chat streams.
 - `debug/last-prompt` now also records streaming inference results.

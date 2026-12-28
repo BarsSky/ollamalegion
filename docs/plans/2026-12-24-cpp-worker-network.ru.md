@@ -548,6 +548,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Non-stream last-prompt test: `/v1/chat/completions` non-stream records
+  endpoint/model/status in debug/last-prompt.
 - [x] Streaming completions last-prompt: `/v1/completions` SSE test covers a
   finish_reason frame (skipping the usage chunk) and checks last-prompt endpoint
   `/v1/completions`/model `tiny`.

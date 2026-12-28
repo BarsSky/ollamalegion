@@ -13,17 +13,19 @@ generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
 (template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
 reasoning, active cancel, usage, non-stream и buffered streaming tool calls
-теперь тоже есть; cancel_load добавлен, slots, RPC, MoE/MTP и
-полный model lifecycle ещё не реализованы. Vulkan
+теперь тоже есть; дополнительно реализованы cancel_load, pull-профили,
+operatorLoad/enableReasoning defaults, alias/copy/delete, managed delete,
+export manifest и chunked export с HEAD/Range/conditional GET, last-prompt.
+Slots/slotPlan, RPC, MoE/MTP, import/HF и полный R1124/R1126 ещё не
+реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
 Go-воркера + C ABI-моста. **2026-12-27:** проведена сверка с последними
 изменениями Go-воркера; native parity-требования — §0.1. Добавлен минимальный
 standalone composition root `ol_cppworker` (CLI/env host/port/token, model
-catalog, engine options); default CTest 4/4 MinGW; MSVC engine-enabled
-`ol_cppworker` и `ol_cppworker_llama_routes` собраны, route test прошёл
-(10/10 повторных прогонов после исправления race в scheduler); полный
-opt-in suite не перезапускался.
+catalog, engine options); default CTest 4/4 MinGW; локальный opt-in suite:
+CUDA/Vulkan 8/8, MSVC engine/routes/async 3/3, worker-runtime 11/11;
+Docker parity/build `75;86;120` остаётся заблокированным data disk.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в

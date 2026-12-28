@@ -16,7 +16,8 @@ applyId), `5c096637` (R1229 active operation progress), `bcfee364`
 (R1232 monitor operation progress), `69bb3778` (R1233 apply progress
 summary), `b327d776` (R1234 worker identity digest), `4e3c0918` (R1235
 active-calls monitor test), `01ee6bf4` (R1236 R506 file renames), `f297e9df` (R1237 bridge test CMake
-parity), `272c3627` (R1238 dirty build marker).  
+parity), `272c3627` (R1238 dirty build marker), `d51e8c21` (R1239
+load-failure cleanup).  
 **Основание:** диагностические архивы второго стенда 07:41/08:07/08:20 UTC и
 разбор кода после теста образов с тегом `r1134` (фактический commit
 `5d0d0c8d`; WebUI identity в архиве неизвестна: `version=dev`).

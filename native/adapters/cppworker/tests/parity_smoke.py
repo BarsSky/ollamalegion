@@ -121,15 +121,20 @@ def main() -> int:
     parser.add_argument("--native-url", default="http://127.0.0.1:18231")
     parser.add_argument("--go-url", default="http://127.0.0.1:18230")
     parser.add_argument("--native-model", required=True)
-    parser.add_argument("--go-model", required=True)
+    parser.add_argument("--go-model", default="")
+    parser.add_argument("--native-only", action="store_true",
+                        help="smoke only the native worker (no Go comparison)")
     parser.add_argument("--api-token", default="")
     parser.add_argument("--max-tokens", type=int, default=4)
     parser.add_argument("--with-tools", action="store_true",
                         help="also verify nonstream Ollama/OpenAI tool calls")
     args = parser.parse_args()
 
-    sides = [("native", args.native_url, args.native_model),
-             ("go", args.go_url, args.go_model)]
+    sides = [("native", args.native_url, args.native_model)]
+    if not args.native_only:
+        if not args.go_model:
+            parser.error("--go-model is required unless --native-only is used")
+        sides.append(("go", args.go_url, args.go_model))
 
     for side, base, model in sides:
         require_ok(base, f"{side} /health", "GET", "/health", args.api_token)
@@ -475,12 +480,13 @@ def main() -> int:
                   f"{side} streaming tools+reasoning presence across surfaces")
             streaming_reasoning_with_tools[side] = stream_presence
 
-        check(reasoning_with_tools.get("native") ==
-              reasoning_with_tools.get("go"),
-              "native/Go tools+reasoning field presence must agree")
-        check(streaming_reasoning_with_tools.get("native") ==
-              streaming_reasoning_with_tools.get("go"),
-              "native/Go streaming tools+reasoning field presence must agree")
+        if not args.native_only:
+            check(reasoning_with_tools.get("native") ==
+                  reasoning_with_tools.get("go"),
+                  "native/Go tools+reasoning field presence must agree")
+            check(streaming_reasoning_with_tools.get("native") ==
+                  streaming_reasoning_with_tools.get("go"),
+                  "native/Go streaming tools+reasoning field presence must agree")
 
     print()
     if FAILURES:

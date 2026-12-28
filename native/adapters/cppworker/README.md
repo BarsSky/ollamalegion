@@ -1975,7 +1975,8 @@ worker on portable response structure (not model text): `/health`, `/api/tags`,
 non-stream and streaming Ollama/OpenAI `get_weather` tool calls, and probes
 `think=true` tool responses for reasoning/thinking field-presence symmetry
 inside and across native/Go, including streaming reasoning frames. Both workers must already have their selected
-models loaded.
+models loaded. `--native-only` skips the Go side and uses the same surface
+checks as a standalone native smoke (useful for the 13.34 native run).
 
 ```powershell
 python native/adapters/cppworker/tests/parity_smoke.py `

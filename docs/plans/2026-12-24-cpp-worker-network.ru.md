@@ -1168,6 +1168,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: `slotPlan` single-slot subset: load/reload принимают version 1 с
+  одной класс-группой `count=1` и ctx/total_ctx, кратными 256; маппится в
+  `n_ctx`/`parallel=1` (validated на tiny). Multi-slot планы и profile
+  `slotPlan` остаются открытыми.
 - 2026-12-29: RPC-клиент native: `GGML_RPC=ON`, `--rpc-enable`/`--rpc-servers`
   (env `CPPWORKER_RPC_ENABLE`/`CPPWORKER_RPC_SERVERS`), явный device list
   local+RPC, TCP-probe `/rpc-peers`; Qwen3 с D-диска текущего хоста загружен и

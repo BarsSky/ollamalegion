@@ -301,6 +301,7 @@ def main() -> int:
                        "Return only the tool call.")
         tool_max = max(args.max_tokens, 40)
         reasoning_with_tools = {}
+        streaming_reasoning_with_tools = {}
         for side, base, model in sides:
             chat = require_ok(
                 base, f"{side} tool /api/chat", "POST", "/api/chat",
@@ -441,9 +442,45 @@ def main() -> int:
             check(reasoning_with_tools[side] == oai_presence,
                   f"{side} tools+reasoning field presence across surfaces")
 
+            status, reasoning_frames = stream_ndjson(
+                base, "/api/chat", args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": True, "think": True, "max_tokens": tool_max,
+                 "tools": tools})
+            check(status == 200 and len(reasoning_frames) >= 2,
+                  f"{side} streaming reasoning /api/chat: HTTP and frames")
+            stream_presence = any(
+                bool(frame.get("thinking") or frame.get("reasoning") or
+                     frame.get("message", {}).get("thinking") or
+                     frame.get("message", {}).get("reasoning"))
+                for frame in reasoning_frames)
+            status, reasoning_sse_frames, reasoning_done = stream_sse(
+                base, "/v1/chat/completions", args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": True, "think": True, "max_tokens": tool_max,
+                 "tools": tools,
+                 "stream_options": {"include_usage": True}})
+            check(status == 200 and reasoning_done,
+                  f"{side} streaming reasoning OpenAI: HTTP and [DONE]")
+            oai_stream_presence = any(
+                isinstance(frame.get("choices"), list) and
+                any(isinstance(choice.get("delta"), dict) and
+                    bool(choice["delta"].get("reasoning_content") or
+                         choice["delta"].get("thinking"))
+                    for choice in frame["choices"])
+                for frame in reasoning_sse_frames)
+            check(stream_presence == oai_stream_presence,
+                  f"{side} streaming tools+reasoning presence across surfaces")
+            streaming_reasoning_with_tools[side] = stream_presence
+
         check(reasoning_with_tools.get("native") ==
               reasoning_with_tools.get("go"),
               "native/Go tools+reasoning field presence must agree")
+        check(streaming_reasoning_with_tools.get("native") ==
+              streaming_reasoning_with_tools.get("go"),
+              "native/Go streaming tools+reasoning field presence must agree")
 
     print()
     if FAILURES:

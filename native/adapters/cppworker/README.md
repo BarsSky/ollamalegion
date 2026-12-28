@@ -1963,7 +1963,7 @@ worker on portable response structure (not model text): `/health`, `/api/tags`,
 `/v1/completions` and `/api/tokenize`. With `--with-tools` it also compares
 non-stream and streaming Ollama/OpenAI `get_weather` tool calls, and probes
 `think=true` tool responses for reasoning/thinking field-presence symmetry
-inside and across native/Go. Both workers must already have their selected
+inside and across native/Go, including streaming reasoning frames. Both workers must already have their selected
 models loaded.
 
 ```powershell
@@ -1976,9 +1976,9 @@ python native/adapters/cppworker/tests/parity_smoke.py `
   --with-tools
 ```
 
-The probe was run against a temporary `ollama-legion/cppworker:gpu-r1193`
+The probe was run against a temporary `ollama-legion/cppworker:gpu-r1252`
 container and the native CPU engine with the same Qwen3-4B GGUF; all checks
-passed. The r1193 Go image answers `POST /api/show` (not GET) and omits
+passed, including streaming tools+reasoning field presence. The Go r1252 image answers `POST /api/show` (not GET) and omits
 `done_reason`/`eval_count` on `/api/generate`, so the script uses POST show and
 treats those two generate fields as optional. The streaming `/api/chat` checks
 confirmed the initial empty frame and final content equals the concatenation of

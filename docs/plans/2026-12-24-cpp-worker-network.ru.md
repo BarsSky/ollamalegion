@@ -187,8 +187,9 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
   token. Parallel/default-on MTP and MTP advice remain open.
 - [ ] R1220/P-9: единая surface-fidelity матрица direct/buffered/non-stream/
   auto-stream для OpenAI и Ollama, включая tools+reasoning. Native parity smoke
-  now checks `think=true` tools reasoning field presence across Ollama/OpenAI
-  and native/Go; buffered/auto-stream paths remain balancer-owned and open.
+  now checks `think=true` tools reasoning field presence across Ollama/OpenAI,
+  native/Go, non-stream and streaming; parity против `gpu-r1252` (with tools)
+  PASSED. Buffered/auto-stream paths remain balancer-owned and open.
 - [x] R1231/R1234: identity-file manifest loader + SHA-256 digest в
   composition root; adapter/registration и CLI smoke прошли.
 - [x] R1238: identity manifest preserves the build-identity `-dirty` commit

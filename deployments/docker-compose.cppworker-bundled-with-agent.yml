@@ -102,6 +102,9 @@ services:
       # пользователя». Том balancer_data:/app/data в этом compose есть.
       - LB_USERS_FILE=${LB_USERS_FILE:-/app/data/users.json}
       - LB_SESSIONS_FILE=${LB_SESSIONS_FILE:-/app/data/sessions.json}
+      # R1226: shared volume with webui's baked /app/identity.json, so
+      # services.webui reports the real image rather than only env hints.
+      - WEBUI_IDENTITY_FILE=/app/webui-identity/identity.json
       # R66d: единственный источник токена — CPPWORKER_API_TOKEN в
       # deployments/.env (см. блок "ПРО ТОКЕН" в шапке файла). Значение ниже
       # обязано совпадать с API_TOKEN/CPPWORKER_BALANCER_TOKEN/BALANCER_TOKEN
@@ -163,6 +166,7 @@ services:
     volumes:
       - ../config:/app/config:ro
       - balancer_data:/app/data
+      - webui_identity:/app/webui-identity:ro
     networks:
       - ol-bundled-net
     healthcheck:
@@ -419,6 +423,8 @@ services:
     # закомментирована), чтобы не создавать иллюзию второго источника.
     env_file:
       - .env.bundled-with-agent
+    volumes:
+      - webui_identity:/identity
     networks:
       - ol-bundled-net
     depends_on:
@@ -449,6 +455,9 @@ networks:
 volumes:
   balancer_data:
   cppworker_cache:
+  # R1226: webui writes /identity/identity.json here; balancer reads it
+  # read-only as WEBUI_IDENTITY_FILE.
+  webui_identity:
 
 
 

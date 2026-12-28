@@ -243,8 +243,8 @@ reasoning-сессии. Включение MTP без изменения reasoni
       общий том `webui_identity`; webui entrypoint публикует
       `/identity/identity.json`, балансер читает его через
       `WEBUI_IDENTITY_FILE`, поэтому `services.webui` получает
-      `source=identity_file` без ручного `docker cp`. Digest и alternate
-      compose остаются открытыми.
+      `source=identity_file` без ручного `docker cp`. То же подключено и в
+      alternate bundled compose. Digest остаётся открытым.
 - [x] Update CHANGELOG, plan status, API and feature-switch docs.
       `docs/plans/README.ru.md` не трогал: файл содержит чужие
       незакоммиченные правки; план виден по имени файла и в CHANGELOG.
@@ -378,7 +378,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1223 legacy echoed ID: `go test -tags llama_stub ./internal/balancer -run 'TestR1218|TestR1091|TestR252'` и полный `internal/balancer` — pass (376 с); double/triple suffix `...::model::model::endpoint` нормализуется до `...::model` до session-записи, старые строки не мигрируются.
 - R1224 profile apply history: targeted `TestR1224`, полный `internal/api` (100 с) и полный `internal/balancer` (420 с) — pass; sync/async `apply-profile` результаты попадают в `/api/v1/models/operations.recent` с `errorCode` и requested/applied.
 - R1225 unified operation ID: targeted `TestR1225` и полный `internal/balancer` — pass (368 с); `GetActiveOps` и terminal-история используют один `id`, активная запись содержит `requested`; единый progress и ID для apply остаются открыты.
-- R1226 WebUI identity volume: `bash -n docker/webui/entrypoint.sh` и `docker compose -f deployments/docker-compose.stack.yml config --quiet` — pass; webui публикует baked `/app/identity.json` в общий том, балансер читает его через `WEBUI_IDENTITY_FILE`.
+- R1226 WebUI identity volume: `bash -n docker/webui/entrypoint.sh`, `docker compose -f deployments/docker-compose.stack.yml config --quiet` и `docker compose -f deployments/docker-compose.cppworker-bundled-with-agent.yml config --quiet` — pass; webui публикует baked `/app/identity.json` в общий том, балансер читает его через `WEBUI_IDENTITY_FILE`.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

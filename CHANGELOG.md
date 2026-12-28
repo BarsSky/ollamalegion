@@ -31,6 +31,11 @@
   `cppworker_unreachable`, `apply_timeout`). The historical human message is
   preserved, so existing clients keep working while WebUI/API can distinguish a
   disabled MoE/MTP gate from a transport or reload failure.
+- Diagnostics now exposes `identity_collision_warnings`: when one client
+  fingerprint is used by two or more conversations without an explicit
+  `X-Client-ID`/`X-Tab-ID`, the summary warns that isolation is only
+  conversation-fingerprint best-effort. The warning is derived from the recent
+  request ring and never changes routing.
 - Plan and operational notes: `docs/plans/2026-12-28-request-identity-load-state.ru.md`.
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]

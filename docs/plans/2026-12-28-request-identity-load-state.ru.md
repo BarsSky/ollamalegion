@@ -151,9 +151,12 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - [x] В документации и примерах описать per-instance адаптер/прокси для
       Cline, который добавляет уникальный `X-Client-ID`; не определять
       клиента по тексту/имени проекта.
-- [ ] Если два Cline всё же без заголовка: warning в diagnostics о
+- [x] Если два Cline всё же без заголовка: warning в diagnostics о
       collision-prone identity (same fingerprint, different conversation
-      prefixes); не обещать изоляцию.
+      prefixes); не обещать изоляцию. Реализовано
+      `identity_collision_warnings` в `/api/v1/diag/summary` (R1218):
+      группировка recent ring по fingerprint без `X-Client-ID`; warning
+      появляется при двух и более разных `ChatKey`/`ChatID`.
 - [ ] Проверка: одновременно 2 Cline 80k + OpenWebUI 12k; слоты
       agent1/agent2/chat; в логах разные client/session ID, нет cross-
       delivery по request_id.
@@ -341,6 +344,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
   pass (balancer ~348 s).
 - Полный `node scripts/run-webui-tests.js --quiet`: 284/284 наборов зелёные.
 - R1218 follow-up (profile apply errorCode): `go test -tags llama_stub ./internal/api` — pass; `node --check webui/js/modules/cppworker-params.js` и `cppworker-params-r400.test.js` (7/7) — pass; docs gates — pass. `backends[].errorCode` и async `applyBackendState.errorCode` проверяются тестами `profile_apply_error_code_r1218_test.go`.
+- R1218 follow-up (identity collision warning): `go test -tags llama_stub ./internal/api -run 'TestR476_SummaryPayloadWithoutProxy|TestR1218'` и `go test -tags llama_stub ./internal/balancer -run 'TestR1218_IdentityCollision'` — pass; docs gates — pass. Warning строится по recent ring и не участвует в маршрутизации; тесты `identity_collision_warnings_test.go` проверяют shared fingerprint, explicit header и одну беседу.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

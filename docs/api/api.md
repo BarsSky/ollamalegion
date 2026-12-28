@@ -554,7 +554,9 @@ http://localhost:18080
 > fingerprint). Do not echo the balancer's `X-Session-ID` response header as a
 > client identity — it is an internal routing ID. Diagnostics exposes
 > `identity.resolved_session_id`; queue/monitor joins must use it, not
-> `session_key`.
+> `session_key`. When one fingerprint is seen across several conversations
+> without an explicit client header, diagnostics adds a warning under
+> `identity_collision_warnings`.
 
 ### Detailed description of Ollama endpoints
 

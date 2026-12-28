@@ -173,6 +173,11 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 	// запроса увидеть, что реально пришло от клиента, а не догадываться по
 	// итоговому профилю. Тексты сообщений сюда не попадают.
 	out["recent_model_requests"] = balancer.ModelRequestDiagnosticsR910(32)
+	// R1218: явное предупреждение, когда один client fingerprint без
+	// X-Client-ID используется несколькими беседами. Изоляция по conversation
+	// fingerprint остаётся best-effort; оператор должен видеть это в архиве, а
+	// не выяснять постфактум по совпавшим/перепутанным сессиям.
+	out["identity_collision_warnings"] = balancer.ModelIdentityCollisionWarningsR1218(32)
 	// R910: владельцы загруженных копий (чат, ключ чата, аренда). Нужны, чтобы
 	// после повторного запроса было видно, кто именно владеет моделью и не
 	// потерялся ли владелец при смене sessionID.

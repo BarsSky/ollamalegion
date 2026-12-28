@@ -4,7 +4,8 @@
 **Статус:** план принят в работу; первые этапы реализованы.  
 **Коммиты:** `14ffcfc9` (R1218 identity/load-state/gates/telemetry),
 `62405e1e` (R1219 MTP draft), `c6334a7c` (structural session test,
-переименование production-файлов по теме).  
+переименование production-файлов по теме), `cfbf50fe` (structured profile
+apply `errorCode`).  
 **Основание:** диагностические архивы второго стенда 07:41/08:07/08:20 UTC и
 разбор кода после теста образов с тегом `r1134` (фактический commit
 `5d0d0c8d`; WebUI identity в архиве неизвестна: `version=dev`).

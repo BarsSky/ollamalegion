@@ -205,8 +205,10 @@ reasoning-сессии. Включение MTP без изменения reasoni
       terminal-результаты profile apply по каждому бэкенду (errorCode,
       requested/applied profile); R1225: активная ModelManager-операция и её
       terminal-запись используют один `id`, активная запись отдаёт
-      `requested`. Единый progress для длительных загрузок и единый ID для
-      profile apply по-прежнему открыты.
+      `requested`. R1227: async `apply-profile` записи несут публичный
+      `applyId` (тот же, что в `202` ответе), поэтому job можно связать с
+      историей. Единый progress для длительных загрузок и единый ID для
+      synchronous apply по-прежнему открыты.
 - [ ] `markLoadFailed` больше не оставляет запись в `loadingModels`;
       ошибка идёт в LoadOperation/лог/тост; `refreshBackends` не создаёт
       естественную «вечную загрузку». R1222: watcher 202-загрузки снимается
@@ -380,6 +382,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1224 profile apply history: targeted `TestR1224`, полный `internal/api` (100 с) и полный `internal/balancer` (420 с) — pass; sync/async `apply-profile` результаты попадают в `/api/v1/models/operations.recent` с `errorCode` и requested/applied.
 - R1225 unified operation ID: targeted `TestR1225` и полный `internal/balancer` — pass (368 с); `GetActiveOps` и terminal-история используют один `id`, активная запись содержит `requested`; единый progress и ID для apply остаются открыты.
 - R1226 WebUI identity volume: `bash -n docker/webui/entrypoint.sh`, `docker compose -f deployments/docker-compose.stack.yml config --quiet` и `docker compose -f deployments/docker-compose.cppworker-bundled-with-agent.yml config --quiet` — pass; webui публикует baked `/app/identity.json` в общий том, балансер читает его через `WEBUI_IDENTITY_FILE`.
+- R1227 applyId link: targeted `TestR1227`, полный `internal/api` (101 с) и полный `internal/balancer` (451 с) — pass; async apply history contains `applyId`, matching the public 202 job id; sync apply still has only its history `id`.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

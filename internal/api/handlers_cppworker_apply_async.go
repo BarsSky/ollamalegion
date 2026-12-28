@@ -348,7 +348,7 @@ func (s *Server) runAsyncApplyJob(job *applyJob, busyBackends []string) {
 		}
 	}
 
-	s.recordProfileApplyHistoryR1224(job.Model, job.StartedAt, job.Profile, finalProfile, results)
+	s.recordProfileApplyHistoryR1224(job.Model, job.ApplyID, job.StartedAt, job.Profile, finalProfile, results)
 
 	updateApplyJob(job.ApplyID, func(j *applyJob) {
 		j.State = finalState

@@ -79,6 +79,20 @@ func TestR1221_ModelOperationHistoryRecordsErrorAndStillLoading(t *testing.T) {
 	}
 }
 
+func TestR1227_ApplyHistoryCarriesApplyID(t *testing.T) {
+	mm := NewModelManager(nil)
+	mm.RecordOperationOutcomeR1224(
+		"apply-profile", "qwen4", "b1", time.Now(), true, "", "", "",
+		map[string]interface{}{"contextSize": 80000},
+		map[string]interface{}{"contextSize": 80000},
+		"apply-12345",
+	)
+	got := mm.GetRecentModelOperationsR1221(1)
+	if len(got) != 1 || got[0].ApplyID != "apply-12345" {
+		t.Fatalf("apply history = %+v, want applyId apply-12345", got)
+	}
+}
+
 func TestR1225_ActiveAndTerminalOperationShareIDAndRequested(t *testing.T) {
 	mm := NewModelManager(nil)
 	requested := map[string]interface{}{"contextSize": 80000, "parallel": 2}

@@ -55,7 +55,7 @@ func profileApplyParamsR1224(p types.LlamaCppModelProfile) map[string]interface{
 // recordProfileApplyHistoryR1224 records one terminal entry per backend
 // touched by a manual profile apply (sync and async paths use the same shape).
 // It is observational and safe when the model manager is not configured.
-func (s *Server) recordProfileApplyHistoryR1224(modelName string, startedAt time.Time, requested, applied types.LlamaCppModelProfile, results []modelProfileApplyBackendResult) {
+func (s *Server) recordProfileApplyHistoryR1224(modelName, applyID string, startedAt time.Time, requested, applied types.LlamaCppModelProfile, results []modelProfileApplyBackendResult) {
 	if s == nil || s.proxy == nil {
 		return
 	}
@@ -82,6 +82,7 @@ func (s *Server) recordProfileApplyHistoryR1224(modelName string, startedAt time
 			r.ErrorCode,
 			reqMap,
 			appMap,
+			applyID,
 		)
 	}
 }

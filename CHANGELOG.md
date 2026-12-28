@@ -1,3 +1,10 @@
+## [Unreleased — R1227: applyId in operation history, 2026-12-28]
+
+- Async profile-apply history records now carry the public `applyId` (the same
+  value returned in the 202 response), so `/api/v1/models/operations.recent`
+  can be joined to the apply progress/status endpoint. Synchronous apply has
+  no public applyId and keeps only its history id.
+
 ## [Unreleased — R1226: WebUI baked identity in diagnostics, 2026-12-28]
 
 - The main stack and the bundled compose now share a `webui_identity` volume

@@ -19,6 +19,7 @@ const modelOperationHistoryCapR1221 = 64
 // no scheduler or routing decision reads it.
 type ModelOperationRecordR1221 struct {
 	ID             string                 `json:"id"`
+	ApplyID        string                 `json:"applyId,omitempty"`
 	Operation      string                 `json:"operation,omitempty"`
 	ModelName      string                 `json:"modelName,omitempty"`
 	BackendID      string                 `json:"backendId,omitempty"`
@@ -165,7 +166,7 @@ func (mm *ModelManager) recordModelOperationResultWithIDR1221(req ModelOpRequest
 // executed through ModelManager (for example a model-profile apply). The
 // profile apply path uses the same bounded history so Monitor/API diagnostics
 // see apply failures next to load/unload outcomes.
-func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backendID string, startedAt time.Time, success bool, errText, message, errorCode string, requested, applied map[string]interface{}) {
+func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backendID string, startedAt time.Time, success bool, errText, message, errorCode string, requested, applied map[string]interface{}, applyID ...string) {
 	if mm == nil {
 		return
 	}
@@ -194,6 +195,9 @@ func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backen
 	}
 	if len(rec.Applied) == 0 {
 		rec.Applied = nil
+	}
+	if len(applyID) > 0 {
+		rec.ApplyID = applyID[0]
 	}
 	mm.appendModelOperationRecordR1221(rec)
 }

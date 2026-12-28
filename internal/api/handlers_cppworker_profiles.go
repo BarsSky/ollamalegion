@@ -892,7 +892,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 		"contextLength", merged.ContextLength,
 		"pinned", merged.Pinned,
 		"backends", len(results))
-	s.recordProfileApplyHistoryR1224(modelName, applyStartedAt, merged, merged, results)
+	s.recordProfileApplyHistoryR1224(modelName, "", applyStartedAt, merged, merged, results)
 
 	s.writeJSON(w, http.StatusOK, modelProfileApplyResponse{
 		Model:    modelName,

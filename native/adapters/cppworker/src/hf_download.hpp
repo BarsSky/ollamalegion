@@ -45,6 +45,14 @@ struct HfOrphanFile {
     std::int64_t modified = 0;
 };
 
+struct HfCleanupResult {
+    std::string model_id;
+    std::string filename;
+    bool temp_deleted = false;
+    bool final_deleted = false;
+    std::int64_t bytes_freed = 0;
+};
+
 class HfDownloadManager {
 public:
     explicit HfDownloadManager(std::string models_dir);
@@ -63,6 +71,8 @@ public:
     std::vector<HfDownloadProgress> active() const;
     std::vector<HfDownloadProgress> history() const;
     std::vector<HfOrphanFile> orphans() const;
+    bool cleanup(const std::string& model_id, const std::string& filename,
+                 HfCleanupResult& result, std::string& error);
 
 private:
     struct Task {

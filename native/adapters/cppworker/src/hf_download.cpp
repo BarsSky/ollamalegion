@@ -308,6 +308,76 @@ std::vector<HfDownloadProgress> HfDownloadManager::history() const {
     return result;
 }
 
+bool HfDownloadManager::cleanup(const std::string& model_id,
+                                const std::string& filename,
+                                HfCleanupResult& result,
+                                std::string& error) {
+    result = HfCleanupResult{};
+    result.model_id = model_id;
+    if (models_dir_.empty()) {
+        error = "models_dir is not configured";
+        return false;
+    }
+    const std::string clean_name =
+        std::filesystem::path(filename).filename().string();
+    if (clean_name.empty() || clean_name == "." || clean_name == "..") {
+        error = "filename is required";
+        return false;
+    }
+    result.filename = clean_name;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = tasks_.find(key_for(model_id, clean_name));
+        if (found != tasks_.end() &&
+            found->second->progress.status == "downloading") {
+            error = "download is active: " + model_id + "/" + clean_name;
+            return false;
+        }
+    }
+    const std::string temp_path =
+        (std::filesystem::path(models_dir_) / (clean_name + ".download"))
+            .string();
+    const std::string final_path =
+        (std::filesystem::path(models_dir_) / clean_name).string();
+    const auto remove_file = [&](const std::string& path, bool& deleted) {
+        std::error_code exists_error;
+        if (!std::filesystem::exists(path, exists_error)) return true;
+        std::error_code size_error;
+        const auto size = std::filesystem::file_size(path, size_error);
+        std::error_code remove_error;
+        if (!std::filesystem::remove(path, remove_error)) {
+            error = "failed to remove " + path + ": " +
+                    (remove_error ? remove_error.message() : "unknown error");
+            return false;
+        }
+        deleted = true;
+        if (!size_error) {
+            result.bytes_freed += static_cast<std::int64_t>(size);
+        }
+        return true;
+    };
+    if (!remove_file(temp_path, result.temp_deleted) ||
+        !remove_file(final_path, result.final_deleted)) {
+        return false;
+    }
+    if (!result.temp_deleted && !result.final_deleted) {
+        error = "no file found for " + model_id + "/" + clean_name;
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = tasks_.find(key_for(model_id, clean_name));
+        if (found != tasks_.end()) {
+            found->second->progress.resumable = false;
+            found->second->progress.temp_path.clear();
+            found->second->progress.final_path.clear();
+            found->second->progress.error_message = "deleted by user";
+        }
+    }
+    error.clear();
+    return true;
+}
+
 std::vector<HfOrphanFile> HfDownloadManager::orphans() const {
     std::vector<HfOrphanFile> result;
     if (models_dir_.empty()) return result;

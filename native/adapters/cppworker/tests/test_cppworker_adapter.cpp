@@ -698,6 +698,10 @@ void test_runtime_http() {
         client_request(port, http::verb::get, "/api/hf/downloads", {});
     check(hf_downloads.result() == http::status::ok,
           "HF downloads list must return 200");
+    const Response hf_cleanup_missing =
+        client_request(port, http::verb::get, "/api/hf/cleanup", {});
+    check(hf_cleanup_missing.result() == http::status::method_not_allowed,
+          "HF cleanup must reject GET");
 
     // /api/version is public too, and carries the complete identity plus the
     // bridge version. Query strings are ignored for matching.

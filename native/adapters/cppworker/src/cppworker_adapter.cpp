@@ -4129,6 +4129,13 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.post("/api/hf/cancel", [this](const Request& request) {
         return handle_hf_cancel(request);
     });
+    router.add(http::verb::delete_, "/api/hf/cleanup",
+               [this](const Request& request) {
+                   return handle_hf_cleanup(request);
+               });
+    router.post("/api/hf/cleanup", [this](const Request& request) {
+        return handle_hf_cleanup(request);
+    });
     router.get("/api/v1/cppworker/config",
                [this](const Request& request) {
                    return handle_runtime_config(request);
@@ -6091,6 +6098,49 @@ Response CppWorkerAdapter::handle_hf_cancel(
         return error_response(http::status::not_found, error);
     }
     return ok_json(json{{"status", "cancelled"}});
+}
+
+Response CppWorkerAdapter::handle_hf_cleanup(
+    const Request& request) const {
+    std::string model_id;
+    std::string filename;
+    query_parameter(request, "modelId", model_id);
+    query_parameter(request, "filename", filename);
+    const bool has_query = !model_id.empty() || !filename.empty();
+    const bool is_post = request.method() == http::verb::post;
+    if (is_post || !has_query) {
+        json body;
+        std::string error;
+        if (!parse_json_object(request.body(), body, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        if (model_id.empty() && body.contains("modelId") &&
+            body.at("modelId").is_string()) {
+            model_id = body.at("modelId").get<std::string>();
+        }
+        if (filename.empty() && body.contains("filename") &&
+            body.at("filename").is_string()) {
+            filename = body.at("filename").get<std::string>();
+        }
+    }
+    if (filename.empty()) {
+        return error_response(http::status::bad_request,
+                              "filename is required (query param or body)");
+    }
+    HfCleanupResult result;
+    std::string error;
+    if (!hf_downloads_->cleanup(model_id, filename, result, error)) {
+        return ok_json(json{{"status", "noop"}, {"message", error}});
+    }
+    return ok_json(json{
+        {"status", "deleted"},
+        {"result",
+         json{{"modelId", result.model_id},
+              {"filename", result.filename},
+              {"tempDeleted", result.temp_deleted},
+              {"finalDeleted", result.final_deleted},
+              {"bytesFreed", result.bytes_freed}}},
+    });
 }
 
 Response CppWorkerAdapter::handle_rpc_devices(

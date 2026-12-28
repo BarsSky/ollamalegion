@@ -293,6 +293,8 @@
   before creating/renaming files (`invalid_gguf`).
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
+- Native `DELETE`/`POST /api/hf/cleanup` now deletes final and `.download`
+  files with bytes-freed/noop reporting.
 - Native `/api/hf/download`, `/api/hf/progress`, `/api/hf/downloads`, and
   `/api/hf/cancel` now download HF weights asynchronously with progress,
   cancellation, Range resume, and orphan `.download` listing.

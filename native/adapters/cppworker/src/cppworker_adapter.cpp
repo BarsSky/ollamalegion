@@ -4196,6 +4196,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_crash_evidence(request);
                }));
+    router.post("/api/v1/cppworker/reset-reload-counter",
+                auth.wrap([this](const Request& request) {
+                    return handle_reset_reload_counter(request);
+                }));
     router.get("/api/v1/cppworker/operator-load/advice",
                [this](const Request& request) {
                    return handle_operator_load_advice(request);
@@ -6232,6 +6236,29 @@ Response CppWorkerAdapter::handle_crash_evidence(
     return ok_json(json{
         {"enabled", false},
         {"note", "crash evidence file is not configured in the native worker"},
+    });
+}
+
+Response CppWorkerAdapter::handle_reset_reload_counter(
+    const Request& request) const {
+    std::string model;
+    if (!request.body().empty()) {
+        json body;
+        std::string error;
+        if (!parse_json_object(request.body(), body, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        if (body.contains("model") && !body.at("model").is_string()) {
+            return error_response(http::status::bad_request,
+                                  "model must be a string");
+        }
+        if (body.contains("model")) model = body.at("model").get<std::string>();
+    }
+    return ok_json(json{
+        {"status", "ok"},
+        {"model", model},
+        {"resetCount", 0},
+        {"message", "ramFallbackAttempts are not tracked by the native worker"},
     });
 }
 

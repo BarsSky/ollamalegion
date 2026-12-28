@@ -699,7 +699,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW 4/4 also remained green.
 - [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
   updated from the outdated "no full lifecycle/profiles" wording to the current
-  76-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  77-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
   remaining parallel MTP/RPC/slots/import/HF bundle/advanced and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).

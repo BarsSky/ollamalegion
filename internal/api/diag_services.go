@@ -108,6 +108,11 @@ func diagBalancerServiceR715() map[string]interface{} {
 	if id := version.BakedIdentityR486(); id != nil {
 		out["source"] = "baked_identity"
 		out["identity_path"] = id["path"]
+		if path := id["path"]; path != "" {
+			if digest := identityFileDigestR1231(path); digest != "" {
+				out["identity_digest"] = digest
+			}
+		}
 	} else if strings.TrimSpace(about.Commit) != "" || strings.TrimSpace(about.Version) != "" {
 		out["source"] = "env"
 	} else {
@@ -152,6 +157,9 @@ func diagWebUIServiceR715() map[string]interface{} {
 			if err := json.Unmarshal(data, &id); err == nil {
 				out["source"] = "identity_file"
 				out["identity_path"] = path
+				if digest := identityDigestBytesR1231(data); digest != "" {
+					out["identity_digest"] = digest
+				}
 				putAnyNonEmptyR715(out, "version", id["version"])
 				putAnyNonEmptyR715(out, "tag", id["image_tag"])
 				putAnyNonEmptyR715(out, "commit", id["commit"])

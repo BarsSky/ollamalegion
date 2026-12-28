@@ -471,6 +471,9 @@ func TestR715_SummaryWebUIFromIdentityFile(t *testing.T) {
 	if webui["env_hints"] == nil {
 		t.Fatalf("env-подсказки не сохранены рядом: %v", webui)
 	}
+	if digest, _ := webui["identity_digest"].(string); !strings.HasPrefix(digest, "sha256:") {
+		t.Fatalf("identity_digest не посчитан для файла идентичности: %v", webui)
+	}
 }
 
 // TestR715_SummaryOldFieldsNotBroken — секция services ДОБАВЛЕНА: прежние поля

@@ -253,7 +253,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
       `/identity/identity.json`, балансер читает его через
       `WEBUI_IDENTITY_FILE`, поэтому `services.webui` получает
       `source=identity_file` без ручного `docker cp`. То же подключено и в
-      alternate bundled compose. Digest остаётся открытым.
+      alternate bundled compose. R1231: `identity_digest` (sha256 файла
+      identity) добавлен для balancer и WebUI; digest/commit dirty для
+      worker-сервисов остаётся открытым.
 - [x] Update CHANGELOG, plan status, API and feature-switch docs.
       `docs/plans/README.ru.md` не трогал: файл содержит чужие
       незакоммиченные правки; план виден по имени файла и в CHANGELOG.
@@ -392,6 +394,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1228 sync applyId: targeted test и полный `internal/api` (99 с) — pass; sync apply возвращает и пишет в историю `applyId`; оба apply-пути связываются с историей по `applyId`.
 - R1229 active progress: targeted `TestR1229` и полный `internal/balancer` (399 с) — pass; active operation отдаёт `progress` из poller-кэша (state/elapsedMs/error).
 - R1230 terminal progress: targeted `TestR1230` и полный `internal/balancer` (399 с) — pass; terminal-запись сохраняет последний progress-снимок; apply-progress и live-замеры остаются открытыми.
+- R1231 identity digest: `TestR715_SummaryWebUIFromIdentityFile` (расширен) и полный `internal/api` (100 с) — pass; `services.balancer`/`services.webui` содержат `identity_digest` файла.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

@@ -1,3 +1,10 @@
+## [Unreleased — R1231: identity-file digest in diagnostics, 2026-12-28]
+
+- `services.balancer` and `services.webui` now expose `identity_digest`
+  (`sha256:` of the baked identity manifest file). This lets archives be
+  compared by manifest bytes even when version/commit fields are incomplete;
+  worker services still lack a digest/dirty marker.
+
 ## [Unreleased — R1230: terminal model-operation progress, 2026-12-28]
 
 - Terminal ModelManager operation records now retain the last poller progress

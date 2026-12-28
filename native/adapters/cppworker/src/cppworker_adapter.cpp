@@ -6700,8 +6700,66 @@ Response CppWorkerAdapter::handle_unsupported_push(
         "Ollama registry push is not supported for llama.cpp backends");
 }
 
+struct RpcLinkSpeedResult {
+    std::string endpoint;
+    int mb = 0;
+    std::int64_t duration_ms = 0;
+    double mbps = 0.0;
+    std::string error;
+};
+
+RpcLinkSpeedResult measure_rpc_link_speed(const std::string& endpoint,
+                                          int megabytes) {
+    RpcLinkSpeedResult result;
+    result.endpoint = endpoint;
+    result.mb = megabytes;
+    if (megabytes <= 0) {
+        result.error = "megabytes must be positive";
+        return result;
+    }
+    if (megabytes > 512) megabytes = 512;
+    result.mb = megabytes;
+    const std::size_t bytes =
+        static_cast<std::size_t>(megabytes) * 1024ull * 1024ull;
+    ol::worker_runtime::HttpRequest request;
+    request.method = boost::beast::http::verb::post;
+    request.url = endpoint;
+    request.body.resize(bytes);
+    for (std::size_t i = 0; i < bytes; ++i) {
+        request.body[i] = static_cast<char>(i * 7 + 13);
+    }
+    request.headers.emplace_back("Content-Type",
+                                 "application/octet-stream");
+    request.timeout = std::chrono::milliseconds(30000);
+    const auto started = std::chrono::steady_clock::now();
+    const ol::worker_runtime::HttpResponse response =
+        ol::worker_runtime::HttpClient::send(request);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started);
+    result.duration_ms = elapsed.count();
+    if (!response.ok) {
+        result.error = response.error.empty()
+                           ? "link bench request failed"
+                           : response.error;
+        return result;
+    }
+    if (response.status >= 400) {
+        result.error = "receiver returned HTTP " +
+                       std::to_string(response.status);
+        return result;
+    }
+    if (elapsed.count() > 0) {
+        result.mbps =
+            static_cast<double>(megabytes) / (elapsed.count() / 1000.0);
+        result.mbps = static_cast<double>(
+                          static_cast<long long>(result.mbps * 10.0 + 0.5)) /
+                      10.0;
+    }
+    return result;
+}
+
 Response CppWorkerAdapter::handle_rpc_peers(
-    const Request&) const {
+    const Request& request) const {
     const bool enabled = config_.engine.rpc_enabled &&
                          !config_.engine.rpc_servers.empty();
     if (!enabled) {
@@ -6730,7 +6788,7 @@ Response CppWorkerAdapter::handle_rpc_peers(
             {"error", error},
         });
     }
-    return ok_json(json{
+    json response = {
         {"servers", std::move(servers)},
         {"reachable", reachable_count},
         {"total", config_.engine.rpc_servers.size()},
@@ -6738,7 +6796,59 @@ Response CppWorkerAdapter::handle_rpc_peers(
         {"checkedAt", utc_timestamp()},
         {"probe", "tcp"},
         {"note", "native RPC client endpoints; registration occurs on model load"},
-    });
+    };
+    std::string bench;
+    if (query_parameter(request, "bench", bench)) {
+        const std::string value = lower_trim(bench);
+        if (value == "1" || value == "true" || value == "yes") {
+            int megabytes = 8;
+            std::string mb_text;
+            if (query_parameter(request, "mb", mb_text)) {
+                try {
+                    const int parsed = std::stoi(lower_trim(mb_text));
+                    if (parsed > 0) megabytes = std::min(parsed, 512);
+                } catch (...) {
+                }
+            }
+            int bench_port = 0;
+            std::string port_text;
+            if (query_parameter(request, "benchPort", port_text)) {
+                try {
+                    bench_port = std::stoi(lower_trim(port_text));
+                } catch (...) {
+                    bench_port = 0;
+                }
+            }
+            if (bench_port <= 0) {
+                try {
+                    bench_port = std::stoi(rpc_http_port());
+                } catch (...) {
+                    bench_port = 18092;
+                }
+            }
+            json speeds = json::array();
+            for (const auto& endpoint : config_.engine.rpc_servers) {
+                const std::string host = rpc_http_host(endpoint);
+                if (host.empty()) continue;
+                const std::string url = "http://" + host + ":" +
+                                        std::to_string(bench_port) +
+                                        "/api/v1/cppworker/link-bench";
+                const RpcLinkSpeedResult speed =
+                    measure_rpc_link_speed(url, megabytes);
+                speeds.push_back(json{
+                    {"endpoint", speed.endpoint},
+                    {"mb", speed.mb},
+                    {"durationMs", speed.duration_ms},
+                    {"mbps", speed.mbps},
+                    {"error", speed.error},
+                });
+            }
+            response["linkSpeed"] = std::move(speeds);
+            response["linkSpeedPort"] = bench_port;
+            response["linkSpeedMb"] = megabytes;
+        }
+    }
+    return ok_json(response);
 }
 
 Response CppWorkerAdapter::handle_rpc_server_log(

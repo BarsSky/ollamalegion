@@ -190,7 +190,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
 | `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, `prompt_tokens_reused`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU memory totals come from ggml devices; `503` no worker |
 | `GET` | `/api/rpc-link-probe` | public | `200` `application/octet-stream` deterministic payload, `bytes` clamped to 64 KiB..64 MiB (default 8 MiB), `Cache-Control: no-store`; `400` invalid bytes |
-| `GET` | `/api/v1/cppworker/rpc-peers` | public | TCP probe of configured RPC endpoints: `{servers:[{addr,reachable,latencyMs,error}],reachable,total,rpcEnabled,probe:"tcp"}`, or truthful disabled (`rpcEnabled:false`) when RPC is not enabled/configured |
+| `GET` | `/api/v1/cppworker/rpc-peers` | public | TCP probe of configured RPC endpoints: `{servers:[{addr,reachable,latencyMs,error}],reachable,total,rpcEnabled,probe:"tcp"}`, or truthful disabled (`rpcEnabled:false`) when RPC is not enabled/configured; `?bench=1&mb=N&benchPort=P` adds HTTP `linkSpeed` measurements |
 | `GET` | `/api/v1/cppworker/rpc-devices` | public | native RPC-client status: configured `servers`, `enabled`, `running` (after a model load), empty local `rpc-server` child `devices`, with note |
 | `GET` | `/api/v1/cppworker/link-bench` | public | `200` usage/`maxMb:64`/note for the native link-bench contract |
 | `POST` | `/api/v1/cppworker/link-bench` | public | reads the body and returns `bytes`, `durationMs`, `mbps`; timing starts at request read on the serving thread (coarse; includes headers and any keepalive idle) |
@@ -1262,8 +1262,9 @@ Service semantics:
 - **RPC client layout.** When `rpc_enabled` and `rpc_servers` are configured,
   the engine builds a llama.cpp device list (local non-CPU devices first, then
   remote RPC devices; explicit `model_params.devices`) before model load.
-  `/api/v1/cppworker/rpc-peers` performs a bounded TCP probe per endpoint;
-  `/api/v1/cppworker/rpc-devices` reports the configured client endpoints and
+  `/api/v1/cppworker/rpc-peers` performs a bounded TCP probe per endpoint and,
+  with `?bench=1`, measures throughput by POSTing `mb` MiB to the peer's
+  `/api/v1/cppworker/link-bench` (default 8 MiB, capped 512); `rpc-devices` reports the configured client endpoints and
   whether a model is loaded. The native worker has no local `rpc-server` child,
   so `/api/v1/cppworker/rpc-server/log` stays truthfully disabled. RPC proto
   donor build/proto gate rejects mismatch (`version_mismatch`,

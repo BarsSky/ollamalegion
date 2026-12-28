@@ -33,6 +33,8 @@ CUDA/Vulkan 8/8, MSVC engine/routes/async 3/3, worker-runtime 11/11;
 образы `r1252`: parity smoke native vs `cppworker:gpu-r1252` (with tools)
 также PASSED; см. §0.2. После изменения reasoning-default (`include_reasoning=false`)
 parity smoke против `gpu-r1252` повторно прошёл; native CUDA target пересобран.
+После soft-prompt/reasoning/identity изменений полные MSVC CUDA и Vulkan CTest
+наборы прогнаны заново: 8/8 each.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в

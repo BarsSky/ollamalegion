@@ -61,6 +61,32 @@ struct ScopeGuard {
     }
 };
 
+std::string model_history_path_for(const std::string& models_dir,
+                                   const std::string& raw) {
+    if (models_dir.empty() || raw.empty()) return {};
+    const std::string filename =
+        std::filesystem::path(raw).filename().string();
+    if (filename.empty()) return {};
+    std::filesystem::path candidate =
+        std::filesystem::path(models_dir) / filename;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(candidate, error)) return {};
+    return candidate.string();
+}
+
+void write_model_name_history(
+    const std::string& models_dir,
+    const std::map<std::string, std::string>& history) {
+    if (models_dir.empty()) return;
+    std::ofstream output(
+        std::filesystem::path(models_dir) / ".name_history.json",
+        std::ios::binary | std::ios::trunc);
+    if (!output) return;
+    nlohmann::json object = nlohmann::json::object();
+    for (const auto& [name, path] : history) object[name] = path;
+    output << object.dump(2) << '\n';
+}
+
 bool parse_split_gguf_filename(const std::string& filename,
                                std::string& base, int& part, int& total) {
     std::string lower = filename;
@@ -344,6 +370,7 @@ struct EngineService::Impl {
     CppWorkerEngineConfig config;
     std::vector<CppWorkerModelSpec> models;
     std::vector<EngineAliasInfo> aliases;
+    std::map<std::string, std::string> name_history;
     std::string default_model;
 
     bool available = false;
@@ -541,6 +568,35 @@ std::size_t EngineService::refresh_aliases() {
     std::size_t added = 0;
     std::lock_guard<std::mutex> lock(impl_->state_mutex);
     if (!impl_->config.models_dir.empty()) {
+        {
+            std::ifstream history_input(
+                std::filesystem::path(impl_->config.models_dir) /
+                ".name_history.json");
+            if (history_input) {
+                nlohmann::json history =
+                    nlohmann::json::parse(history_input, nullptr, false);
+                if (history.is_object()) {
+                    for (auto iterator = history.begin();
+                         iterator != history.end(); ++iterator) {
+                        const std::string alias_name = iterator.key();
+                        const nlohmann::json& value = iterator.value();
+                        if (!value.is_string()) continue;
+                        const std::string raw = value.get<std::string>();
+                        impl_->name_history[alias_name] = raw;
+                        if (find_model(impl_->models, alias_name) != nullptr) {
+                            continue;
+                        }
+                        const std::string resolved =
+                            model_history_path_for(impl_->config.models_dir,
+                                                   raw);
+                        if (resolved.empty()) continue;
+                        impl_->models.push_back(
+                            CppWorkerModelSpec{alias_name, resolved});
+                        ++added;
+                    }
+                }
+            }
+        }
         std::error_code error;
         std::filesystem::directory_iterator iterator(
             impl_->config.models_dir, error);
@@ -1066,6 +1122,15 @@ EngineOperationResult EngineService::load(
         impl_->engine = std::move(engine);
         impl_->loaded = true;
         impl_->loaded_name = name;
+        if (!impl_->config.models_dir.empty()) {
+            const std::string filename =
+                std::filesystem::path(model->path).filename().string();
+            if (!filename.empty()) {
+                impl_->name_history[name] = "/app/models/" + filename;
+                write_model_name_history(impl_->config.models_dir,
+                                         impl_->name_history);
+            }
+        }
         impl_->loaded_has_chat_template =
             impl_->engine && impl_->engine->has_chat_template();
         impl_->loaded_at_unix = static_cast<std::uint64_t>(

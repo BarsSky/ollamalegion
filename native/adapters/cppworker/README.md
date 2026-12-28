@@ -1343,6 +1343,10 @@ Service semantics:
   `maxContext`, optional expert/nextn counts, `sizeLabel`), geometry and a
   flat `kvPlan`; split-part fields are also present for split GGUFs. Results
   are cached by path + mtime + size. Missing metadata emits no capability block.
+- **Model name history.** The native engine reads `.name_history.json`
+  (Go-compatible alias → path map, resolving `/app/models/<file>` against the
+  configured `models_dir`) and records successful loads, so previously used
+  aliases survive restarts.
 - **Model-dir inventory.** `/api/models/files` scans the explicitly configured
   `models_dir` and returns sorted `.gguf` entries (`name`, `size`, `sizeBytes`,
   `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;

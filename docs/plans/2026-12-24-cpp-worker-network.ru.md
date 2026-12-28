@@ -1173,6 +1173,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: latest Vulkan после maxNPredict повторно проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после maxNPredict/config изменений CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: после config/reload/env-file CUDA/Vulkan пересобраны, CTest 8/8.
 - 2026-12-29: `POST /api/v1/cppworker/config/reload` + `--env-file`
   (`CPPWORKER_ENV_FILE`): reload supported runtime CPPWORKER_* gates; BOM
   обработан; live applied enableMTP/toolsThinking/maxNCtx.

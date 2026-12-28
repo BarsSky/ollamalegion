@@ -1279,6 +1279,24 @@ void test_export_split_endpoints(const std::string& model_path,
                   split_head.body.empty() &&
                   std::stoull(header_value(split_head, "Content-Length")) > 0,
               "HEAD split export manifest must return headers without a body");
+        HttpResponse split_part_head = HttpClient::send(
+            make_request(http::verb::head, port,
+                         "/api/models/export?name=exportsplit&part=2", "",
+                         bearer_headers(), 5000));
+        check(split_part_head.ok && split_part_head.status == 200 &&
+                  split_part_head.body.empty() &&
+                  header_value(split_part_head, "Content-Length") ==
+                      std::to_string(filler.size()) &&
+                  header_value(split_part_head, "X-Model-Part") == "2" &&
+                  header_value(split_part_head, "X-Model-Parts") == "2",
+              "HEAD split export part must return part headers and length");
+        HttpResponse split_head_no_part = HttpClient::send(
+            make_request(http::verb::head, port,
+                         "/api/models/export?name=exportsplit", "",
+                         bearer_headers(), 5000));
+        check(split_head_no_part.status == 409 &&
+                  split_head_no_part.body.empty(),
+              "HEAD split export without part must return 409 without body");
         HttpResponse missing_part = get(
             port, "/api/models/export?name=exportsplit", bearer_headers(),
             5000);

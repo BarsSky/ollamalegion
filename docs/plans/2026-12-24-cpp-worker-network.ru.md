@@ -546,6 +546,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Split HEAD tests: `HEAD` for split part returns part headers/Content-Length;
+  split without `part` returns `409` with an empty body.
 - [x] Runtime HEAD length test: `test_http_server` now verifies an explicit
   handler `Content-Length` (12345) is preserved on HEAD with a bodyless
   response; runtime CTest stays 11/11.

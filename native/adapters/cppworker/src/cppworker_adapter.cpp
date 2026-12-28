@@ -4188,6 +4188,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_flags(request);
                }));
+    router.get("/api/v1/cppworker/crash-evidence",
+               auth.wrap([this](const Request& request) {
+                   return handle_crash_evidence(request);
+               }));
     router.get("/api/v1/cppworker/operator-load/advice",
                [this](const Request& request) {
                    return handle_operator_load_advice(request);
@@ -4243,6 +4247,13 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                           return handle_load_progress_stream(request);
                       });
     router.add_async(http::verb::post, "/api/models/load",
+                     auth.wrap_async([this](const Request& request) {
+                         return make_async_model_operation(
+                             request, [this](const Request& req) {
+                                 return handle_load_model(req);
+                             });
+                     }));
+    router.add_async(http::verb::post, "/load",
                      auth.wrap_async([this](const Request& request) {
                          return make_async_model_operation(
                              request, [this](const Request& req) {
@@ -6198,6 +6209,14 @@ Response CppWorkerAdapter::handle_hf_cleanup(
               {"tempDeleted", result.temp_deleted},
               {"finalDeleted", result.final_deleted},
               {"bytesFreed", result.bytes_freed}}},
+    });
+}
+
+Response CppWorkerAdapter::handle_crash_evidence(
+    const Request&) const {
+    return ok_json(json{
+        {"enabled", false},
+        {"note", "crash evidence file is not configured in the native worker"},
     });
 }
 

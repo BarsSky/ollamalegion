@@ -249,6 +249,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_hf_cleanup(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_crash_evidence(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_pull(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_unsupported_pull(

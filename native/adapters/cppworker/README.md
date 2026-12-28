@@ -192,6 +192,8 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit note; `400` invalid JSON/fields; `503` engine unavailable |
 | `POST` | `/api/pull` | public | `hf:<repo>/<filename>` / `<repo>/<filename>` starts the HF downloader (`202`, `status:"pulling"` + progress) or returns `200` `status:"present"` when the file already exists; names without `/` return `501` (Ollama registry pull unsupported); `400` missing name/invalid JSON; `500` start failure |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
+| `POST` | `/load` | `auth.wrap` | alias for `/api/models/load` (balancer warmup) |
+| `GET` | `/api/v1/cppworker/crash-evidence` | `auth.wrap` | truthful `enabled:false` + note; native worker has no crash-evidence file |
 | `GET` | `/api/hf/search` | public | `200` Hugging Face search over GGUF repos (`results`, `count`, `query`), enriching each repo with weight files (`files`, `totalSize`, `hasGguf`, `recommended`); supports `limit` 1..100, optional `task`, `X-HF-Token`/Bearer; `400` missing query; `500` upstream failure; follows tree `Link` cursors up to 10 pages; Windows WinHTTP only |
 | `GET` | `/api/hf/files` | public | `200` Hugging Face model weight tree (`files`, `count`, `modelId`, `revision`), sorted by size with `path`/`sizeBytes`/`format`/`isGGUF`/`quantization`; `revision` defaults to `main`; `400` missing `modelId`; `500` upstream failure; follows tree `Link` cursors up to 10 pages; Windows WinHTTP only |
 | `POST` | `/api/hf/download` | public | `202` starts an asynchronous download to `models_dir` (`modelId`, optional `filename`/`revision`/`quantization`/`sizeBytes`; auto-selects a weight file when filename is omitted), returns `status:started` + progress; supports resume via `.download` Range, `400` invalid request, `500` start failure; Windows WinHTTP only |
@@ -219,7 +221,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `context` token-id array for continuation, `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; returns per-response `context` (prompt prefix + generated tokens); `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These seventy-four method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These seventy-six method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -2000,7 +2002,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the seventy-four method/path routes above exist; the Go middleware stack
+- only the seventy-six method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/load` and the other Go handlers
   are absent;

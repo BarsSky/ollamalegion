@@ -698,6 +698,14 @@ void test_runtime_http() {
         client_request(port, http::verb::get, "/api/hf/downloads", {});
     check(hf_downloads.result() == http::status::ok,
           "HF downloads list must return 200");
+
+    const Response crash_evidence = client_request(
+        port, http::verb::get, "/api/v1/cppworker/crash-evidence",
+        {{"Authorization", std::string("Bearer ") + kTestToken}});
+    check(crash_evidence.result() == http::status::ok &&
+              parse_json(crash_evidence, "GET crash-evidence").at("enabled") ==
+                  false,
+          "crash-evidence must truthfully report disabled");
     const Response hf_cleanup_missing =
         client_request(port, http::verb::get, "/api/hf/cleanup", {});
     check(hf_cleanup_missing.result() == http::status::method_not_allowed,

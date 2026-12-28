@@ -294,6 +294,7 @@
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Added `/load` as the `/api/models/load` alias and a truthful disabled `/api/v1/cppworker/crash-evidence` endpoint.
 - `/api/chat` and `/v1/chat/completions` now accept explicit `reasoning_budget` (`-1` disabled, `0` close immediately); it overrides the env fallback and triggers MTP→normal fallback.
 - Native normal generation now implements the env `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET` controller (forced close marker); with a budget active, MTP requests fall back to the normal path.
 - Native MTP now honors the `CPPWORKER_ENABLE_MTP` feature gate (disabled by default, matching Go); capabilities, flags, and operator-load validation use the gate.

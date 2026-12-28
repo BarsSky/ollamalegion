@@ -1168,6 +1168,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: MoE gates `CPPWORKER_ENABLE_MOE_CACHE`/`CPPWORKER_ENABLE_N_CPU_MOE`:
+  config/update + flags; disabled gate → operator_gate_disabled (live).
 - 2026-12-29: `PUT /api/v1/cppworker/config/update` subset: `enableMTP`,
   `reasoningTokenBudget`, `reasoningBudgetMessage`; 200 applied/validation_errors,
   env mutation for future loads/generation; остальные ключи отклоняются в

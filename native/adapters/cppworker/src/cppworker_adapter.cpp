@@ -602,7 +602,8 @@ Response error_response(http::status status, const std::string& message) {
 // explicit enable is reported as a disabled feature gate; malformed operator
 // options and MoE capability mismatches are invalid requests.
 std::string operator_load_error_code(const std::string& message) {
-    if (message.find("operatorLoad.mtp is not supported") != std::string::npos) {
+    if (message.find("operatorLoad.mtp is not supported") != std::string::npos ||
+        message.find("disabled by CPPWORKER_ENABLE_") != std::string::npos) {
         return "operator_gate_disabled";
     }
     return "operator_load_invalid";
@@ -2440,6 +2441,14 @@ bool native_mtp_feature_enabled() {
     return value == "1" || value == "true";
 }
 
+bool native_env_flag_default_true(const char* name) {
+    const char* env = std::getenv(name);
+    if (env == nullptr) return true;
+    const std::string value = lower_trim(env);
+    if (value.empty()) return true;
+    return !(value == "0" || value == "false" || value == "off");
+}
+
 std::string hf_bearer_token(const Request& request) {
     std::string token = request_header_value(request, "X-HF-Token");
     if (!token.empty()) return token;
@@ -3968,6 +3977,11 @@ bool validate_operator_load_caps(const EngineOperatorLoadOptions& options,
                                  const GgufCapabilities& caps,
                                  std::string& error) {
     if (options.n_cpu_moe && *options.n_cpu_moe > 0) {
+        if (!native_env_flag_default_true("CPPWORKER_ENABLE_N_CPU_MOE")) {
+            error = "operatorLoad.nCpuMoe is disabled by "
+                    "CPPWORKER_ENABLE_N_CPU_MOE=false";
+            return false;
+        }
         if (caps.expert_count == 0) {
             error = "operatorLoad.nCpuMoe requires a MoE model";
             return false;
@@ -3975,6 +3989,15 @@ bool validate_operator_load_caps(const EngineOperatorLoadOptions& options,
         if (caps.n_layers > 0 &&
             static_cast<std::uint64_t>(*options.n_cpu_moe) > caps.n_layers) {
             error = "operatorLoad.nCpuMoe exceeds the model layer count";
+            return false;
+        }
+    }
+    if ((options.moe_cache_mib && *options.moe_cache_mib > 0) ||
+        (options.moe_cache_cpu_share &&
+         *options.moe_cache_cpu_share != 0.0)) {
+        if (!native_env_flag_default_true("CPPWORKER_ENABLE_MOE_CACHE")) {
+            error = "operatorLoad.moeCacheMib/moeCacheCpuShare is disabled by "
+                    "CPPWORKER_ENABLE_MOE_CACHE=false";
             return false;
         }
     }
@@ -8644,6 +8667,32 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("reasoningTokenBudget");
+        } else if (key == "enableMoECache") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back("enableMoECache: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_ENABLE_MOE_CACHE",
+                                       value.get<bool>() ? "1" : "0")) {
+                validation_errors.push_back(
+                    "enableMoECache: cannot update environment");
+                continue;
+            }
+            applied.push_back("enableMoECache");
+        } else if (key == "enableNCPUMoe") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back("enableNCPUMoe: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_ENABLE_N_CPU_MOE",
+                                       value.get<bool>() ? "1" : "0")) {
+                validation_errors.push_back(
+                    "enableNCPUMoe: cannot update environment");
+                continue;
+            }
+            applied.push_back("enableNCPUMoe");
         } else if (key == "reasoningBudgetMessage") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9021,8 +9070,10 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"models_dir", config_.engine.models_dir},
         {"rpc_enabled", config_.engine.rpc_enabled},
         {"rpc_servers", config_.engine.rpc_servers},
-        {"enable_moe_cache", true},
-        {"enable_n_cpu_moe", true},
+        {"enable_moe_cache",
+         native_env_flag_default_true("CPPWORKER_ENABLE_MOE_CACHE")},
+        {"enable_n_cpu_moe",
+         native_env_flag_default_true("CPPWORKER_ENABLE_N_CPU_MOE")},
         {"enable_mtp", native_mtp_feature_enabled()},
         {"operator_load_shadow", false},
         {"enable_batched_parallel", false},

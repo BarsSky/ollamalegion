@@ -1171,7 +1171,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: MTP pre-load guard: при активном single-seq MTP load/reload/
   lazy-load требуют не менее 256 MiB свободной локальной RAM/VRAM (advisor
   reserve + actual guard; не полный memfit). Qwen4 auto-MTP load/chat прошёл
-  (mtp_stats.requests=1). Temp Go container удалён.
+  (mtp_stats.requests=1).
 - 2026-12-29: latest native CPU vs temporary `cppworker:gpu-r1252` parity smoke
   (Qwen3-4B, `--with-tools`, streaming reasoning/tools) PASSED; temp container
   удалён, существующий stack не затронут.

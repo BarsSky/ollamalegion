@@ -113,7 +113,13 @@ private:
         if (auto* response = std::get_if<Response>(&result)) {
             response->version(request_version_);
             response->keep_alive(request_keep_alive_ && !is_draining());
-            response->prepare_payload();
+            const bool explicit_head_length =
+                head_request_ &&
+                response->find(http::field::content_length) !=
+                    response->end();
+            if (!explicit_head_length) {
+                response->prepare_payload();
+            }
             send(std::move(*response));
             return;
         }
@@ -179,7 +185,18 @@ private:
             }
             if (response.result() != http::status::no_content &&
                 response.result() != http::status::not_modified) {
-                head->content_length(response.body().size());
+                const auto length_it =
+                    response.find(http::field::content_length);
+                if (length_it != response.end()) {
+                    std::uint64_t length = response.body().size();
+                    try {
+                        length = std::stoull(std::string(length_it->value()));
+                    } catch (...) {
+                    }
+                    head->content_length(length);
+                } else {
+                    head->content_length(response.body().size());
+                }
             }
             auto self = shared_from_this();
             http::async_write(

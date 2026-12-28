@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Export HEAD: `HEAD /api/models/export` returns file/model headers with
+  an explicit `Content-Length` and no body; worker-runtime HEAD handling now
+  preserves explicit Content-Length. Async test covers it.
 - [x] Split export Range/ETag tests: async test covers `part=2` Range `206`
   with per-part `Content-Range`, split ETag presence, and part 2
   `If-None-Match` → `304`.
@@ -591,8 +594,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Export surface: authenticated `/api/models/export/manifest` and chunked
   `/api/models/export` serve single/split managed files under `models_dir`;
   async HTTP test verifies manifest size/parts and byte-identical download.
-  Manifest supports HEAD; export supports Range/conditional GET; export HEAD
-  and Content-Length are still absent; import/HF remain out of scope.
+  Manifest/export support HEAD (export HEAD carries file Content-Length);
+  export GET supports Range/conditional GET but remains chunked; import/HF
+  remain out of scope.
 - [x] Split copy: `/api/copy` duplicates every part of a complete split model
   under the destination prefix, writes a sidecar pointing at part 1 and
   reports `split`/`filesCopied`; dummy split route test covers destination

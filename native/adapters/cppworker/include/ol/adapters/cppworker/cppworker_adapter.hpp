@@ -236,6 +236,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::StreamResponse handle_export_model(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_export_head(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_delete_model(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_copy_model(

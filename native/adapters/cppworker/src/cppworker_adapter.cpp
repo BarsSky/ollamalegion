@@ -3499,6 +3499,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                       auth.wrap_stream([this](const Request& request) {
                           return handle_export_model(request);
                       }));
+    router.add(http::verb::head, "/api/models/export",
+               auth.wrap([this](const Request& request) {
+                   return handle_export_head(request);
+               }));
     router.post("/api/v1/cppworker/capacity/plan",
                 auth.wrap([this](const Request& request) {
                     return handle_capacity_plan(request);
@@ -4656,6 +4660,106 @@ StreamResponse CppWorkerAdapter::handle_export_model(
             writer.finish();
         }).detach();
     };
+    return response;
+}
+
+Response CppWorkerAdapter::handle_export_head(
+    const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    std::string name;
+    query_parameter(request, "name", name);
+    if (name.empty()) {
+        return error_response(http::status::bad_request,
+                              "name query parameter is required");
+    }
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status != EngineServiceStatus::ok) {
+        return engine_error_response(list.status, list.error,
+                                     "failed to list models");
+    }
+    std::filesystem::path path;
+    bool found = false;
+    export_model_name(list, name, path, found);
+    if (!found) {
+        return error_response(http::status::not_found,
+                              "model not found: " + name);
+    }
+    std::filesystem::path canonical;
+    if (!export_path_is_managed(this, config_.engine.models_dir, path,
+                                canonical)) {
+        return error_response(
+            http::status::forbidden,
+            "model path escapes the models directory");
+    }
+    bool split = false;
+    bool complete = true;
+    std::uintmax_t total_bytes = 0;
+    const std::vector<ExportPartInfo> parts =
+        collect_export_parts(canonical, split, complete, total_bytes);
+    if (split && !complete) {
+        return error_response(http::status::conflict,
+                              "split model is incomplete");
+    }
+    int chosen = 1;
+    std::string part_text;
+    if (query_parameter(request, "part", part_text) && !part_text.empty()) {
+        if (!split) {
+            return error_response(
+                http::status::not_found,
+                "this model is a single file: no parts to select");
+        }
+        try {
+            std::size_t consumed = 0;
+            chosen = std::stoi(part_text, &consumed, 10);
+            if (consumed != part_text.size()) chosen = 0;
+        } catch (...) {
+            chosen = 0;
+        }
+        if (chosen < 1 || chosen > static_cast<int>(parts.size())) {
+            return error_response(http::status::not_found,
+                                  "part is out of range");
+        }
+    } else if (split) {
+        return error_response(http::status::conflict,
+                              "split model requires part=1..N");
+    }
+    const ExportPartInfo& selected =
+        parts[static_cast<std::size_t>(chosen - 1)];
+    if (!selected.exists) {
+        return error_response(http::status::not_found,
+                              "selected part is missing");
+    }
+    {
+        std::ifstream probe(selected.path, std::ios::binary);
+        if (!probe) {
+            return error_response(http::status::not_found,
+                                  "cannot open model file");
+        }
+    }
+    Response response;
+    response.version(11);
+    response.result(http::status::ok);
+    response.set(http::field::content_type, "application/octet-stream");
+    response.set("Accept-Ranges", "bytes");
+    response.set("X-Model-Filename", selected.name);
+    response.set("X-Model-SizeBytes", std::to_string(selected.size));
+    if (split) {
+        response.set("X-Model-Part", std::to_string(selected.index));
+        response.set("X-Model-Parts", std::to_string(parts.size()));
+    }
+    const std::time_t modified_at =
+        file_modified_time(selected.path.string());
+    if (modified_at != 0) {
+        const std::string http_date = http_date_value(modified_at);
+        if (!http_date.empty()) response.set("Last-Modified", http_date);
+    }
+    response.set("ETag", "\"" + std::to_string(selected.size) + "-" +
+                             std::to_string(modified_at) + "\"");
+    response.content_length(selected.size);
+    response.body().clear();
     return response;
 }
 

@@ -159,7 +159,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/create` | `auth.wrap` | `200 {"status":"created","name":...}`; JSON `name`, `from` (or `modelfile` with a `FROM` line); creates a `<name>.gguf.json` alias sidecar in `models_dir`, rescans, and makes the alias available immediately; `400` invalid name/source; `404` source model; `409` name/sidecar conflict; `503` models directory/engine unavailable |
 | `POST` | `/api/copy` | `auth.wrap` | copies a model file (or a complete split set, `split`/`filesCopied`) into `models_dir` as `<destination>.gguf` or `<destination>-0000N-of-0000M.gguf` parts with a `<destination>.gguf.json` sidecar and refreshes the catalog; `400` missing/invalid names; `404` source; `409` existing destination/missing split part; `503` no models dir/engine |
 | `GET`/`HEAD` | `/api/models/export/manifest` | `auth.wrap` | `200` export manifest for `?name=` (`name`, `model`, `split`, `complete`, `fileCount`, `totalBytes`, `parts[]` with name/size/index/exists); `403` path outside `models_dir`; `404` unknown; `503` engine unavailable |
-| `GET` | `/api/models/export` | `auth.wrap_stream` | chunked binary download of a managed model file; single file or split part selected with `?part=1..N`; single `Range: bytes=...` returns `206` with `Content-Range`/`Accept-Ranges: bytes`; headers `ETag`, `Last-Modified`, `X-Model-Filename`, `X-Model-SizeBytes`, split `X-Model-Part`/`X-Model-Parts`; `If-Modified-Since` (without Range) or `If-None-Match` returns `304` (If-None-Match wins over Range); matching date/ETag `If-Range` preserves Range, stale If-Range returns full `200`; `409` split without part/incomplete set; non-numeric/trailing-junk `part`/Range values are rejected (`404`/`416`); `416` includes `Content-Range: bytes */size`; `403` path outside; `404` unknown/out-of-range/missing file; `503` unavailable |
+| `GET`/`HEAD` | `/api/models/export` | `auth.wrap_stream`/`auth.wrap` | chunked binary download of a managed model file; single file or split part selected with `?part=1..N`; single `Range: bytes=...` returns `206` with `Content-Range`/`Accept-Ranges: bytes`; headers `ETag`, `Last-Modified`, `X-Model-Filename`, `X-Model-SizeBytes`, split `X-Model-Part`/`X-Model-Parts`; `If-Modified-Since` (without Range) or `If-None-Match` returns `304` (If-None-Match wins over Range); matching date/ETag `If-Range` preserves Range, stale If-Range returns full `200`; `409` split without part/incomplete set; non-numeric/trailing-junk `part`/Range values are rejected (`404`/`416`); `416` includes `Content-Range: bytes */size`; `403` path outside; `404` unknown/out-of-range/missing file; `503` unavailable |
 | `POST` | `/api/delete` | `auth.wrap` | `200 {"status":"deleted",...}`; deletes an alias sidecar, or a managed configured GGUF under `models_dir` (single file or complete split set) plus its `.deleted.json` persistence marker and removes catalog/aliases from memory; `409` loaded/missing file/missing split part; `501` outside `models_dir`; `400` unsafe name; `404` unknown; `503` unavailable |
 | `POST` | `/api/models/delete` | `auth.wrap` | alias of `/api/delete` with the same name/body contract |
 | `DELETE` | `/api/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/delete` |
@@ -204,7 +204,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These sixty-one method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These sixty-two method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1932,7 +1932,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the sixty-one method/path routes above exist; the Go middleware stack
+- only the sixty-two method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/load` and the other Go handlers
   are absent;

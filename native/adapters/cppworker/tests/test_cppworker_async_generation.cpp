@@ -1060,6 +1060,17 @@ void test_export_endpoints(const std::string& model_path,
               header_value(export_response, "X-Model-SizeBytes") ==
                   std::to_string(expected.size()),
           "export headers must describe the model file");
+    HttpResponse head_export = HttpClient::send(
+        make_request(http::verb::head, port,
+                     "/api/models/export?name=tiny", "", bearer_headers(),
+                     5000));
+    check(head_export.ok && head_export.status == 200 &&
+              head_export.body.empty() &&
+              header_value(head_export, "Content-Length") ==
+                  std::to_string(expected.size()) &&
+              header_value(head_export, "X-Model-Filename") ==
+                  std::filesystem::path(model_path).filename().string(),
+          "HEAD export must return file headers without a body");
     check(header_value(export_response, "Last-Modified").find("GMT") !=
               std::string::npos,
           "export must include an HTTP Last-Modified header");

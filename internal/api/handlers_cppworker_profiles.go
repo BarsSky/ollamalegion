@@ -24,6 +24,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/internal/i18n"
@@ -610,6 +611,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 	// моделей, а серверный WriteTimeout=60s (cmd/balancer/main.go:383) обрывает
 	// ответ (клиент видит HTTP 000 и «Apply failed»). Снимаем deadline.
 	extendWriteDeadline(w)
+	applyStartedAt := time.Now()
 	log := logger.Get()
 
 	if modelName == "" {
@@ -890,6 +892,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 		"contextLength", merged.ContextLength,
 		"pinned", merged.Pinned,
 		"backends", len(results))
+	s.recordProfileApplyHistoryR1224(modelName, applyStartedAt, merged, merged, results)
 
 	s.writeJSON(w, http.StatusOK, modelProfileApplyResponse{
 		Model:    modelName,

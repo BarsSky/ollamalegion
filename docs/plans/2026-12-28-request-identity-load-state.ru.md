@@ -199,8 +199,10 @@ reasoning-сессии. Включение MTP без изменения reasoni
       terminal state + error + progress + requested/applied). R1221 закрыл
       первую часть для ModelManager-операций: активные остаются в
       `operations`, завершённые — в `/api/v1/models/operations.recent`
-      (status/error/requested/duration/workerStatus); единый progress/applied
-      для profile apply и модель-загрузок ещё открыт.
+      (status/error/requested/duration/workerStatus); R1224 добавляет туда же
+      terminal-результаты profile apply по каждому бэкенду (errorCode,
+      requested/applied profile); единый progress для длительных загрузок и
+      единый ID операции по-прежнему открыты.
 - [ ] `markLoadFailed` больше не оставляет запись в `loadingModels`;
       ошибка идёт в LoadOperation/лог/тост; `refreshBackends` не создаёт
       естественную «вечную загрузку». R1222: watcher 202-загрузки снимается
@@ -366,6 +368,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - После R1221 (Monitor показывает terminal-историю) полный `node scripts/run-webui-tests.js --quiet`: 284/284 наборов зелёные.
 - R1222 watcher cleanup: `gguf-loading-state-r395.test.js` и `gguf-load-progress-failed-r1218.test.js` — pass; при `markLoadFailed` watcher 202-загрузки для этой модели снимается, terminal error не продолжает polling.
 - R1223 legacy echoed ID: `go test -tags llama_stub ./internal/balancer -run 'TestR1218|TestR1091|TestR252'` и полный `internal/balancer` — pass (376 с); double/triple suffix `...::model::model::endpoint` нормализуется до `...::model` до session-записи, старые строки не мигрируются.
+- R1224 profile apply history: targeted `TestR1224`, полный `internal/api` (100 с) и полный `internal/balancer` (420 с) — pass; sync/async `apply-profile` результаты попадают в `/api/v1/models/operations.recent` с `errorCode` и requested/applied.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

@@ -24,11 +24,13 @@ type ModelOperationRecordR1221 struct {
 	BackendID      string                 `json:"backendId,omitempty"`
 	Status         string                 `json:"status"`
 	Error          string                 `json:"error,omitempty"`
+	ErrorCode      string                 `json:"errorCode,omitempty"`
 	Message        string                 `json:"message,omitempty"`
 	StartedAt      time.Time              `json:"startedAt"`
 	FinishedAt     time.Time              `json:"finishedAt"`
 	DurationMs     int64                  `json:"durationMs,omitempty"`
 	Requested      map[string]interface{} `json:"requested,omitempty"`
+	Applied        map[string]interface{} `json:"applied,omitempty"`
 	WorkerStatus   int                    `json:"workerStatus,omitempty"`
 	Success        bool                   `json:"success,omitempty"`
 	StillLoading   bool                   `json:"stillLoading,omitempty"`
@@ -138,7 +140,47 @@ func (mm *ModelManager) recordModelOperationResultR1221(req ModelOpRequest, back
 	if len(rec.Requested) == 0 {
 		rec.Requested = nil
 	}
+	mm.appendModelOperationRecordR1221(rec)
+}
 
+// RecordOperationOutcomeR1224 records a terminal operation that is not
+// executed through ModelManager (for example a model-profile apply). The
+// profile apply path uses the same bounded history so Monitor/API diagnostics
+// see apply failures next to load/unload outcomes.
+func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backendID string, startedAt time.Time, success bool, errText, message, errorCode string, requested, applied map[string]interface{}) {
+	if mm == nil {
+		return
+	}
+	now := time.Now().UTC()
+	rec := ModelOperationRecordR1221{
+		Operation:  operation,
+		ModelName:  modelName,
+		BackendID:  backendID,
+		Status:     "error",
+		Error:      errText,
+		ErrorCode:  errorCode,
+		Message:    message,
+		StartedAt:  startedAt.UTC(),
+		FinishedAt: now,
+		DurationMs: now.Sub(startedAt).Milliseconds(),
+		Requested:  requested,
+		Applied:    applied,
+		Success:    success,
+	}
+	if success {
+		rec.Status = "completed"
+		rec.Error = ""
+	}
+	if len(rec.Requested) == 0 {
+		rec.Requested = nil
+	}
+	if len(rec.Applied) == 0 {
+		rec.Applied = nil
+	}
+	mm.appendModelOperationRecordR1221(rec)
+}
+
+func (mm *ModelManager) appendModelOperationRecordR1221(rec ModelOperationRecordR1221) {
 	mm.mu.Lock()
 	defer mm.mu.Unlock()
 	mm.operationHistorySeq++
@@ -173,6 +215,13 @@ func (mm *ModelManager) GetRecentModelOperationsR1221(limit int) []ModelOperatio
 				reqCopy[k] = v
 			}
 			rec.Requested = reqCopy
+		}
+		if rec.Applied != nil {
+			apCopy := make(map[string]interface{}, len(rec.Applied))
+			for k, v := range rec.Applied {
+				apCopy[k] = v
+			}
+			rec.Applied = apCopy
 		}
 		out = append(out, rec)
 	}

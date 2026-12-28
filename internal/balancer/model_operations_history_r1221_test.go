@@ -79,6 +79,38 @@ func TestR1221_ModelOperationHistoryRecordsErrorAndStillLoading(t *testing.T) {
 	}
 }
 
+func TestR1224_RecordOperationOutcomeKeepsErrorCodeAndApplied(t *testing.T) {
+	mm := NewModelManager(nil)
+	started := time.Now().UTC().Add(-50 * time.Millisecond)
+	mm.RecordOperationOutcomeR1224(
+		"apply-profile",
+		"qwen4",
+		"b1",
+		started,
+		false,
+		"operator load: nCpuMoe feature is disabled",
+		"operator load: nCpuMoe feature is disabled",
+		"operator_gate_disabled",
+		map[string]interface{}{"contextSize": 80000},
+		map[string]interface{}{"contextSize": 80000, "parallel": 2},
+	)
+
+	got := mm.GetRecentModelOperationsR1221(5)
+	if len(got) != 1 {
+		t.Fatalf("history = %d, want 1", len(got))
+	}
+	rec := got[0]
+	if rec.Operation != "apply-profile" || rec.Status != "error" || rec.ErrorCode != "operator_gate_disabled" {
+		t.Fatalf("apply record = %+v", rec)
+	}
+	if rec.Requested["contextSize"] != 80000 || rec.Applied["parallel"] != 2 {
+		t.Fatalf("requested/applied lost: requested=%+v applied=%+v", rec.Requested, rec.Applied)
+	}
+	if rec.Success {
+		t.Fatal("failed apply marked success")
+	}
+}
+
 func TestR1221_ModelOperationHistoryIsBoundedAndNewestFirst(t *testing.T) {
 	mm := NewModelManager(nil)
 	req := ModelOpRequest{Operation: "load", ModelName: "qwen4"}

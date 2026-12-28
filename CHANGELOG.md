@@ -1,3 +1,13 @@
+## [Unreleased — R1224: profile apply in operation history, 2026-12-28]
+
+- Successful and failed manual profile apply runs now write terminal records
+  (`operation=apply-profile`) into the same bounded
+  `/api/v1/models/operations.recent` history as load/unload. Records include
+  per-backend `errorCode`, status/error/duration, and requested/applied profile
+  parameters; async apply uses the job start time. This closes the apply part
+  of the server-side load-state history (unified progress for long loads is
+  still open).
+
 ## [Unreleased — R1223: legacy echoed session IDs canonicalized, 2026-12-28]
 
 - An echoed `X-Session-ID` left by a pre-R1218 process

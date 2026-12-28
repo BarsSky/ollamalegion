@@ -2455,6 +2455,31 @@ bool native_tools_thinking_echo(bool client_echo) {
     return client_echo;
 }
 
+std::uint32_t native_max_n_ctx_cap() {
+    const char* raw = std::getenv("CPPWORKER_MAX_N_CTX");
+    if (raw == nullptr) return 0;
+    const std::string text = lower_trim(raw);
+    if (text.empty()) return 0;
+    std::size_t used = 0;
+    try {
+        const unsigned long value = std::stoul(text, &used, 10);
+        if (used != text.size() || value == 0 || value > 0xffffffffUL) return 0;
+        return static_cast<std::uint32_t>(value);
+    } catch (...) {
+        return 0;
+    }
+}
+
+void apply_max_n_ctx_cap(EngineLoadOptions& options,
+                         const CppWorkerEngineConfig& config) {
+    const std::uint32_t cap = native_max_n_ctx_cap();
+    if (cap == 0 || !options.n_ctx) return;
+    const std::uint32_t parallel = options.n_seq_max.value_or(config.n_seq_max);
+    const std::uint64_t limit =
+        static_cast<std::uint64_t>(cap) * std::max<std::uint32_t>(parallel, 1);
+    if (*options.n_ctx > limit) options.n_ctx = static_cast<std::uint32_t>(limit);
+}
+
 bool native_env_flag_default_true(const char* name) {
     const char* env = std::getenv(name);
     if (env == nullptr) return true;
@@ -4670,6 +4695,7 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
         http_status = profile_status;
         return false;
     }
+    apply_max_n_ctx_cap(options, config_.engine);
     if (!check_mtp_draft_reserve(model, "", options, error)) {
         http_status = static_cast<int>(http::status::service_unavailable);
         return false;
@@ -8707,6 +8733,20 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("enableNCPUMoe");
+        } else if (key == "maxNCtx") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 0 ||
+                value.get<std::int64_t>() > 0xffffffffLL) {
+                validation_errors.push_back(
+                    "maxNCtx: expected non-negative 32-bit integer");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_MAX_N_CTX",
+                                       std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back("maxNCtx: cannot update environment");
+                continue;
+            }
+            applied.push_back("maxNCtx");
         } else if (key == "toolsThinking") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9089,6 +9129,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_REASONING_TOKEN_BUDGET",
                             "CPPWORKER_REASONING_BUDGET",
                             "CPPWORKER_REASONING_BUDGET_MESSAGE",
+                            "CPPWORKER_MAX_N_CTX",
                             "CPPWORKER_HF_ENDPOINT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
@@ -9110,6 +9151,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"operator_load_shadow", false},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
+        {"max_n_ctx", native_max_n_ctx_cap()},
         {"env_effective", env_effective},
     };
 
@@ -9842,6 +9884,7 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
                                   error);
         }
     }
+    apply_max_n_ctx_cap(options, config_.engine);
     if (!check_mtp_draft_reserve(name, path, options, error)) {
         return error_response(http::status::service_unavailable, error);
     }
@@ -10267,6 +10310,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
                                   error);
         }
     }
+    apply_max_n_ctx_cap(requested, config_.engine);
     if (!check_mtp_draft_reserve(name, "", requested, error)) {
         return error_response(http::status::service_unavailable, error);
     }
@@ -10466,6 +10510,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
                                   error);
         }
     }
+    apply_max_n_ctx_cap(options, config_.engine);
     if (!check_mtp_draft_reserve(name, path, options, error)) {
         return error_response(http::status::service_unavailable, error);
     }

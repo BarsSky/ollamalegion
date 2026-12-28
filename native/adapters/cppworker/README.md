@@ -140,7 +140,7 @@ Explicitly out of scope in this increment:
   CUDA/Vulkan are opt-in backends; the cgo/C ABI bridge is not used;
 - `config/update` is a small subset (MTP/MoE gates + reasoning budget/message)
   that mutates process environment for future loads/generations (including
-  `toolsThinking`); `config/reload` and
+  `toolsThinking`/`maxNCtx` load-window cap); `config/reload` and
   the remaining admin/debug/thermal surfaces are absent;
 - access-log/error-response middleware and other admin/debug surfaces (CORS,
   OPTIONS preflight and handler-exception recovery are implemented in the
@@ -166,7 +166,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
 | `GET` | `/api/gpu` | public | `200` `gpuCount` + `devices` from ggml GPU/IGPU backends (`index`, `name`, `description`, `type`, `vramTotalMB`, `vramFreeMB`); CPU build returns `gpuCount:0`; this is backend device telemetry, not NVML |
 | `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets |
-| `PUT` | `/api/v1/cppworker/config/update` | `auth.wrap` | `200` native config-update subset: `enableMTP`, `enableMoECache`, `enableNCPUMoe`, `toolsThinking`, `reasoningTokenBudget`, `reasoningBudgetMessage`; unsupported keys returned in `validation_errors`; no reload |
+| `PUT` | `/api/v1/cppworker/config/update` | `auth.wrap` | `200` native config-update subset: `enableMTP`, `enableMoECache`, `enableNCPUMoe`, `maxNCtx`, `toolsThinking`, `reasoningTokenBudget`, `reasoningBudgetMessage`; unsupported keys returned in `validation_errors`; no reload |
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
 | `GET` | `/api/v1/cppworker/flags` | `auth.wrap` | `200` R1218 diagnostics snapshot: filtered/redacted `env` + `env_count`, `version`/`build_identity_digest`, `effective` native config + operator gates + `env_effective`, and per-model runtime facts; authMiddleware-like token required |
 | `GET` | `/api/tags` | public | `200` catalog models with `name`/`model`/`loaded`/`state`/`default`/`size`/`digest`/`modified_at` and GGUF `details` (`format`, `family`/`families` when known, `parameter_size`, `quantization_level`); `digest` is SHA-256 over path+name+size (not model bytes) |

@@ -67,6 +67,7 @@
 - Last-prompt test expansion verified by full MinGW/MSVC/CUDA/Vulkan/runtime sweep.
 - README summary updated to the current Stage 2b+ feature set and remaining gaps.
 - Post-streaming full local test sweep green (MinGW/MSVC/runtime/CUDA/Vulkan/docs).
+- Async test now covers legacy/OpenAI embedding aliases preserving last-prompt.
 - Async test now verifies embeddings do not overwrite a generation last-prompt.
 - Async test now covers all three embedding routes excluding last-prompt.
 - Async test now verifies embeddings do not populate last-prompt.

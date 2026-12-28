@@ -1645,11 +1645,19 @@ void test_embedding_does_not_populate_last_prompt(
         port, "/api/embed",
         json{{"model", "tiny"}, {"input", "a"}}, {}, 5000);
     expect_json(embedding_after, 200, "embed after generate");
+    HttpResponse legacy_after = post_json(
+        port, "/api/embeddings",
+        json{{"model", "tiny"}, {"prompt", "a"}}, {}, 5000);
+    expect_json(legacy_after, 200, "legacy embeddings after generate");
+    HttpResponse openai_after = post_json(
+        port, "/v1/embeddings",
+        json{{"model", "tiny"}, {"input", "a"}}, {}, 5000);
+    expect_json(openai_after, 200, "OpenAI embeddings after generate");
     HttpResponse still_generation = get(
         port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
-    check(expect_json(still_generation, 200, "last-prompt after embedding")
+    check(expect_json(still_generation, 200, "last-prompt after embeddings")
                   .at("endpoint") == "/api/generate",
-          "embedding must not overwrite an existing generation snapshot");
+          "embedding routes must not overwrite an existing generation snapshot");
 }
 
 void test_cancel_active_generation(const std::string& model_path,

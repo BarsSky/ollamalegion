@@ -420,14 +420,14 @@ void test_config_state_and_direct_routes() {
         Request update = authenticated_request(
             http::verb::put, "/api/v1/cppworker/config/update");
         update.set(http::field::content_type, "application/json");
-        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","unknownField":1})";
+        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","reasoningBudget":64,"unknownField":1})";
         update.prepare_payload();
         const Response updated = router.handle(update);
         check(updated.result() == http::status::ok,
               "PUT config/update must return 200");
         const json updated_body =
             parse_json(updated, "PUT config/update");
-        check(updated_body.at("applied").size() == 7 &&
+        check(updated_body.at("applied").size() == 8 &&
                   updated_body.contains("validation_errors") &&
                   updated_body.at("validation_errors").size() == 1,
               "config/update must apply MoE/toolsThinking/RPC gates and report unknown fields");
@@ -446,8 +446,10 @@ void test_config_state_and_direct_routes() {
                   updated_flags.at("effective").at("env_effective").at(
                       "CPPWORKER_RPC_NODE_HTTP_PORT") == "18092" &&
                   updated_flags.at("effective").at("env_effective").at(
-                      "CPPWORKER_HF_ENDPOINT") == "https://hf.example.test",
-              "config/update must update effective MoE/toolsThinking/RPC/HF gates");
+                      "CPPWORKER_HF_ENDPOINT") == "https://hf.example.test" &&
+                  updated_flags.at("effective").at("env_effective").at(
+                      "CPPWORKER_REASONING_BUDGET") == "64",
+              "config/update must update effective MoE/toolsThinking/RPC/HF/reasoning gates");
     }
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_ENABLE_MOE_CACHE", "");
@@ -457,6 +459,7 @@ void test_config_state_and_direct_routes() {
     _putenv_s("CPPWORKER_RPC_EXPECT_BUILD", "");
     _putenv_s("CPPWORKER_RPC_NODE_HTTP_PORT", "");
     _putenv_s("CPPWORKER_HF_ENDPOINT", "");
+    _putenv_s("CPPWORKER_REASONING_BUDGET", "");
 #else
     unsetenv("CPPWORKER_ENABLE_MOE_CACHE");
     unsetenv("CPPWORKER_ENABLE_N_CPU_MOE");
@@ -465,6 +468,7 @@ void test_config_state_and_direct_routes() {
     unsetenv("CPPWORKER_RPC_EXPECT_BUILD");
     unsetenv("CPPWORKER_RPC_NODE_HTTP_PORT");
     unsetenv("CPPWORKER_HF_ENDPOINT");
+    unsetenv("CPPWORKER_REASONING_BUDGET");
 #endif
     const Response flags_unauth = router.handle(
         Request{http::verb::get, "/api/v1/cppworker/flags", 11});

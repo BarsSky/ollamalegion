@@ -8822,6 +8822,22 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("reasoningTokenBudget");
+        } else if (key == "reasoningBudget") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 0 ||
+                value.get<std::int64_t>() > 2147483647LL) {
+                validation_errors.push_back(
+                    "reasoningBudget: expected non-negative 32-bit integer");
+                continue;
+            }
+            if (!set_process_env_value(
+                    "CPPWORKER_REASONING_BUDGET",
+                    std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back(
+                    "reasoningBudget: cannot update environment");
+                continue;
+            }
+            applied.push_back("reasoningBudget");
         } else if (key == "enableMoECache") {
             if (value.is_null()) continue;
             if (!value.is_boolean()) {

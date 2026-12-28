@@ -311,6 +311,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after RPC gate config fields passed CTest 8/8 each.
 - Latest Vulkan build after `hfEndpoint` config update re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `hfEndpoint` config update passed CTest 8/8 each.
+- `config/update` now accepts `reasoningBudget` (maps to `CPPWORKER_REASONING_BUDGET`); adapter test covers it.
 - `config/update` now accepts `hfEndpoint` (maps to `CPPWORKER_HF_ENDPOINT`); adapter test covers it.
 - `config/update` now accepts `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`; adapter test covers the resulting env gates.
 - `config/reload` env-file reload now also applies `CPPWORKER_REASONING_BUDGET` and `CPPWORKER_HF_ENDPOINT`.

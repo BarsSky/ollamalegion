@@ -1177,6 +1177,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после config/reload/env-file CUDA/Vulkan пересобраны, CTest 8/8.
 - 2026-12-29: после RPC gate env reload CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: финальный parity smoke native vs `gpu-r1252` после всех runtime
+  config/RPC/reload изменений — PASSED; temp container удалён.
 - 2026-12-29: после reasoning/HF env reload CUDA/Vulkan пересобраны, CTest 8/8.
 - 2026-12-29: config/reload также REASONING_BUDGET и HF_ENDPOINT — live applied.
 - 2026-12-29: config/reload RPC gate keys REQUIRE_VERSION/EXPECT_BUILD/

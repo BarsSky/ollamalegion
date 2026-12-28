@@ -3050,6 +3050,20 @@ void stream_openai_chat_response(EngineService& engine_service,
     sink.finish();
 }
 
+json completion_logprobs_json(const EngineTokenLogprob& entry,
+                                 std::size_t offset, int top_n) {
+    json top = json::object();
+    for (const auto& [text, logprob] : entry.top_logprobs) {
+        top[text] = logprob;
+    }
+    return json{
+        {"tokens", json::array({entry.text})},
+        {"token_logprobs", json::array({entry.logprob})},
+        {"top_logprobs", json::array({std::move(top)})},
+        {"text_offset", json::array({offset})},
+    };
+}
+
 void stream_openai_completions_response(EngineService& engine_service,
                                         const EngineGenerateRequest& request,
                                         StreamSink sink) {
@@ -3088,6 +3102,70 @@ void stream_openai_completions_response(EngineService& engine_service,
     try {
         if (request.echo && !request.prompt.empty()) {
             emit("", request.prompt);
+        }
+        if (request.logprobs_top > 0) {
+            const EngineGenerateResult result = engine_service.generate(request);
+            if (result.status != EngineServiceStatus::ok) {
+                write_frame(json{
+                    {"error", json{{"message",
+                                    result.error.empty() ? std::string("completion failed")
+                                                         : result.error},
+                                   {"type", "server_error"}}},
+                });
+                write_done();
+                sink.finish();
+                return;
+            }
+            std::size_t offset = 0;
+            for (const auto& entry : result.logprobs) {
+                json choice = {{"text", entry.text},
+                               {"index", 0},
+                               {"finish_reason", nullptr},
+                               {"logprobs", completion_logprobs_json(
+                                                 entry, offset,
+                                                 request.logprobs_top)}};
+                write_frame(json{
+                    {"id", id},
+                    {"object", "text_completion"},
+                    {"created", created},
+                    {"model", result.model.empty() ? model : result.model},
+                    {"choices", json::array({std::move(choice)})},
+                });
+                offset += entry.text.size();
+            }
+            const auto duration =
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - started)
+                    .count();
+            write_frame(json{
+                {"id", id},
+                {"object", "text_completion"},
+                {"created", created},
+                {"model", result.model.empty() ? model : result.model},
+                {"choices", json::array({json{
+                    {"text", ""},
+                    {"index", 0},
+                    {"finish_reason",
+                     openai_finish_reason(result.done_reason)}}})},
+                {"duration_ms", duration},
+            });
+            if (request.include_usage) {
+                write_frame(json{
+                    {"id", id},
+                    {"object", "text_completion"},
+                    {"created", created},
+                    {"model", result.model.empty() ? model : result.model},
+                    {"choices", json::array()},
+                    {"usage",
+                     json{{"prompt_tokens", result.prompt_token_count},
+                          {"completion_tokens", result.generated_token_count},
+                          {"total_tokens", result.prompt_token_count +
+                                               result.generated_token_count}}},
+                });
+            }
+            write_done();
+            sink.finish();
+            return;
         }
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
@@ -9943,13 +10021,6 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         stream_requested = stream.get<bool>();
     }
 
-    if (stream_requested && logprobs_top > 0) {
-        return openai_error_response(
-            http::status::not_implemented,
-            "streaming logprobs are not implemented by the native "
-            "OpenAI completions surface yet",
-            "not_implemented");
-    }
 
     std::string model;
     bool has_model = false;

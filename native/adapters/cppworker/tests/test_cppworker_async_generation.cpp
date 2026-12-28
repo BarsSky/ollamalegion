@@ -661,6 +661,32 @@ void test_openai_completions_stream_last_prompt(const std::string& model_path,
         }
     }
     check(finished, "streaming completions must finish with a finish_reason");
+    const HttpResponse logprob_response = post_json(
+        port, "/v1/completions",
+        json{{"model", "tiny"},
+             {"prompt", "a"},
+             {"stream", true},
+             {"max_tokens", 2},
+             {"logprobs", 2}},
+        {}, 5000);
+    const std::vector<json> logprob_frames =
+        expect_sse_frames(logprob_response,
+                          "streaming /v1/completions logprobs");
+    bool saw_logprobs = false;
+    for (const auto& frame : logprob_frames) {
+        if (!frame.contains("choices") || !frame.at("choices").is_array() ||
+            frame.at("choices").empty()) {
+            continue;
+        }
+        const auto& choice = frame.at("choices").at(0);
+        if (choice.contains("logprobs") &&
+            choice.at("logprobs").at("tokens").is_array() &&
+            !choice.at("logprobs").at("tokens").empty()) {
+            saw_logprobs = true;
+        }
+    }
+    check(saw_logprobs,
+          "streaming completions logprobs must emit per-token chunks");
     HttpResponse last_prompt_response = get(
         port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
     const json last_prompt = expect_json(

@@ -326,6 +326,7 @@ struct EngineService::Impl {
         std::uint64_t errors = 0;
         std::uint64_t cancelled = 0;
         std::uint64_t tokens = 0;
+        std::uint64_t prompt_tokens_reused = 0;
         std::uint64_t total_duration_ms = 0;
         std::uint64_t last_used_at_unix = 0;
         std::vector<std::uint64_t> duration_samples_ms;
@@ -335,6 +336,7 @@ struct EngineService::Impl {
     std::uint64_t total_metrics_requests = 0;
     std::uint64_t total_metrics_errors = 0;
     std::uint64_t total_metrics_tokens = 0;
+    std::uint64_t total_metrics_prompt_tokens_reused = 0;
     std::uint64_t total_metrics_cancelled = 0;
     std::uint64_t models_loaded_total = 0;
     std::uint64_t models_unloaded_total = 0;
@@ -342,8 +344,8 @@ struct EngineService::Impl {
     bool has_last_generate = false;
 
     void record_metric(const std::string& model, bool error, bool cancelled,
-                       std::uint64_t tokens, std::uint64_t duration_ms,
-                       std::uint64_t now_unix) {
+                       std::uint64_t tokens, std::uint64_t prompt_tokens_reused,
+                       std::uint64_t duration_ms, std::uint64_t now_unix) {
         std::lock_guard<std::mutex> lock(metrics_mutex);
         ModelMetric& metric = model_metrics[model];
         ++metric.requests;
@@ -358,6 +360,8 @@ struct EngineService::Impl {
         }
         metric.tokens += tokens;
         total_metrics_tokens += tokens;
+        metric.prompt_tokens_reused += prompt_tokens_reused;
+        total_metrics_prompt_tokens_reused += prompt_tokens_reused;
         metric.total_duration_ms += duration_ms;
         metric.last_used_at_unix = now_unix;
         metric.duration_samples_ms.push_back(duration_ms);
@@ -1300,6 +1304,7 @@ EngineGenerateResult EngineService::generate_impl(
         impl_->record_metric(
             name, result.status != EngineServiceStatus::ok,
             result.done_reason == "cancelled", result.generated_token_count,
+            result.prompt_tokens_reused,
             duration_ms > 0 ? static_cast<std::uint64_t>(duration_ms) : 0,
             now_unix);
     }};
@@ -1613,7 +1618,7 @@ EngineEmbeddingResult EngineService::embed(
                 std::chrono::system_clock::now().time_since_epoch())
                 .count());
         impl_->record_metric(
-            name, result.status != EngineServiceStatus::ok, false, 0,
+            name, result.status != EngineServiceStatus::ok, false, 0, 0,
             duration_ms > 0 ? static_cast<std::uint64_t>(duration_ms) : 0,
             now_unix);
     }};
@@ -1668,6 +1673,8 @@ EngineMetricsSnapshot EngineService::metrics_snapshot() const {
     snapshot.total_requests = impl_->total_metrics_requests;
     snapshot.total_errors = impl_->total_metrics_errors;
     snapshot.total_tokens = impl_->total_metrics_tokens;
+    snapshot.total_prompt_tokens_reused =
+        impl_->total_metrics_prompt_tokens_reused;
     snapshot.total_cancelled = impl_->total_metrics_cancelled;
     snapshot.models_loaded_total = impl_->models_loaded_total;
     snapshot.models_unloaded_total = impl_->models_unloaded_total;
@@ -1678,6 +1685,7 @@ EngineMetricsSnapshot EngineService::metrics_snapshot() const {
         item.errors = metric.errors;
         item.cancelled = metric.cancelled;
         item.tokens = metric.tokens;
+        item.prompt_tokens_reused = metric.prompt_tokens_reused;
         item.total_duration_ms = metric.total_duration_ms;
         item.last_used_at_unix = metric.last_used_at_unix;
         item.duration_samples_ms = metric.duration_samples_ms;

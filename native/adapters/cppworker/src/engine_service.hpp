@@ -140,6 +140,7 @@ struct EngineModelMetrics {
     std::uint64_t errors = 0;
     std::uint64_t cancelled = 0;
     std::uint64_t tokens = 0;
+    std::uint64_t prompt_tokens_reused = 0;
     std::uint64_t total_duration_ms = 0;
     std::uint64_t last_used_at_unix = 0;
     std::vector<std::uint64_t> duration_samples_ms;
@@ -149,6 +150,7 @@ struct EngineMetricsSnapshot {
     std::uint64_t total_requests = 0;
     std::uint64_t total_errors = 0;
     std::uint64_t total_tokens = 0;
+    std::uint64_t total_prompt_tokens_reused = 0;
     std::uint64_t total_cancelled = 0;
     std::uint64_t models_loaded_total = 0;
     std::uint64_t models_unloaded_total = 0;

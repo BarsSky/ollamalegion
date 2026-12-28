@@ -7136,6 +7136,7 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
             {"cancelled", metric.cancelled},
             {"error_rate", error_rate},
             {"tokens", metric.tokens},
+            {"prompt_tokens_reused", metric.prompt_tokens_reused},
             {"avgDurationMs",
              metric.requests > 0 ? metric.total_duration_ms / metric.requests
                                  : 0},
@@ -7169,6 +7170,7 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
         {"requests", snapshot.total_requests},
         {"errors", snapshot.total_errors},
         {"tokens", snapshot.total_tokens},
+        {"prompt_tokens_reused", snapshot.total_prompt_tokens_reused},
         {"cancelled", snapshot.total_cancelled},
         {"error_rate", error_rate},
         {"cancel_rate", cancel_rate},
@@ -7669,6 +7671,8 @@ Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
     line("# TYPE cppworker_errors_total counter");
     line("# HELP cppworker_tokens_total Total generated tokens");
     line("# TYPE cppworker_tokens_total counter");
+    line("# HELP cppworker_prompt_tokens_reused_total Total reused prompt tokens");
+    line("# TYPE cppworker_prompt_tokens_reused_total counter");
     line("# HELP cppworker_cancelled_total Total cancelled engine requests");
     line("# TYPE cppworker_cancelled_total counter");
     line("# HELP cppworker_active_requests Active plus queued requests");
@@ -7687,6 +7691,8 @@ Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
          std::to_string(snapshot.total_requests));
     line("cppworker_errors_total " + std::to_string(snapshot.total_errors));
     line("cppworker_tokens_total " + std::to_string(snapshot.total_tokens));
+    line("cppworker_prompt_tokens_reused_total " +
+         std::to_string(snapshot.total_prompt_tokens_reused));
     line("cppworker_cancelled_total " +
          std::to_string(snapshot.total_cancelled));
     line("cppworker_active_requests " + std::to_string(active_requests));
@@ -7704,6 +7710,8 @@ Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
              std::to_string(metric.errors));
         line("cppworker_tokens_total{model=\"" + model + "\"} " +
              std::to_string(metric.tokens));
+        line("cppworker_prompt_tokens_reused_total{model=\"" + model +
+             "\"} " + std::to_string(metric.prompt_tokens_reused));
         line("cppworker_cancelled_total{model=\"" + model + "\"} " +
              std::to_string(metric.cancelled));
         line("cppworker_request_duration_ms{model=\"" + model +

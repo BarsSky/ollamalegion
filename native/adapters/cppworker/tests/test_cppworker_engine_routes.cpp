@@ -2516,6 +2516,14 @@ void test_generate_context(const std::string& model_path,
                   .at("prompt_tokens_reused")
                   .get<std::size_t>() > 0,
           "last-prompt must expose reused prefix tokens");
+    const Response metrics = call(router, http::verb::get,
+                                  "/api/infer/metrics");
+    expect_status(metrics, http::status::ok, "metrics after context");
+    check(parse_json(metrics, "metrics after context")
+                  .at("totals")
+                  .at("prompt_tokens_reused")
+                  .get<std::size_t>() > 0,
+          "metrics must include reused prefix token totals");
     response = post_json(
         router, "/api/generate",
         json{{"model", "tiny"}, {"prompt", "hi"}, {"stream", false},

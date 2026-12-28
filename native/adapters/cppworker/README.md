@@ -179,7 +179,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
-| `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU/prefix metrics are zero/omitted; `503` no worker |
+| `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, `prompt_tokens_reused`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU/prefix reuse metrics are exposed; `503` no worker |
 | `GET` | `/api/rpc-link-probe` | public | `200` `application/octet-stream` deterministic payload, `bytes` clamped to 64 KiB..64 MiB (default 8 MiB), `Cache-Control: no-store`; `400` invalid bytes |
 | `GET` | `/api/v1/cppworker/rpc-peers` | public | truthful disabled RPC status (`rpcEnabled:false`, empty `servers`, `total:0`, `probe:"none"`, `checkedAt`) |
 | `GET` | `/api/v1/cppworker/rpc-devices` | public | truthful disabled RPC devices (`devices:[]`, `enabled:false`, `running:false`) |
@@ -193,7 +193,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/rpc-server/log` | `auth.wrap` | truthful disabled RPC server log (`enabled:false`, `state:"disabled"`, empty `lines`) |
 | `GET` | `/api/v1/cppworker/operator-load/advice` | public | `200` MoE/MTP facts, context, optional `freeVramMb`/`freeRamMb`; with a budget for a MoE model returns `estimated=true`, `recommendedOperatorLoad`, `estimatedFit`/`rpcRecommended`, budget and warnings; dense returns `estimated=true` + not-MoE reason; no budget stays descriptive; `400` missing/invalid model, `404` no metadata |
 | `POST` | `/api/v1/cppworker/operator-load/advice` | public | same as GET with optional JSON `model`/`name`, `contextSize`, `gpuLayers`, `kvCacheType`, `freeVramMb`, `freeRamMb` overrides |
-| `GET` | `/metrics` | public | `200` Prometheus text exposition: totals, active counts, model labels, request count/tokens/cancelled, duration quantiles/sum/count |
+| `GET` | `/metrics` | public | `200` Prometheus text exposition: totals, active counts, model labels, request count/tokens/cancelled/prompt_tokens_reused, duration quantiles/sum/count |
 | `GET` | `/api/v1/cppworker/metrics` | public | same documented native identity/engine subset as `/api/info` |
 | `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
 | `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files`; discovers new single/split GGUFs into the live catalog and prunes/refreshes alias sidecars |
@@ -1208,6 +1208,9 @@ Service semantics:
   `config.json`, `last-prompt.json` (or `{"available":false}`) and `logs.txt`
   with a bounded native startup/inference event ring. It is the native
   diagnostics subset; Go log buffers and crash-evidence are not present.
+- **Prefix-cache counters.** `/api/infer/metrics` and `/metrics` expose
+  `prompt_tokens_reused` per model/total
+  (`cppworker_prompt_tokens_reused_total`).
 - **Last-prompt diagnostics.** `/api/v1/cppworker/debug/last-prompt` records
   the last generate/chat/OpenAI inference request, including streaming calls
   (recorded after the stream completes from the engine's last result). It

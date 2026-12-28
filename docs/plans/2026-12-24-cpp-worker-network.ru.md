@@ -1175,9 +1175,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `parity_smoke --native-only --with-tools` через RPC прошёл. MSVC CPU/CUDA/
   Vulkan сборки с RPC: CTest 8/8; live-раскладки CUDA0/Vulkan0 + RPC0/RPC1
   с той же D-моделью и донором 13.34:50052 загружены и сгенерированы. RPC proto
-  gate, remote VRAM/memfit accounting, role/donor reporting и RPC-логи
-  остаются открытыми; capacity/plan теперь отдаёт rpc_ready/rpc_servers/
-  rpc_excluded по TCP-пробам.
+  gate (build/proto donor gate реализован и проверен на 13.34: mismatch
+  отклонён, matching identity загружен); capacity/plan отдаёт rpc_ready/
+  rpc_servers/rpc_excluded по TCP-пробам; remote VRAM/memfit accounting,
+  role/donor reporting и RPC-логи остаются открытыми.
 - 2026-12-29: предварительный native CPU smoke на узле 13.34 (SSH):
   `ol_cppworker.exe` собран из 1f80edb7, запущен на порту 18271 с
   `--n-gpu-layers 0` и уже имеющейся моделью

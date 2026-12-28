@@ -37,6 +37,9 @@ struct CppWorkerEngineConfig {
     // Endpoints are explicit "host:port" strings; nothing is inferred.
     bool rpc_enabled = false;
     std::vector<std::string> rpc_servers;
+    // Expected donor identity for the optional RPC version/proto gate.
+    std::string rpc_llama_build;
+    std::string rpc_proto;
 
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round effective values; /api/show reports the actual ones.

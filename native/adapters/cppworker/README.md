@@ -41,8 +41,10 @@ the native port must eventually preserve:
   verify/rollback remain;
 - RPC build/client registration exists (`--rpc-enable --rpc-servers`, TCP peer
   probe, RPC devices used during model load, capacity/plan `rpc_ready`/
-  `rpc_servers`/`rpc_excluded` from TCP probes); proto gate, remote VRAM/memfit
-  accounting and role/donor/`rpc_server` reporting remain;
+  `rpc_servers`/`rpc_excluded` from TCP probes), donor build/proto gate
+  (`CPPWORKER_RPC_REQUIRE_VERSION`, `CPPWORKER_RPC_EXPECT_BUILD`,
+  `CPPWORKER_RPC_NODE_HTTP_PORT`); remote VRAM/memfit accounting and
+  role/donor/`rpc_server` reporting remain;
 - backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
   R1196–R1217): the worker reports evidence and does not own disabled filtering;
 - R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
@@ -1217,7 +1219,8 @@ Service semantics:
 - **Capacity plan subset.** `/api/v1/cppworker/capacity/plan` serves a fresh
   flat native probe: model states/active query counts, free/total RAM/VRAM,
   RPC `rpc_ready`/`rpc_servers`/`rpc_excluded` populated from bounded TCP
-  probes of the configured endpoints (no remote VRAM accounting). `lease:true` issues a one-time
+  probes of the configured endpoints (no remote VRAM accounting; the model-load
+  version/proto gate is separate). `lease:true` issues a one-time
   60s `plan_id` (with `expires_at`) that load/load-with-params/reload consume
   via the `plan_id` request field; reuse/expiry/model mismatch returns `409`;
   `lease:false` issues a non-stored precheck token. It does not implement Go
@@ -1260,8 +1263,10 @@ Service semantics:
   `/api/v1/cppworker/rpc-devices` reports the configured client endpoints and
   whether a model is loaded. The native worker has no local `rpc-server` child,
   so `/api/v1/cppworker/rpc-server/log` stays truthfully disabled. RPC proto
-  negotiation, rejection classification, remote VRAM/memfit accounting and
-  role/donor reporting remain open.
+  load-time donor build/proto gate rejects mismatch (`version_mismatch`,
+  `rpc_proto_mismatch`, strict `version_unknown`), but capacity/plan still
+  reports only TCP reachability in `rpc_excluded`; remote VRAM/memfit
+  accounting and role/donor reporting remain open.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
   for link/throughput probes. It does not by itself create an RPC backend; RPC
   client registration happens when a model load is configured with endpoints.

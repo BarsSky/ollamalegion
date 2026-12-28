@@ -3954,6 +3954,8 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
     : config_(std::move(config)),
       state_(std::move(state)),
       started_at_(std::chrono::steady_clock::now()) {
+    config_.engine.rpc_llama_build = config_.build_identity.llama_commit;
+    config_.engine.rpc_proto = config_.build_identity.rpc_proto;
     engine_service_ = std::make_unique<EngineService>(config_.engine);
     hf_downloads_ = std::make_unique<HfDownloadManager>(
         config_.engine.models_dir, [this]() {

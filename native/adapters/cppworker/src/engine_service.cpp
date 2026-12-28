@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "ol/worker_runtime/http_client.hpp"
 #include <nlohmann/json.hpp>
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
@@ -72,6 +74,112 @@ std::string model_history_path_for(const std::string& models_dir,
     std::error_code error;
     if (!std::filesystem::is_regular_file(candidate, error)) return {};
     return candidate.string();
+}
+
+std::string rpc_node_http_port() {
+    const char* env = std::getenv("CPPWORKER_RPC_NODE_HTTP_PORT");
+    if (env == nullptr) return "18092";
+    std::string value(env);
+    const auto first = value.find_first_not_of(" \t\r\n");
+    const auto last = value.find_last_not_of(" \t\r\n");
+    if (first == std::string::npos) return "18092";
+    return value.substr(first, last - first + 1);
+}
+
+bool rpc_fetch_node_build(const std::string& endpoint, std::string& build,
+                          std::string& proto, std::string& error) {
+    const std::size_t colon = endpoint.rfind(':');
+    if (colon == std::string::npos || colon == 0 ||
+        colon + 1 >= endpoint.size()) {
+        error = "invalid RPC endpoint";
+        return false;
+    }
+    std::string host = endpoint.substr(0, colon);
+    if (host.size() >= 2 && host.front() == '[' && host.back() == ']') {
+        host = host.substr(1, host.size() - 2);
+    }
+    ol::worker_runtime::HttpRequest request;
+    request.url = "http://" + host + ":" + rpc_node_http_port() +
+                  "/api/v1/cppworker/config";
+    request.timeout = std::chrono::milliseconds(1500);
+    const ol::worker_runtime::HttpResponse response =
+        ol::worker_runtime::HttpClient::send(request);
+    if (!response.ok || response.status != 200) {
+        error = response.error.empty()
+                    ? "node config HTTP status " + std::to_string(response.status)
+                    : response.error;
+        return false;
+    }
+    const nlohmann::json payload =
+        nlohmann::json::parse(response.body, nullptr, false);
+    if (!payload.is_object() || !payload.contains("config") ||
+        !payload.at("config").is_object()) {
+        error = "node config has no config object";
+        return false;
+    }
+    const auto& config = payload.at("config");
+    if (config.contains("llamaBuild") && config.at("llamaBuild").is_string()) {
+        build = config.at("llamaBuild").get<std::string>();
+    }
+    if (config.contains("rpcProto") && config.at("rpcProto").is_string()) {
+        proto = config.at("rpcProto").get<std::string>();
+    }
+    const auto trim = [](std::string value) {
+        const auto first = value.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return std::string{};
+        const auto last = value.find_last_not_of(" \t\r\n");
+        return value.substr(first, last - first + 1);
+    };
+    build = trim(build);
+    proto = trim(proto);
+    return true;
+}
+
+bool rpc_version_gate_admit(const std::string& endpoint,
+                            const std::string& expected_build,
+                            const std::string& expected_proto,
+                            std::string& reason) {
+    if (expected_build.empty()) {
+        reason = "master_version_unknown";
+        return true;
+    }
+    std::string build;
+    std::string proto;
+    std::string error;
+    if (!rpc_fetch_node_build(endpoint, build, proto, error)) {
+        build.clear();
+        proto.clear();
+    }
+    if (build.empty()) {
+        const char* declared = std::getenv("CPPWORKER_RPC_EXPECT_BUILD");
+        if (declared != nullptr && declared[0] != '\0') {
+            if (std::string(declared) != expected_build) {
+                reason = "version_declared_mismatch:" + std::string(declared) +
+                         "!=" + expected_build;
+                return false;
+            }
+            reason = "version_declared";
+            return true;
+        }
+        const char* strict = std::getenv("CPPWORKER_RPC_REQUIRE_VERSION");
+        if (strict != nullptr &&
+            (std::string(strict) == "1" || std::string(strict) == "true")) {
+            reason = "version_unknown";
+            return false;
+        }
+        reason = "version_unknown_allowed";
+        return true;
+    }
+    if (build != expected_build) {
+        reason = "version_mismatch:" + build + "!=" + expected_build;
+        return false;
+    }
+    if (!expected_proto.empty() && !proto.empty() && proto != expected_proto) {
+        reason = "rpc_proto_mismatch:" + proto + "!=" + expected_proto;
+        return false;
+    }
+    reason = "version_match";
+    return true;
 }
 
 void write_model_name_history(
@@ -1039,7 +1147,25 @@ EngineOperationResult EngineService::load(
     engine_config.n_seq_max =
         options.n_seq_max.value_or(impl_->config.n_seq_max);
     if (impl_->config.rpc_enabled && !impl_->config.rpc_servers.empty()) {
-        engine_config.rpc_servers = impl_->config.rpc_servers;
+        std::vector<std::string> admitted;
+        for (const auto& endpoint : impl_->config.rpc_servers) {
+            std::string reason;
+            if (rpc_version_gate_admit(endpoint, impl_->config.rpc_llama_build,
+                                       impl_->config.rpc_proto, reason)) {
+                admitted.push_back(endpoint);
+            } else {
+                std::fprintf(stderr,
+                             "[native-rpc] excluded %s by version/proto gate: "
+                             "%s\n",
+                             endpoint.c_str(), reason.c_str());
+            }
+        }
+        if (admitted.empty()) {
+            result.status = EngineServiceStatus::failed;
+            result.error = "no RPC server admitted by version/proto gate";
+            return result;
+        }
+        engine_config.rpc_servers = std::move(admitted);
     }
     engine_config.n_threads =
         options.n_threads.value_or(impl_->config.n_threads);

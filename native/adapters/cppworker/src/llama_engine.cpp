@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <limits>
@@ -150,6 +151,57 @@ llama_token greedy_token(const float* logits, std::int32_t n_vocab) {
         }
     }
     return best;
+}
+
+bool token_logprob(const llama_vocab* vocab, const float* logits,
+                   std::int32_t n_vocab, llama_token chosen, int top_n,
+                   LlamaTokenLogprob& out, std::string& error) {
+    if (logits == nullptr || n_vocab <= 0 || chosen < 0 || chosen >= n_vocab) {
+        error = "logprobs: invalid logits or chosen token";
+        return false;
+    }
+    float max_logit = logits[0];
+    for (std::int32_t i = 1; i < n_vocab; ++i) {
+        if (logits[i] > max_logit) max_logit = logits[i];
+    }
+    double sum = 0.0;
+    for (std::int32_t i = 0; i < n_vocab; ++i) {
+        sum += std::exp(static_cast<double>(logits[i] - max_logit));
+    }
+    if (!(sum > 0.0) || !std::isfinite(sum)) {
+        error = "logprobs: invalid normalizer";
+        return false;
+    }
+    const double log_norm = static_cast<double>(max_logit) + std::log(sum);
+    out = LlamaTokenLogprob{};
+    out.token = chosen;
+    out.logprob = static_cast<double>(logits[chosen]) - log_norm;
+    if (top_n > 0) {
+        std::vector<std::pair<float, std::int32_t>> ranked;
+        ranked.reserve(static_cast<std::size_t>(n_vocab));
+        for (std::int32_t i = 0; i < n_vocab; ++i) {
+            ranked.emplace_back(logits[i], i);
+        }
+        const int limit = std::min(top_n, static_cast<int>(ranked.size()));
+        std::partial_sort(
+            ranked.begin(), ranked.begin() + limit, ranked.end(),
+            [](const auto& lhs, const auto& rhs) { return lhs.first > rhs.first; });
+        out.top_logprobs.reserve(static_cast<std::size_t>(limit));
+        for (int i = 0; i < limit; ++i) {
+            std::string text;
+            std::string piece_error;
+            if (!token_piece(vocab, ranked[static_cast<std::size_t>(i)].second,
+                             text, piece_error)) {
+                error = piece_error;
+                return false;
+            }
+            out.top_logprobs.emplace_back(
+                std::move(text),
+                static_cast<double>(ranked[static_cast<std::size_t>(i)].first) -
+                    log_norm);
+        }
+    }
+    return true;
 }
 
 // Uses explicit positions and the current llama_batch_ext API. Prompt tokens
@@ -1368,6 +1420,7 @@ LlamaGenerationResult LlamaEngine::generate(
     };
 
     std::uint32_t generated = 0;
+    std::vector<LlamaTokenLogprob> token_logprobs;
     llama_pos position =
         static_cast<llama_pos>(result.prompt_tokens.size());
     while (generated < generation_limit) {
@@ -1395,6 +1448,19 @@ LlamaGenerationResult LlamaEngine::generate(
         if (!token_piece(vocab_, next, piece, piece_error)) {
             result.error = piece_error;
             break;
+        }
+        if (options.logprobs_top > 0) {
+            LlamaTokenLogprob entry;
+            std::string logprob_error;
+            if (!token_logprob(vocab_, logits,
+                               static_cast<std::int32_t>(metadata_.n_vocab),
+                               next, options.logprobs_top, entry,
+                               logprob_error)) {
+                result.error = logprob_error;
+                break;
+            }
+            entry.text = piece;
+            token_logprobs.push_back(std::move(entry));
         }
         result.text += special_filter.feed(piece);
         result.generated_tokens.push_back(static_cast<std::int32_t>(next));
@@ -1472,6 +1538,7 @@ LlamaGenerationResult LlamaEngine::generate(
     }
 
     result.generated_token_count = generated;
+    result.logprobs = std::move(token_logprobs);
     result.prompt_token_count =
         static_cast<std::uint32_t>(result.prompt_tokens.size());
     if (result.error.empty()) {

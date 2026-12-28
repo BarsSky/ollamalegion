@@ -268,6 +268,8 @@
   requests when the model memory supports partial removal.
 - Native OpenAI `/v1/completions` now supports the `echo` request flag in
   non-stream and SSE responses (raw prompt is prepended before generated text).
+- Native OpenAI `/v1/completions` now supports non-stream `logprobs` 0..5
+  (token_logprobs/top_logprobs/text_offset); streaming logprobs remain 501.
 - Native `/api/generate` now returns a real token `context` and accepts it
   for follow-up continuation without duplicating BOS.
 - Engine-route coverage now imports a tiny GGUF, loads it from the live

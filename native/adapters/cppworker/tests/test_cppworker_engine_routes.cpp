@@ -1293,6 +1293,30 @@ void test_available_engine(const std::string& model_path,
                               {"echo", "yes"}});
     expect_status(response, http::status::bad_request,
                   "POST /v1/completions invalid echo");
+    response = post_json(router, "/v1/completions",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"max_tokens", 2},
+                              {"logprobs", 2}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/completions logprobs");
+    const json completion_logprobs =
+        parse_json(response, "POST /v1/completions logprobs");
+    const json& logprobs_choice =
+        completion_logprobs.at("choices").at(0);
+    check(logprobs_choice.contains("logprobs") &&
+              logprobs_choice.at("logprobs").at("tokens").size() == 2 &&
+              logprobs_choice.at("logprobs").at("token_logprobs").size() == 2 &&
+              logprobs_choice.at("logprobs").at("top_logprobs").size() == 2 &&
+              logprobs_choice.at("logprobs").at("top_logprobs").at(0).is_object(),
+          "completions logprobs must contain token and top alternatives");
+    response = post_json(router, "/v1/completions",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"logprobs", 2},
+                              {"stream", true}});
+    expect_status(response, http::status::not_implemented,
+                  "POST /v1/completions streaming logprobs");
 
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},

@@ -192,6 +192,13 @@ enum class EngineResponseKind {
     embedding_openai,
 };
 
+struct EngineTokenLogprob {
+    std::int32_t token = 0;
+    std::string text;
+    double logprob = 0.0;
+    std::vector<std::pair<std::string, double>> top_logprobs;
+};
+
 struct EngineGenerateRequest {
     // Empty uses CppWorkerEngineConfig::default_model.
     std::string model;
@@ -235,6 +242,8 @@ struct EngineGenerateRequest {
     bool generate_raw = false;
     // OpenAI `/v1/completions` echo: include the raw prompt in the text.
     bool echo = false;
+    // OpenAI legacy completions logprobs: number of top alternatives per token.
+    int logprobs_top = 0;
     // Optional Ollama context continuation tokens from a previous generate
     // response. The prefix is evaluated before the newly tokenized prompt.
     std::vector<std::int32_t> context_tokens;
@@ -283,6 +292,7 @@ struct EngineGenerateResult {
     std::uint32_t prompt_token_count = 0;
     std::uint32_t generated_token_count = 0;
     std::uint32_t prompt_tokens_reused = 0;
+    std::vector<EngineTokenLogprob> logprobs;
     std::vector<std::int32_t> prompt_tokens;
     std::vector<std::int32_t> generated_tokens;
 };

@@ -124,6 +124,13 @@ struct LlamaChatParseResult {
     std::string error;
 };
 
+struct LlamaTokenLogprob {
+    std::int32_t token = 0;
+    std::string text;
+    double logprob = 0.0;
+    std::vector<std::pair<std::string, double>> top_logprobs;
+};
+
 struct LlamaTokenizeOptions {
     bool add_special = true;
     bool parse_special = false;
@@ -142,6 +149,8 @@ struct LlamaGenerationOptions {
     std::uint32_t max_tokens = 16;
     bool add_special = true;
     bool parse_special = false;
+    // Optional number of top logprobs to record per generated token.
+    int logprobs_top = 0;
     // Optional prefix token ids (Ollama context continuation) evaluated before
     // the newly tokenized prompt.
     std::vector<std::int32_t> prompt_prefix_tokens;
@@ -208,6 +217,7 @@ struct LlamaGenerationResult {
     std::uint32_t generated_token_count = 0;
     // Number of prompt tokens reused from the previous generation's KV state.
     std::uint32_t prompt_tokens_reused = 0;
+    std::vector<LlamaTokenLogprob> logprobs;
 };
 
 // Single-owner RAII wrapper around one llama.cpp model and context.

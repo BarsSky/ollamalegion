@@ -1468,6 +1468,7 @@ EngineGenerateResult EngineService::generate_impl(
     options.add_special = request.context_tokens.empty();
     options.parse_special = true;
     options.prompt_prefix_tokens = request.context_tokens;
+    options.logprobs_top = request.logprobs_top;
     options.stop_strings = std::move(stop_strings);
     options.temperature = request.temperature;
     options.top_k = request.top_k;
@@ -1517,6 +1518,11 @@ EngineGenerateResult EngineService::generate_impl(
     result.prompt_token_count = generated.prompt_token_count;
     result.generated_token_count = generated.generated_token_count;
     result.prompt_tokens_reused = generated.prompt_tokens_reused;
+    result.logprobs.reserve(generated.logprobs.size());
+    for (const auto& entry : generated.logprobs) {
+        result.logprobs.push_back(EngineTokenLogprob{
+            entry.token, entry.text, entry.logprob, entry.top_logprobs});
+    }
     if (!generated.ok) {
         result.status = EngineServiceStatus::failed;
         result.error =

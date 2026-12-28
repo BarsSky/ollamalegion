@@ -9172,7 +9172,6 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
         }
         stream_requested = stream.get<bool>();
     }
-
     std::string model;
     bool has_model = false;
     if (!read_string_field(body, "model", has_model, model, error)) {
@@ -9843,13 +9842,25 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("logprobs") || unsupported("best_of") ||
-        unsupported("suffix")) {
+    if (unsupported("best_of") || unsupported("suffix")) {
         return openai_error_response(
             http::status::not_implemented,
-            "logprobs/best_of/suffix are not implemented by the "
+            "best_of/suffix are not implemented by the "
             "native OpenAI completions surface yet",
             "not_implemented");
+    }
+    int logprobs_top = 0;
+    if (body.contains("logprobs") && !body.at("logprobs").is_null()) {
+        if (!body.at("logprobs").is_number_integer()) {
+            return openai_error_response(
+                http::status::bad_request, "'logprobs' must be an integer");
+        }
+        const int value = body.at("logprobs").get<int>();
+        if (value < 0 || value > 5) {
+            return openai_error_response(
+                http::status::bad_request, "'logprobs' must be in [0,5]");
+        }
+        logprobs_top = value;
     }
     bool echo = false;
     if (body.contains("echo") && !body.at("echo").is_null()) {
@@ -9884,6 +9895,14 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
                                          "'stream' must be a boolean");
         }
         stream_requested = stream.get<bool>();
+    }
+
+    if (stream_requested && logprobs_top > 0) {
+        return openai_error_response(
+            http::status::not_implemented,
+            "streaming logprobs are not implemented by the native "
+            "OpenAI completions surface yet",
+            "not_implemented");
     }
 
     std::string model;
@@ -9976,6 +9995,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.dry_sequence_breakers = penalties.dry_sequence_breakers;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     engine_request.echo = echo;
+    engine_request.logprobs_top = logprobs_top;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -10056,16 +10076,41 @@ Response CppWorkerAdapter::make_openai_completions_response(
         result.prompt_opens_reasoning
             ? split_reasoning_content_implied(result.text)
             : split_reasoning_content(result.text);
+    json choice = {
+        {"text", request.echo ? request.prompt + parsed.content
+                               : parsed.content},
+        {"index", 0},
+        {"finish_reason", openai_finish_reason(result.done_reason)},
+    };
+    if (request.logprobs_top > 0) {
+        json tokens = json::array();
+        json token_logprobs = json::array();
+        json top_logprobs = json::array();
+        json text_offset = json::array();
+        std::size_t offset = 0;
+        for (const auto& entry : result.logprobs) {
+            tokens.push_back(entry.text);
+            token_logprobs.push_back(entry.logprob);
+            json top = json::object();
+            for (const auto& [text, logprob] : entry.top_logprobs) {
+                top[text] = logprob;
+            }
+            top_logprobs.push_back(std::move(top));
+            text_offset.push_back(offset);
+            offset += entry.text.size();
+        }
+        choice["logprobs"] = json{{"tokens", std::move(tokens)},
+                                  {"token_logprobs",
+                                   std::move(token_logprobs)},
+                                  {"top_logprobs", std::move(top_logprobs)},
+                                  {"text_offset", std::move(text_offset)}};
+    }
     json response = {
         {"id", openai_text_completion_id()},
         {"object", "text_completion"},
         {"created", unix_seconds_now()},
         {"model", result.model},
-        {"choices", json::array({json{
-            {"text", request.echo ? request.prompt + parsed.content
-                                   : parsed.content},
-            {"index", 0},
-            {"finish_reason", openai_finish_reason(result.done_reason)}}})},
+        {"choices", json::array({choice})},
         {"usage", json{{"prompt_tokens", prompt_tokens},
                        {"completion_tokens", completion_tokens},
                        {"total_tokens", prompt_tokens + completion_tokens}}},

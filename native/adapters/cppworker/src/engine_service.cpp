@@ -135,6 +135,49 @@ bool rpc_fetch_node_build(const std::string& endpoint, std::string& build,
     return true;
 }
 
+struct RpcBuildCacheEntry {
+    bool ok = false;
+    std::string build;
+    std::string proto;
+    std::string error;
+    std::chrono::steady_clock::time_point at;
+};
+
+bool rpc_fetch_node_build_cached(const std::string& endpoint,
+                                 std::string& build, std::string& proto,
+                                 std::string& error) {
+    static std::mutex cache_mutex;
+    static std::map<std::string, RpcBuildCacheEntry> cache;
+    constexpr auto kTtl = std::chrono::seconds(120);
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        const auto found = cache.find(endpoint);
+        if (found != cache.end() &&
+            std::chrono::steady_clock::now() - found->second.at < kTtl) {
+            build = found->second.build;
+            proto = found->second.proto;
+            error = found->second.error;
+            return found->second.ok;
+        }
+    }
+    std::string fetched_build;
+    std::string fetched_proto;
+    std::string fetched_error;
+    const bool ok =
+        rpc_fetch_node_build(endpoint, fetched_build, fetched_proto,
+                             fetched_error);
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        cache[endpoint] = RpcBuildCacheEntry{ok, fetched_build, fetched_proto,
+                                             fetched_error,
+                                             std::chrono::steady_clock::now()};
+    }
+    build = std::move(fetched_build);
+    proto = std::move(fetched_proto);
+    error = std::move(fetched_error);
+    return ok;
+}
+
 bool rpc_version_gate_admit(const std::string& endpoint,
                             const std::string& expected_build,
                             const std::string& expected_proto,
@@ -146,7 +189,7 @@ bool rpc_version_gate_admit(const std::string& endpoint,
     std::string build;
     std::string proto;
     std::string error;
-    if (!rpc_fetch_node_build(endpoint, build, proto, error)) {
+    if (!rpc_fetch_node_build_cached(endpoint, build, proto, error)) {
         build.clear();
         proto.clear();
     }

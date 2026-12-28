@@ -1168,6 +1168,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: RPC build/proto gate cache 120 s (как Go); повторный
+  capacity/load использует кэш; mismatch-load по-прежнему отклоняется.
 - 2026-12-29: latest MSVC CUDA и Vulkan пересобраны после MTP guard/profile
   slotPlan; CTest 8/8 каждый.
 - 2026-12-29: route-тест profile single-slot `slotPlan` (fake profile,

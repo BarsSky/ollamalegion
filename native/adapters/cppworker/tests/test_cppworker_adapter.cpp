@@ -405,8 +405,12 @@ void test_config_state_and_direct_routes() {
           "debug/bundle must start with a ZIP local header");
     check(bundle.body().find("README.txt") != std::string::npos &&
               bundle.body().find("info.json") != std::string::npos &&
+              bundle.body().find("identity.json") != std::string::npos &&
               bundle.body().find("flags.json") != std::string::npos &&
               bundle.body().find("env.json") != std::string::npos &&
+              bundle.body().find("gpu.json") != std::string::npos &&
+              bundle.body().find("rpc-server-log.json") != std::string::npos &&
+              bundle.body().find("config.json") != std::string::npos &&
               bundle.body().find("last-prompt.json") != std::string::npos,
           "debug/bundle must contain the native diagnostic files");
     const Response flags_unauth = router.handle(

@@ -184,7 +184,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/link-bench` | public | `200` usage/`maxMb:64`/note for the native link-bench contract |
 | `POST` | `/api/v1/cppworker/link-bench` | public | reads the body and returns `bytes`, `durationMs`, `mbps`; timing starts at request read on the serving thread (coarse; includes headers and any keepalive idle) |
 | `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest inference snapshot (stream and non-stream) (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
-| `GET` | `/api/v1/cppworker/debug/bundle` | `auth.wrap` | `200` native diagnostics ZIP (`README.txt`, `info.json`, `flags.json`, redacted `env.json`, `last-prompt.json`); no Go log/crash rings in the native bundle |
+| `GET` | `/api/v1/cppworker/debug/bundle` | `auth.wrap` | `200` native diagnostics ZIP (`README.txt`, `info.json`, `identity.json`, `flags.json`, redacted `env.json`, `gpu.json`, `rpc-server-log.json`, `config.json`, `last-prompt.json`); no Go log/crash rings in the native bundle |
 | `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit note; `400` invalid JSON/fields; `503` engine unavailable |
 | `POST` | `/api/pull` | public | `501` — Ollama registry pull and HF downloading are not implemented in the native worker |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
@@ -1201,10 +1201,10 @@ Service semantics:
   `allow_last_known` or RPC exclusion classification; the response carries a
   note.
 - **Debug bundle.** `/api/v1/cppworker/debug/bundle` returns a stored
-  (uncompressed) ZIP with `README.txt`, `info.json`, `flags.json`, redacted
-  `env.json` and `last-prompt.json` (or `{"available":false}`). It is the
-  native diagnostics subset; Go log buffers, crash-evidence and RPC logs are
-  not present.
+  (uncompressed) ZIP with `README.txt`, `info.json`, `identity.json`,
+  `flags.json`, redacted `env.json`, `gpu.json`, `rpc-server-log.json`,
+  `config.json` and `last-prompt.json` (or `{"available":false}`). It is the
+  native diagnostics subset; Go log buffers and crash-evidence are not present.
 - **Last-prompt diagnostics.** `/api/v1/cppworker/debug/last-prompt` records
   the last generate/chat/OpenAI inference request, including streaming calls
   (recorded after the stream completes from the engine's last result). It

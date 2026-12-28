@@ -5226,6 +5226,10 @@ Response CppWorkerAdapter::handle_debug_bundle(
     const Response info = handle_info(request);
     const Response flags = handle_flags(request);
     const Response last_prompt = handle_last_prompt(request);
+    const Response identity = handle_version(request);
+    const Response gpu = handle_gpu_info(request);
+    const Response rpc_log = handle_rpc_server_log(request);
+    const Response runtime_config = handle_runtime_config(request);
     std::string env_body = "{}";
     try {
         const json flags_json = json::parse(flags.body());
@@ -5242,12 +5246,17 @@ Response CppWorkerAdapter::handle_debug_bundle(
     std::vector<std::pair<std::string, std::string>> files{
         {"README.txt",
          "cppworker native debug bundle (R1218)\n"
-         "Files: info.json, flags.json, env.json, last-prompt.json.\n"
+         "Files: info.json, identity.json, flags.json, env.json, gpu.json, "
+         "rpc-server-log.json, config.json, last-prompt.json.\n"
          "env.json is filtered/redacted by /api/v1/cppworker/flags.\n"
          "This native build has no log ring buffer or crash-evidence store.\n"},
         {"info.json", info.body()},
+        {"identity.json", identity.body()},
         {"flags.json", flags.body()},
         {"env.json", env_body},
+        {"gpu.json", gpu.body()},
+        {"rpc-server-log.json", rpc_log.body()},
+        {"config.json", runtime_config.body()},
         {"last-prompt.json", last_body},
     };
     Response response{http::status::ok, 11};

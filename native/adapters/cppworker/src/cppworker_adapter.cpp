@@ -8672,7 +8672,7 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
 }
 
 Response CppWorkerAdapter::handle_runtime_config_reload(
-    const Request&) const {
+    const Request&) {
     if (config_.env_file.empty()) {
         return error_response(http::status::not_found,
                               "env file is not configured");
@@ -8717,6 +8717,41 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             ((value.front() == '"' && value.back() == '"') ||
              (value.front() == '\'' && value.back() == '\''))) {
             value = value.substr(1, value.size() - 2);
+        }
+        if (key == "CPPWORKER_RPC_ENABLE") {
+            const std::string lower = lower_trim(value);
+            const bool enabled = lower == "1" || lower == "true" ||
+                                 lower == "yes" || lower == "on";
+            if (!set_process_env_value(key.c_str(), enabled ? "1" : "0")) continue;
+            config_.engine.rpc_enabled = enabled;
+            engine_service_->set_rpc_config(config_.engine.rpc_enabled,
+                                            config_.engine.rpc_servers);
+            applied.push_back(key);
+            continue;
+        }
+        if (key == "CPPWORKER_RPC_SERVERS") {
+            if (!set_process_env_value(key.c_str(), value)) continue;
+            std::vector<std::string> servers;
+            std::size_t start = 0;
+            while (start <= value.size()) {
+                const std::size_t comma = value.find(',', start);
+                const std::string item = value.substr(
+                    start, comma == std::string::npos ? std::string::npos
+                                                      : comma - start);
+                const auto item_first = item.find_first_not_of(" \t");
+                const auto item_last = item.find_last_not_of(" \t");
+                if (item_first != std::string::npos) {
+                    servers.push_back(
+                        item.substr(item_first, item_last - item_first + 1));
+                }
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            config_.engine.rpc_servers = std::move(servers);
+            engine_service_->set_rpc_config(config_.engine.rpc_enabled,
+                                            config_.engine.rpc_servers);
+            applied.push_back(key);
+            continue;
         }
         const bool supported =
             key == "CPPWORKER_ENABLE_MTP" ||

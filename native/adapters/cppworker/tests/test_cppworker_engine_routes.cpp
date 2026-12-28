@@ -299,6 +299,32 @@ void test_profile_ignore_defaults(const std::string& model_path,
     adapter.stop();
 }
 
+void test_profile_slot_plan(const std::string& model_path,
+                            const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny_llama":{"batchSize":32,)"
+        R"("slotPlan":{"version":1,"total_ctx":256,)"
+        R"("classes":[{"name":"default","count":1,"ctx":256}]}}},)"
+        R"("total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok,
+                  "profile single-slot slotPlan load");
+    const json loaded = parse_json(response, "profile single-slot slotPlan load");
+    check(loaded.at("applied").at("contextSize") == 256 &&
+              loaded.at("applied").at("parallel") == 1 &&
+              loaded.at("applied").at("batchSize") == 32,
+          "profile single-slot slotPlan must map to contextSize=256/parallel=1");
+    adapter.stop();
+}
+
 void test_profile_lazy_load(const std::string& model_path,
                             const std::string& eos_path) {
     ProfileFakeServer balancer(
@@ -2580,6 +2606,7 @@ int main(int argc, char** argv) {
     test_delete_configured_split_model(model_path, eos_path);
     test_capacity_plan_lease(model_path, eos_path);
     test_profile_sync(model_path, eos_path);
+    test_profile_slot_plan(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);
     test_profile_disabled(model_path, eos_path);
     test_profile_ignore_defaults(model_path, eos_path);

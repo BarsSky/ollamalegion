@@ -295,6 +295,7 @@
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now supports `--native-only` for standalone native checks (including the planned 13.34 run).
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Added route-test coverage for profile single-slot `slotPlan`: fake profile applies `contextSize=256`, `parallel=1`, and preserves `batchSize=32`.
 - Single-slot `slotPlan` from a model profile is now applied as a load default (profile n_ctx/parallel=1 when the request did not set them); multi-slot profile plans remain unsupported.
 - Native load/reload now accept a single-slot `slotPlan` (version 1, one class with `count=1`, 256-aligned ctx/total_ctx) and map it to `n_ctx`/`parallel=1`; invalid or multi-slot plans are rejected explicitly.
 - Native capacity/plan now accounts remote RPC VRAM/RAM from donor `/api/v1/cppworker/rpc-devices` manifests and reported device memory, with remote node counts and layout totals (full memfit remains open).

@@ -6,10 +6,15 @@
 package api
 
 import (
+	"fmt"
 	"time"
 
 	"ollama-loadbalancer/pkg/types"
 )
+
+func newProfileApplyIDR1228() string {
+	return fmt.Sprintf("apply-%d", time.Now().UnixNano())
+}
 
 func profileApplyParamsR1224(p types.LlamaCppModelProfile) map[string]interface{} {
 	out := make(map[string]interface{})

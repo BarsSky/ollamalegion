@@ -95,6 +95,28 @@ func TestR1218_ReloadFallsBackToLoadAndKeepsGateCode(t *testing.T) {
 	}
 }
 
+func TestR1228_ProfileApplyResponseCarriesApplyID(t *testing.T) {
+	resp := modelProfileApplyResponse{
+		Model:   "qwen4",
+		ApplyID: "apply-123",
+		Backends: []modelProfileApplyBackendResult{{
+			BackendID: "b1",
+			Status:    "reloaded",
+		}},
+	}
+	raw, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("marshal apply response: %v", err)
+	}
+	var decoded map[string]interface{}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal apply response: %v", err)
+	}
+	if decoded["applyId"] != "apply-123" {
+		t.Fatalf("applyId = %v, want apply-123; body=%s", decoded["applyId"], raw)
+	}
+}
+
 func TestR1218_ProfileApplyResultsCarryErrorCode(t *testing.T) {
 	result := modelProfileApplyBackendResult{
 		BackendID: "cppworker-gate-test",

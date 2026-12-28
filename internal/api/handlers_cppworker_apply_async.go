@@ -70,7 +70,7 @@ var (
 // submitApplyJob — добавляет job в registry и возвращает его.
 // Вызывается из handleAsyncApply.
 func submitApplyJob(model string, profile types.LlamaCppModelProfile, busy int64, backends []string) *applyJob {
-	applyID := fmt.Sprintf("apply-%d", time.Now().UnixNano())
+	applyID := newProfileApplyIDR1228()
 	job := &applyJob{
 		ApplyID:   applyID,
 		Model:     model,
@@ -356,6 +356,7 @@ func (s *Server) runAsyncApplyJob(job *applyJob, busyBackends []string) {
 		j.Profile = finalProfile
 		j.FinalBody = &modelProfileApplyResponse{
 			Model:    job.Model,
+			ApplyID:  job.ApplyID,
 			Profile:  finalProfile,
 			Backends: results,
 		}

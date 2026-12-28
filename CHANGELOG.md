@@ -1,3 +1,10 @@
+## [Unreleased — R1228: sync apply returns applyId, 2026-12-28]
+
+- Synchronous model-profile apply now generates the same public `applyId` as
+  the async path, returns it in `modelProfileApplyResponse.applyId`, and writes
+  it to the terminal operation history. Both sync and async apply results can
+  therefore be joined to `/api/v1/models/operations.recent` by `applyId`.
+
 ## [Unreleased — R1227: applyId in operation history, 2026-12-28]
 
 - Async profile-apply history records now carry the public `applyId` (the same

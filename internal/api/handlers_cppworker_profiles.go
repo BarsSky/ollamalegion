@@ -102,6 +102,7 @@ func effectiveWindowFor(p *balancer.Proxy, modelName string) profileEffectiveWin
 // modelProfileApplyResponse — результат apply (reload на бэкендах).
 type modelProfileApplyResponse struct {
 	Model    string                           `json:"model"`
+	ApplyID  string                           `json:"applyId,omitempty"`
 	Profile  types.LlamaCppModelProfile       `json:"profile"`
 	Backends []modelProfileApplyBackendResult `json:"backends"`
 }
@@ -612,6 +613,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 	// ответ (клиент видит HTTP 000 и «Apply failed»). Снимаем deadline.
 	extendWriteDeadline(w)
 	applyStartedAt := time.Now()
+	applyID := newProfileApplyIDR1228()
 	log := logger.Get()
 
 	if modelName == "" {
@@ -892,10 +894,11 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 		"contextLength", merged.ContextLength,
 		"pinned", merged.Pinned,
 		"backends", len(results))
-	s.recordProfileApplyHistoryR1224(modelName, "", applyStartedAt, merged, merged, results)
+	s.recordProfileApplyHistoryR1224(modelName, applyID, applyStartedAt, merged, merged, results)
 
 	s.writeJSON(w, http.StatusOK, modelProfileApplyResponse{
 		Model:    modelName,
+		ApplyID:  applyID,
 		Profile:  merged,
 		Backends: results,
 	})

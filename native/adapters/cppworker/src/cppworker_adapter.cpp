@@ -1757,6 +1757,7 @@ json operator_load_json(const EngineOperatorLoadOptions& options) {
         out["moeCacheCpuShare"] = *options.moe_cache_cpu_share;
     }
     if (options.mtp) out["mtp"] = *options.mtp;
+    if (options.mtp_max_draft) out["mtpMaxDraft"] = *options.mtp_max_draft;
     return out;
 }
 
@@ -1811,15 +1812,34 @@ bool read_operator_load_options(const json& body, EngineLoadOptions& options,
                 error = "operatorLoad.mtp must be a boolean";
                 return false;
             }
-            if (value.get<bool>()) {
-                error = "operatorLoad.mtp is not supported by the native worker yet";
+            parsed.mtp = value.get<bool>();
+        } else if (key == "mtpMaxDraft") {
+            if (!value.is_number_integer()) {
+                error = "operatorLoad.mtpMaxDraft must be an integer";
                 return false;
             }
-            parsed.mtp = false;
+            const auto number = value.get<std::int64_t>();
+            if (number < 1 || number > 16 ||
+                number > std::numeric_limits<std::int32_t>::max()) {
+                error = "operatorLoad: mtpMaxDraft must be in [1,16], got " +
+                        std::to_string(number);
+                return false;
+            }
+            parsed.mtp_max_draft = static_cast<std::int32_t>(number);
         } else {
             error = "unsupported operatorLoad field '" + key + "'";
             return false;
         }
+    }
+    if (parsed.mtp_max_draft) {
+        if (!parsed.mtp || !*parsed.mtp) {
+            error = "operatorLoad: mtpMaxDraft requires mtp=true";
+            return false;
+        }
+    }
+    if (parsed.mtp && *parsed.mtp) {
+        error = "operatorLoad.mtp is not supported by the native worker yet";
+        return false;
     }
     options.operator_load = std::move(parsed);
     return true;
@@ -1902,6 +1922,7 @@ void merge_operator_load_options(EngineOperatorLoadOptions& target,
         target.moe_cache_cpu_share = override.moe_cache_cpu_share;
     }
     if (override.mtp) target.mtp = override.mtp;
+    if (override.mtp_max_draft) target.mtp_max_draft = override.mtp_max_draft;
 }
 
 std::string request_header_value(const Request& request, const char* name) {

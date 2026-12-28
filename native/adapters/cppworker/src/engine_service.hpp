@@ -98,6 +98,7 @@ struct EngineOperatorLoadOptions {
     std::optional<std::uint64_t> moe_cache_mib;
     std::optional<double> moe_cache_cpu_share;
     std::optional<bool> mtp;
+    std::optional<std::int32_t> mtp_max_draft;  // R1219: 1..16, mtp=true only
 };
 
 struct EngineLoadOptions {

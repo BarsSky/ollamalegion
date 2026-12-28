@@ -246,6 +246,9 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native operatorLoad now parses and validates R1219 `mtpMaxDraft`
+  (1..16, requires `mtp=true`) with Go-shaped errors; MTP execution remains
+  unsupported.
 - `build-containers.ps1` now derives the image tag from
   `git describe --tags --always` when `-Tag` is omitted instead of silently
   using `latest`; `-Tag` remains for explicit release pins.

@@ -129,9 +129,9 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
   имеет).
 - **R1219 MTP draft depth.** `operatorLoad.mtpMaxDraft` (1..16) допустим
   только при `mtp=true`; Go дефолт — 3. Native MTP пока не реализован
-  (`mtp=true` → 400), поэтому поле должно появиться только вместе с MTP:
-  валидация `mtpMaxDraft` и отображение draft-depth в advice — открытая
-  задача Stage 4.
+  (`mtp=true` → 400). Native уже разбирает и валидирует `mtpMaxDraft`
+  (1..16, только при `mtp=true`) и возвращает Go-совместимые ошибки; реальное
+  применение draft-depth и отображение в advice — открытая задача Stage 4.
 - **R1220 / AGENTS P-9 standard-surface fidelity.** Запрещено терять
   стандартные поля (`reasoning_content`/`thinking`, `refusal`, `annotations`,
   `content`, `tool_calls`) на buffered/direct/stream/non-stream путях;
@@ -172,7 +172,9 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
 - [x] R1252: parity smoke native vs `gpu-r1252` (with tools) PASSED.
 - [ ] R1218: стабильные `code` для operator-load ошибок и effective flags
   snapshot; diagnostics parity.
-- [ ] R1219: `mtpMaxDraft` validation (только вместе с MTP) и operator advice.
+- [x] R1219: native parsing/validation `mtpMaxDraft` (1..16, requires
+  `mtp=true`); route tests cover requires/range/unsupported-MTP. Real MTP
+  execution and advice remain open.
 - [ ] R1220/P-9: единая surface-fidelity матрица direct/buffered/non-stream/
   auto-stream для OpenAI и Ollama, включая tools+reasoning.
 - [x] R1231/R1234: identity-file manifest loader + SHA-256 digest в

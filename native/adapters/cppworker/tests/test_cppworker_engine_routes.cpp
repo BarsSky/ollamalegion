@@ -1606,6 +1606,28 @@ void test_available_engine(const std::string& model_path,
                        {"operatorLoad", json{{"mtp", true}}}},
                   bearer_headers()),
         http::status::bad_request, "operatorLoad mtp", "mtp");
+    expect_error(
+        post_json(router, "/api/models/load-with-params",
+                  json{{"name", "tiny"},
+                       {"operatorLoad", json{{"mtpMaxDraft", 3}}}},
+                  bearer_headers()),
+        http::status::bad_request, "operatorLoad mtpMaxDraft without mtp",
+        "requires mtp=true");
+    expect_error(
+        post_json(router, "/api/models/load-with-params",
+                  json{{"name", "tiny"},
+                       {"operatorLoad",
+                        json{{"mtp", true}, {"mtpMaxDraft", 17}}}},
+                  bearer_headers()),
+        http::status::bad_request, "operatorLoad mtpMaxDraft range",
+        "must be in [1,16]");
+    expect_error(
+        post_json(router, "/api/models/load-with-params",
+                  json{{"name", "tiny"},
+                       {"operatorLoad",
+                        json{{"mtp", true}, {"mtpMaxDraft", 3}}}},
+                  bearer_headers()),
+        http::status::bad_request, "operatorLoad mtp draft", "mtp");
 
     response = post_json(router, "/api/models/load-with-params",
                          json{{"name", "tiny"}, {"slotPlan", json::object()}},

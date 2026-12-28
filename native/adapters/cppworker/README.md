@@ -2004,7 +2004,8 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 Known differences from the Go worker in this increment:
 
 - only the seventy-seven method/path routes above exist; the Go middleware stack
-  (CORS, access logging, recover, request IDs, error-response wrapping),
+  (access logging, error-response wrapping) remains incomplete; CORS, request
+  IDs and handler-exception recovery are implemented in the common runtime,
   `/load` and the other Go handlers
   are absent;
 - no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the

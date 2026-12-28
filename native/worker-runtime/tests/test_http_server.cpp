@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,6 +31,9 @@ using ol::worker_runtime::Response;
 }
 
 Response handler(const Request& request) {
+    if (request.target() == "/throw") {
+        throw std::runtime_error("intentional handler failure");
+    }
     if (request.target() == "/fixed") {
         Response response{http::status::ok, 11};
         response.set(http::field::content_type, "text/plain");
@@ -122,6 +126,14 @@ int main() {
     const Response missing = client_request(port, http::verb::get, "/missing");
     if (missing.result() != http::status::not_found) {
         fail("GET /missing did not return 404");
+    }
+    const Response thrown = client_request(port, http::verb::get, "/throw");
+    if (thrown.result() != http::status::internal_server_error) {
+        fail("throwing handler did not return 500");
+    }
+    const Response after_throw = client_request(port, http::verb::get, "/health");
+    if (after_throw.result() != http::status::ok) {
+        fail("server did not survive a throwing handler");
     }
 
     const Response head = client_request(port, http::verb::head, "/fixed");

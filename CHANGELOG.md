@@ -294,6 +294,7 @@
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Common HTTP runtime now catches handler/async-start exceptions and returns `500` without killing the session/server; worker-runtime test covers a throwing route.
 - Added a truthful no-op `/api/v1/cppworker/reset-reload-counter` endpoint (`resetCount:0`).
 - Added `/load` as the `/api/models/load` alias and a truthful disabled `/api/v1/cppworker/crash-evidence` endpoint.
 - `/api/chat` and `/v1/chat/completions` now accept explicit `reasoning_budget` (`-1` disabled, `0` close immediately); it overrides the env fallback and triggers MTP→normal fallback.

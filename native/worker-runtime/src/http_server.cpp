@@ -176,7 +176,14 @@ private:
             return;
         }
 
-        DispatchResult result = dispatcher_(request);
+        DispatchResult result;
+        try {
+            result = dispatcher_(request);
+        } catch (...) {
+            send_error(http::status::internal_server_error,
+                       "internal server error");
+            return;
+        }
         if (auto* response = std::get_if<Response>(&result)) {
             response->version(request_version_);
             response->keep_alive(request_keep_alive_ && !is_draining());
@@ -201,21 +208,27 @@ private:
             if (async->cancel) {
                 watch_disconnect(async->cancel);
             }
-            async->start([self, replied](Response response) {
-                if (replied->exchange(true)) {
-                    return;
-                }
-                asio::post(
-                    self->socket_.get_executor(),
-                    [self, response = std::move(response)]() mutable {
-                        response.version(self->request_version_);
-                        response.keep_alive(self->request_keep_alive_ &&
-                                            !self->is_draining());
-                        ensure_request_id_header(response, self->request_id_);
-                        response.prepare_payload();
-                        self->send(std::move(response));
-                    });
-            });
+            try {
+                async->start([self, replied](Response response) {
+                    if (replied->exchange(true)) {
+                        return;
+                    }
+                    asio::post(
+                        self->socket_.get_executor(),
+                        [self, response = std::move(response)]() mutable {
+                            response.version(self->request_version_);
+                            response.keep_alive(self->request_keep_alive_ &&
+                                                !self->is_draining());
+                            ensure_request_id_header(response, self->request_id_);
+                            response.prepare_payload();
+                            self->send(std::move(response));
+                        });
+                });
+            } catch (...) {
+                send_error(http::status::internal_server_error,
+                           "internal server error");
+                return;
+            }
             return;
         }
         begin_stream(std::move(std::get<StreamResponse>(result)));

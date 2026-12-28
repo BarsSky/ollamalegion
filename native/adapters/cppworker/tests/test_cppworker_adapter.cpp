@@ -650,6 +650,48 @@ void test_config_state_and_direct_routes() {
           "build_date and build_service only");
 }
 
+void test_config_reload() {
+    const std::filesystem::path env_file =
+        std::filesystem::temp_directory_path() /
+        ("cppworker-reload-test-" + std::to_string(std::time(nullptr)) + ".env");
+    {
+        std::ofstream output(env_file, std::ios::binary | std::ios::trunc);
+        output << "\xEF\xBB\xBF" "CPPWORKER_MAX_N_CTX=128\n";
+        output << "CPPWORKER_TOOLS_THINKING=off\n";
+    }
+    CppWorkerConfig config;
+    config.api_token = kTestToken;
+    config.env_file = env_file.string();
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Request request = authenticated_request(http::verb::post,
+                                            "/api/v1/cppworker/config/reload");
+    const Response response = router.handle(request);
+    check(response.result() == http::status::ok,
+          "POST config/reload must return 200");
+    const json body = parse_json(response, "POST config/reload");
+    check(body.at("applied").size() == 2,
+          "config/reload must apply both supported env keys (BOM-safe)");
+    const json flags = parse_json(
+        router.handle(authenticated_request(http::verb::get,
+                                            "/api/v1/cppworker/flags")),
+        "flags after config/reload");
+    check(flags.at("effective").at("max_n_ctx") == 128 &&
+              flags.at("effective").at("env_effective").at(
+                  "CPPWORKER_TOOLS_THINKING") == "off",
+          "config/reload must update effective runtime gates");
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_MAX_N_CTX", "");
+    _putenv_s("CPPWORKER_TOOLS_THINKING", "");
+#else
+    unsetenv("CPPWORKER_MAX_N_CTX");
+    unsetenv("CPPWORKER_TOOLS_THINKING");
+#endif
+    std::error_code remove_error;
+    std::filesystem::remove(env_file, remove_error);
+}
+
 void test_runtime_http() {
     CppWorkerConfig config;
     config.build_identity = full_identity();
@@ -1201,6 +1243,7 @@ void test_identity_file_loader() {
 
 int main() {
     test_config_state_and_direct_routes();
+    test_config_reload();
     test_runtime_http();
     test_special_token_filter();
     test_fallback_tool_calls();

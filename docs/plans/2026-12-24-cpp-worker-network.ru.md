@@ -1176,6 +1176,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: latest Vulkan после config reload повторно проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после config/reload/env-file CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: adapter-тест config/reload (BOM env-file, MAX_N_CTX/toolsThinking) — passed.
 - 2026-12-29: handoff-снимок в native README: CPU/CUDA/Vulkan 8/8, r1252 parity,
   13.34 CPU/Vulkan smoke, RPC D-drive layout, slotPlan/MTP/HF/config subset;
   открытые пункты перечислены.

@@ -304,6 +304,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after RPC env-file reload and runtime RPC config changes passed CTest 8/8 each.
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_ENABLE` and `CPPWORKER_RPC_SERVERS` to future loads.
 - `config/update` now accepts `rpcEnabled`/`rpcServers`; the change updates future RPC model loads without touching a loaded model; capacity/plan reflects the new config.
+- Added adapter test for BOM-safe env-file `config/reload` (`MAX_N_CTX`/`TOOLS_THINKING`).
 - Added `--env-file`/`CPPWORKER_ENV_FILE` and `POST /api/v1/cppworker/config/reload` for supported runtime gates (BOM-safe parser; 404 when no file); route count is now 80.
 - Added `CPPWORKER_MAX_N_PREDICT` / `config/update.maxNPredict` output-budget cap (default 16384, clamped for generate/chat/OpenAI); live tiny request 10 capped to eval_count=1.
 - Added `CPPWORKER_MAX_N_CTX` / `config/update.maxNCtx` runtime load-window cap (per-sequence cap × parallel); live tiny load with request 512 was capped to 128.

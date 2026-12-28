@@ -2179,13 +2179,28 @@
       else if (status === 'complete' || status === 'completed') badgeClass = 'badge-green';
       else if (status === 'error' || status === 'failed') badgeClass = 'badge-red';
 
+      // R1232: active operations carry worker progress (R1229); terminal
+      // history carries the last snapshot (R1230). Keep it compact under the
+      // status badge; the error detail stays in the title.
+      var progress = op.progress && typeof op.progress === 'object' ? op.progress : null;
+      var progressBits = [];
+      if (progress) {
+        if (progress.state) progressBits.push(String(progress.state));
+        if (progress.elapsedMs) progressBits.push(MA.fmtDur(progress.elapsedMs));
+      }
+      var progressTitle = progress && progress.error ? String(progress.error) : '';
+      var progressHtml = progressBits.length
+        ? '<div style="font-size:var(--font-size-xs);color:var(--text-secondary);margin-top:2px"'
+          + (progressTitle ? ' title="' + MA.esc(progressTitle) + '"' : '') + '>'
+          + MA.esc(progressBits.join(' · ')) + '</div>'
+        : '';
       return '<tr>' +
         '<td><span class="badge badge-purple">' + MA.esc(opType) + '</span></td>' +
         '<td><strong>' + MA.esc(modelName) + '</strong></td>' +
         '<td>' + MA.esc(backendId) + '</td>' +
         '<td class="col-right" style="font-size:var(--font-size-xs)">' + startedAt + '</td>' +
         '<td class="col-right" style="font-size:var(--font-size-xs)">' + duration + '</td>' +
-        '<td><span class="badge ' + badgeClass + '">' + MA.esc(status) + '</span></td>' +
+        '<td><span class="badge ' + badgeClass + '">' + MA.esc(status) + '</span>' + progressHtml + '</td>' +
         '</tr>';
     }).join('');
   }

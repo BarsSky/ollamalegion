@@ -1,3 +1,9 @@
+## [Unreleased — R1232: monitor shows model-operation progress, 2026-12-28]
+
+- The Monitor model-operations table now renders worker progress under the
+  status badge (state and elapsed time; loading error in the tooltip), using
+  R1229 active progress and R1230 terminal snapshots.
+
 ## [Unreleased — R1231: identity-file digest in diagnostics, 2026-12-28]
 
 - `services.balancer` and `services.webui` now expose `identity_digest`

@@ -238,7 +238,11 @@ reasoning-сессии. Включение MTP без изменения reasoni
 
 - [x] Per-session поля в `BatchedScheduler`/snapshot: queueWait,
       prefillDone, generated, lastTokenAt, batch size, phase.
-- [ ] Monitor: queued vs active vs client_write; slot class/seq.
+- [ ] Monitor: queued vs active vs client_write; slot class/seq. R1232:
+      таблица model operations показывает worker-state/elapsed из `progress`
+      (активные R1229 и terminal R1230); active-calls уже отдаёт phase/slot.
+      Отдельная колонка worker prefill/decode для batched-session остаётся
+      открытой.
 - [x] Docs: how to read; Qwen4 target: 2 Cline 80k → 2 agent slots,
       OpenWebUI 12k → chat slots; MTP vs reasoning policy; measured
       prefill/decode before changing slotPlan.
@@ -395,6 +399,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1229 active progress: targeted `TestR1229` и полный `internal/balancer` (399 с) — pass; active operation отдаёт `progress` из poller-кэша (state/elapsedMs/error).
 - R1230 terminal progress: targeted `TestR1230` и полный `internal/balancer` (399 с) — pass; terminal-запись сохраняет последний progress-снимок; apply-progress и live-замеры остаются открытыми.
 - R1231 identity digest: `TestR715_SummaryWebUIFromIdentityFile` (расширен) и полный `internal/api` (100 с) — pass; `services.balancer`/`services.webui` содержат `identity_digest` файла.
+- R1232 monitor model-operation progress: `node --check webui/js/monitor/ui-renderer.js` — pass; таблица показывает worker state/elapsed и error в title; отдельная batched prefill/decode колонка не добавлялась.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

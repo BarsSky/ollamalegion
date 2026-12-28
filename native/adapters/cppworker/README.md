@@ -1250,6 +1250,10 @@ Service semantics:
   defaults and lazy generation auto-load, and `/api/models/effective` exposes
   the cached `profile`; there are no profile override/apply APIs or
   SWA/indexer-aware KV plan.
+- **MTP helper bootstrap.** The Go `c/bridge/csrc/mtp_helper.cpp` is now
+  compiled into the native engine target with a portable abort-flag read for
+  MSVC; MTP context creation/generation is not wired into the native request
+  path yet (operatorLoad MTP stays disabled).
 - **enableReasoning.** `enableReasoning` is accepted on load/reload/profile and
   stored/echoed in `applied`, the cached profile and runtime loaded-model view.
   For `/api/chat` and `/v1/chat/completions` it is the default reasoning mode

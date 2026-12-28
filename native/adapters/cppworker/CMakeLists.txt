@@ -155,9 +155,15 @@ if(OL_CPPWORKER_ENABLE_LLAMA)
     # Stage 1 native engine library. It is built only when the direct llama.cpp
     # integration is enabled and is linked into the adapter's owned single-model
     # service (Stage 1b); there is still no scheduler or implicit model load.
-    add_library(ol_cppworker_llama_engine STATIC src/llama_engine.cpp)
+    add_library(ol_cppworker_llama_engine STATIC
+        src/llama_engine.cpp
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../c/bridge/csrc/mtp_helper.cpp"
+    )
     target_include_directories(ol_cppworker_llama_engine PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_include_directories(ol_cppworker_llama_engine PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../c/bridge"
     )
     target_link_libraries(ol_cppworker_llama_engine PRIVATE llama llama-common)
     target_compile_features(ol_cppworker_llama_engine PRIVATE cxx_std_17)

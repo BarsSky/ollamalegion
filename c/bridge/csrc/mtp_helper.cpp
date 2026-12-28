@@ -47,6 +47,14 @@ struct bridge_mtp_handle {
     std::atomic<uint64_t> stat_generated{0};
 };
 
+static int32_t mtp_abort_flag_load(const int32_t* flag) {
+#if defined(_MSC_VER)
+    return *reinterpret_cast<const volatile int32_t*>(flag);
+#else
+    return __atomic_load_n(flag, __ATOMIC_RELAXED);
+#endif
+}
+
 static void mtp_set_error(char** error_msg, const char* msg) {
     if (error_msg != nullptr) {
         *error_msg = strdup(msg != nullptr ? msg : "MTP helper error");
@@ -817,7 +825,7 @@ extern "C" int bridge_mtp_generate(
     // verification batch; MTP needs target nextn embeddings for all others.
     const size_t n_prompt_all = inp.size();
     for (size_t off = 0; off + 1 < n_prompt_all; ) {
-        if (abort_flag != nullptr && __atomic_load_n(abort_flag, __ATOMIC_RELAXED) != 0) {
+        if (abort_flag != nullptr && mtp_abort_flag_load(abort_flag) != 0) {
             mtp_set_error(error_msg, "aborted");
             return BRIDGE_ERR_ABORTED;
         }
@@ -853,7 +861,7 @@ extern "C" int bridge_mtp_generate(
     int rc = BRIDGE_OK;
 
     while (!has_eos && !out.stopped && generated < n_predict && rc == BRIDGE_OK) {
-        if (abort_flag != nullptr && __atomic_load_n(abort_flag, __ATOMIC_RELAXED) != 0) {
+        if (abort_flag != nullptr && mtp_abort_flag_load(abort_flag) != 0) {
             mtp_set_error(error_msg, "aborted");
             rc = BRIDGE_ERR_ABORTED;
             break;

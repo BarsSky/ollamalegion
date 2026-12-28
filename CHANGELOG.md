@@ -63,6 +63,7 @@
 - Export auth/path tests now cover `401` and out-of-`models_dir` `403`.
 - R1118 plan top status matches the current Stage 2b+ feature set and local test state.
 - Architecture RU/EN status synced for streaming last-prompt.
+- Final local sweep after embedding/last-prompt tests is green.
 - Last-prompt test expansion verified by full MinGW/MSVC/CUDA/Vulkan/runtime sweep.
 - README summary updated to the current Stage 2b+ feature set and remaining gaps.
 - Post-streaming full local test sweep green (MinGW/MSVC/runtime/CUDA/Vulkan/docs).

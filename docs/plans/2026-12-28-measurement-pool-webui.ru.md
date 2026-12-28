@@ -1,7 +1,8 @@
 # Пул замеров в WebUI Tests и остатки r1241
 
 **Дата:** 2026-12-28  
-**Статус:** в работе (goal-fdd600d5).  
+**Статус:** в работе (goal-fdd600d5); R1250 — measurement API + WebUI pool реализованы.  
+**Коммит R1250:** `c9e476e3`.  
 **Связанные планы:** [остатки](2026-12-28-stand-remnants.ru.md),
 [R1218+](2026-12-28-request-identity-load-state.ru.md).
 

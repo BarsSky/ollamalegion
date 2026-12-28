@@ -617,7 +617,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Read-only runtime config: `GET /api/v1/cppworker/config` returns the
   native config subset + model names + uptime (no token); GET
   `/api/v1/cppworker/config/runtime` returns loaded-model options/geometry;
-  route test covers both. `config/update` and `config/reload` remain absent.
+  route test covers both. `config/update` and env-file `config/reload` were
+  later added; full Go config-file/defaults persistence/reload remains absent.
 - [x] Ollama `format`: `/api/chat` and `/api/generate` accept `"json"` or a
   JSON schema and attach it as grammar; route tests constrain tiny output to
   `true`. No prompt-side JSON instruction/fence stripping.
@@ -1015,7 +1016,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   through the alias, and `/api/models/files` exposes `aliases`/`aliasCount`.
   Route test with a temporary copied GGUF + alias sidecar covers tags, load,
   show and files; `/api/create` and refresh-time rescan were later added;
-  copy/delete remain absent.
+  copy/delete were also added later.
 - [x] Model card surface: `GET /api/model?name=` returns a loaded model card
   (same geometry as `/api/models`, GGUF `capabilities` and Go-shaped
   `loadCapabilities`); `/api/models` and `/api/models/files` also carry

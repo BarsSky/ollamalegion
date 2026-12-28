@@ -958,6 +958,7 @@ EngineOperationResult EngineService::load(
     }};
 
     LlamaEngineConfig engine_config;
+    engine_config.mtp_auto = true;
     engine_config.load_cancel = load_cancel;
     engine_config.load_progress_pct = load_progress_pct;
     engine_config.model_path = normalize_split_model_path(model->path);
@@ -1008,10 +1009,13 @@ EngineOperationResult EngineService::load(
             engine_config.moe_cache_cpu_share = static_cast<float>(
                 *operator_load.moe_cache_cpu_share);
         }
-        if (operator_load.mtp && *operator_load.mtp) {
-            engine_config.mtp_enabled = true;
-            engine_config.mtp_max_draft =
-                operator_load.mtp_max_draft.value_or(3);
+        if (operator_load.mtp.has_value()) {
+            engine_config.mtp_enabled = *operator_load.mtp;
+            engine_config.mtp_auto = false;
+            if (*operator_load.mtp) {
+                engine_config.mtp_max_draft =
+                    operator_load.mtp_max_draft.value_or(3);
+            }
         }
     }
 

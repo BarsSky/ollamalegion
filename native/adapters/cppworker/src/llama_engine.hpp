@@ -55,6 +55,7 @@ struct LlamaEngineConfig {
     std::vector<float> tensor_split;
     std::int32_t split_mode = -1;
     bool mtp_enabled = false;
+    bool mtp_auto = true;
     std::int32_t mtp_max_draft = 3;
 
     // Context parameters. n_ctx == 0 uses the model's training context.

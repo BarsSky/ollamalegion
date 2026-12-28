@@ -1104,10 +1104,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [ ] MTP: single-sequence native helper + opt-in load/generation через
   `operatorLoad.mtp` реализованы (Qwen4 smoke), cumulative `mtp_stats`
   отдаётся в карточках загруженных MTP-моделей; остаются parallel MTP
-  default-on/opt-out, per-seq verify/rollback, memory reserve
-  (R1155/R1166/R1195) и сверка с R1115 Appendix A; reasoning-budget с
-  явным `reasoning_budget` (chat/OpenAI chat) + env fallback MTP→normal
-  реализован.
+  per-seq verify/rollback, memory reserve (R1155/R1166/R1195) и сверка с
+  R1115 Appendix A; single-sequence default-on/opt-out (env gate + explicit
+  `operatorLoad.mtp=false`) и reasoning-budget с явным `reasoning_budget`
+  (chat/OpenAI chat) + env fallback MTP→normal реализованы; parallel MTP open.
 - [ ] Backend exclusion — не локальный disabled-фильтр воркера: сохранять
   evidence для balancer-owned observed/eligible/reserved и drain; R1196–R1217.
 - [ ] Тесты смешанных/failed backend-составов и disabled/drain.

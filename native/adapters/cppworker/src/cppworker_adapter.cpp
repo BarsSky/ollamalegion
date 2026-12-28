@@ -7173,12 +7173,14 @@ void append_split_fields(json& item, const EngineLoadOptions& options) {
 
 void append_operator_load_fields(json& item, EngineService& engine_service) {
     const EngineLoadOptions loaded = engine_service.loaded_load_options();
-    if (!loaded.operator_load) return;
-    const json operator_json = operator_load_json(*loaded.operator_load);
-    if (operator_json.empty()) return;
-    item["operator_load"] = operator_json;
-    item["operator_load_planned"] = operator_json;
-    item["operator_load_applied"] = operator_json;
+    if (loaded.operator_load) {
+        const json operator_json = operator_load_json(*loaded.operator_load);
+        if (!operator_json.empty()) {
+            item["operator_load"] = operator_json;
+            item["operator_load_planned"] = operator_json;
+            item["operator_load_applied"] = operator_json;
+        }
+    }
     const EngineMtpStats mtp = engine_service.mtp_stats();
     if (mtp.active) {
         item["mtp_stats"] = json{

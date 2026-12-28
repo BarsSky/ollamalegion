@@ -1268,8 +1268,9 @@ Service semantics:
   SWA/indexer-aware KV plan.
 - **MTP.** The Go `c/bridge/csrc/mtp_helper.cpp` is compiled into the native
   engine target. MTP requires `CPPWORKER_ENABLE_MTP=1` (Go default: disabled);
-  with that gate enabled, `operatorLoad.mtp=true` on MTP-capable models creates the
-  draft/MTP context and generation uses the helper (sampling/grammar/stop
+  with that gate enabled, MTP-capable models auto-enable the draft/MTP context
+  by default (`operatorLoad.mtp=false` opts out; explicit `true` also works) and
+  generation uses the helper (sampling/grammar/stop
   controls with fallback for unsupported sampler options); single sequence
   only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
   generated token. Loaded MTP models expose cumulative `mtp_stats`
@@ -1277,7 +1278,8 @@ Service semantics:
   `reasoning_budget` on `/api/chat` and `/v1/chat/completions`, or env-driven
   `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET`, forces MTP
   requests onto the normal path, where the reasoning-budget controller forces
-  the closing marker; parallel/default-on MTP and memory reserve remain open.
+  the closing marker; single-sequence default-on/opt-out is implemented,
+  parallel MTP and memory reserve remain open.
 - **enableReasoning.** `enableReasoning` is accepted on load/reload/profile and
   stored/echoed in `applied`, the cached profile and runtime loaded-model view.
   For `/api/chat` and `/v1/chat/completions` it is the default reasoning mode

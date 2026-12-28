@@ -280,6 +280,17 @@ bool engine_reasoning_open_pair(std::string_view text, std::string& open,
     return true;
 }
 
+bool engine_mtp_gate_enabled() {
+    const char* env = std::getenv("CPPWORKER_ENABLE_MTP");
+    if (env == nullptr) return false;
+    std::string value = env;
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char ch) {
+                       return static_cast<char>(std::tolower(ch));
+                   });
+    return value == "1" || value == "true";
+}
+
 std::string engine_reasoning_budget_message() {
     const char* raw = std::getenv("CPPWORKER_REASONING_BUDGET_MESSAGE");
     const std::string value = raw != nullptr ? raw : "";
@@ -572,9 +583,11 @@ bool LlamaEngine::load(std::string& error) {
         llama_numa_init(*config_.numa ? GGML_NUMA_STRATEGY_DISTRIBUTE
                                       : GGML_NUMA_STRATEGY_DISABLED);
     }
+    const bool auto_mtp = config_.mtp_auto && !config_.mtp_enabled &&
+                          config_.n_seq_max == 1 && engine_mtp_gate_enabled();
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = config_.n_gpu_layers;
-    model_params.load_mtp = config_.mtp_enabled;
+    model_params.load_mtp = config_.mtp_enabled || auto_mtp;
     model_params.load_mode =
         static_cast<llama_load_mode>(config_.load_mode);
     if (config_.use_mmap.has_value()) {
@@ -630,18 +643,6 @@ bool LlamaEngine::load(std::string& error) {
     context_params.n_batch = config_.n_batch;
     context_params.n_ubatch = config_.n_ubatch;
     context_params.n_seq_max = config_.n_seq_max;
-    if (config_.mtp_enabled) {
-        const std::int32_t draft =
-            config_.mtp_max_draft > 0 ? config_.mtp_max_draft : 3;
-        context_params.n_outputs_max =
-            std::max(context_params.n_outputs_max, context_params.n_batch);
-        context_params.n_outputs_max_per_seq =
-            std::max(context_params.n_outputs_max_per_seq,
-                     static_cast<std::uint32_t>(draft + 1));
-        context_params.n_rs_seq =
-            std::max(context_params.n_rs_seq,
-                     static_cast<std::uint32_t>(draft));
-    }
     context_params.moe_cache_size = config_.moe_cache_size_bytes;
     context_params.moe_cache_cpu_share = config_.moe_cache_cpu_share;
     if (config_.n_threads > 0) {
@@ -695,6 +696,21 @@ bool LlamaEngine::load(std::string& error) {
         return false;
     }
 
+    const bool mtp_active =
+        config_.mtp_enabled ||
+        (auto_mtp && llama_model_n_layer_nextn(model) > 0);
+    if (mtp_active) {
+        const std::int32_t draft =
+            config_.mtp_max_draft > 0 ? config_.mtp_max_draft : 3;
+        context_params.n_outputs_max =
+            std::max(context_params.n_outputs_max, context_params.n_batch);
+        context_params.n_outputs_max_per_seq =
+            std::max(context_params.n_outputs_max_per_seq,
+                     static_cast<std::uint32_t>(draft + 1));
+        context_params.n_rs_seq =
+            std::max(context_params.n_rs_seq,
+                     static_cast<std::uint32_t>(draft));
+    }
     llama_context* context = llama_init_from_model(model, context_params);
     if (context == nullptr) {
         llama_model_free(model);
@@ -752,7 +768,7 @@ bool LlamaEngine::load(std::string& error) {
         metadata.model_description = description;
     }
 
-    if (config_.mtp_enabled) {
+    if (mtp_active) {
         const std::int32_t draft =
             config_.mtp_max_draft > 0 ? config_.mtp_max_draft : 3;
         char* mtp_error = nullptr;

@@ -548,6 +548,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Empty last-prompt test: before any inference the debug endpoint returns
+  404 with an error body.
 - [x] Non-stream Ollama chat last-prompt: `/api/chat` non-stream test checks
   assistant message and last-prompt endpoint/model/status.
 - [x] Non-stream completions last-prompt: `/v1/completions` non-stream test

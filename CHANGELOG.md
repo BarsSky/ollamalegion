@@ -66,6 +66,7 @@
 - Last-prompt test expansion verified by full MinGW/MSVC/CUDA/Vulkan/runtime sweep.
 - README summary updated to the current Stage 2b+ feature set and remaining gaps.
 - Post-streaming full local test sweep green (MinGW/MSVC/runtime/CUDA/Vulkan/docs).
+- Async test now covers the empty last-prompt 404 path.
 - Async test now covers non-stream Ollama chat last-prompt recording.
 - Async test now covers non-stream `/v1/completions` last-prompt recording.
 - Async test now covers non-stream OpenAI chat last-prompt recording.

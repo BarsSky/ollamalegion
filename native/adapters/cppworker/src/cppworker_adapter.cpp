@@ -4621,6 +4621,10 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
         http_status = profile_status;
         return false;
     }
+    if (!check_mtp_draft_reserve(model, "", options, error)) {
+        http_status = static_cast<int>(http::status::service_unavailable);
+        return false;
+    }
     const EngineOperationResult loaded = engine_service_->load(model, "", options);
     if (loaded.status != EngineServiceStatus::ok) {
         http_status = static_cast<int>(engine_status_to_http(loaded.status));
@@ -9485,6 +9489,38 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
     return true;
 }
 
+bool CppWorkerAdapter::check_mtp_draft_reserve(
+    const std::string& name, const std::string& path,
+    const EngineLoadOptions& options, std::string& error) const {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    if (!native_mtp_feature_enabled()) return true;
+    GgufCapabilities caps;
+    if (!find_model_capabilities(*engine_service_, name, path, caps)) {
+        return true;
+    }
+    if (caps.nextn_predict_layers <= 0) return true;
+    if (options.n_seq_max.value_or(config_.engine.n_seq_max) != 1) return true;
+    bool mtp = true;
+    if (options.operator_load && options.operator_load->mtp.has_value()) {
+        mtp = *options.operator_load->mtp;
+    }
+    if (!mtp) return true;
+    constexpr std::uint64_t kReserve = 256ull * 1024ull * 1024ull;
+    const std::uint64_t ram = detect_free_ram_bytes();
+    const std::uint64_t vram = detect_free_vram_bytes();
+    if ((ram != 0 && ram < kReserve) ||
+        (vram != 0 && vram < kReserve)) {
+        error = "MTP draft reserve requires at least 256 MiB free RAM and VRAM";
+        return false;
+    }
+#endif
+    (void)name;
+    (void)path;
+    (void)options;
+    (void)error;
+    return true;
+}
+
 AsyncResponse CppWorkerAdapter::make_async_model_operation(
     Request request,
     std::function<Response(const Request&)> operation) {
@@ -9636,6 +9672,9 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
             return error_response(static_cast<http::status>(profile_status),
                                   error);
         }
+    }
+    if (!check_mtp_draft_reserve(name, path, options, error)) {
+        return error_response(http::status::service_unavailable, error);
     }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (options.operator_load) {
@@ -10059,6 +10098,9 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
                                   error);
         }
     }
+    if (!check_mtp_draft_reserve(name, "", requested, error)) {
+        return error_response(http::status::service_unavailable, error);
+    }
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
@@ -10254,6 +10296,9 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
             return error_response(static_cast<http::status>(profile_status),
                                   error);
         }
+    }
+    if (!check_mtp_draft_reserve(name, path, options, error)) {
+        return error_response(http::status::service_unavailable, error);
     }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (options.operator_load) {

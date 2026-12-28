@@ -37,8 +37,8 @@ the native port must eventually preserve:
   `/api/v1/cppworker/operator-load/advice`; never inference-body control;
 - MTP target/draft helper: native supports single-sequence default-on/opt-out
   (`CPPWORKER_ENABLE_MTP` + `operatorLoad.mtp=false`), `mtp_stats`, advisor
-  draft reserve and env reasoning-budget fallback; parallel MTP and per-seq
-  verify/rollback remain;
+  draft reserve, pre-load 256 MiB free RAM/VRAM guard and env reasoning-budget
+  fallback; parallel MTP and per-seq verify/rollback remain;
 - RPC build/client registration exists (`--rpc-enable --rpc-servers`, TCP peer
   probe, RPC devices used during model load, capacity/plan `rpc_ready`/
   `rpc_servers`/`rpc_excluded` from TCP probes plus donor build/proto gate),
@@ -1297,7 +1297,9 @@ Service semantics:
   only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
   generated token. Loaded MTP models expose cumulative `mtp_stats`
   (`active`/`requests`/`drafted`/`accepted`/`generated`). Operator-load advice
-  adds a 256 MiB VRAM/RAM draft reserve for single-sequence MTP fit estimates.
+  adds a 256 MiB VRAM/RAM draft reserve for single-sequence MTP fit estimates,
+  and load paths reject active MTP when local free RAM or VRAM is below that
+  reserve (pre-load guard, not full memfit).
   Explicit
   `reasoning_budget` on `/api/chat` and `/v1/chat/completions`, or env-driven
   `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET`, forces MTP

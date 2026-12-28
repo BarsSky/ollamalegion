@@ -284,6 +284,10 @@ private:
                                 EngineLoadOptions& options,
                                 int& status_code,
                                 std::string& error);
+    bool check_mtp_draft_reserve(const std::string& name,
+                                 const std::string& path,
+                                 const EngineLoadOptions& options,
+                                 std::string& error) const;
     bool consume_capacity_plan(const std::string& plan_id,
                                const std::string& model,
                                int& status_code,

@@ -173,7 +173,8 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
 - [x] R1252: parity smoke native vs `gpu-r1252` (with tools) PASSED.
 - [x] R1218: стабильные `code` для operator-load ошибок
   (`operator_gate_disabled`/`operator_load_invalid`) + route tests.
-- [ ] R1218: effective flags snapshot и diagnostics parity.
+- [x] R1218: `/api/v1/cppworker/flags` snapshot (env/effective gates/models/version)
+  + stable operator error codes; diagnostics bundle parity remains open.
 - [x] R1219: native parsing/validation `mtpMaxDraft` (1..16, requires
   `mtp=true`); route tests cover requires/range/unsupported-MTP. Real MTP
   execution and advice remain open.
@@ -681,7 +682,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW 4/4 also remained green.
 - [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
   updated from the outdated "no full lifecycle/profiles" wording to the current
-  62-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  63-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
   remaining MTP/RPC/slots/import/HF and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).

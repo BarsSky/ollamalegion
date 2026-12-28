@@ -31,6 +31,8 @@ extern "C" {
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -1242,6 +1244,61 @@ bool parse_http_date_value(const std::string& text, std::time_t& out) {
 
 std::string utc_timestamp_offset(std::time_t offset_seconds) {
     return utc_timestamp_value(std::time(nullptr) + offset_seconds);
+}
+
+bool env_has_prefix(const std::string& name,
+                     const std::vector<std::string>& prefixes) {
+    for (const std::string& prefix : prefixes) {
+        if (name.rfind(prefix, 0) == 0) return true;
+    }
+    return false;
+}
+
+bool env_name_is_secret(const std::string& name) {
+    std::string upper = name;
+    std::transform(upper.begin(), upper.end(), upper.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    static const char* markers[] = {"TOKEN", "SECRET", "PASSWORD", "PASSWD",
+                                    "API_KEY", "APIKEY", "PRIVATE_KEY"};
+    for (const char* marker : markers) {
+        if (upper.find(marker) != std::string::npos) return true;
+    }
+    return false;
+}
+
+json env_snapshot_json(std::size_t* count) {
+    static const std::vector<std::string> prefixes = {
+        "CPPWORKER_", "LLAMA_", "GGML_", "CUDA_", "HF_",
+        "APP_", "GIT_", "BUILD_", "BALANCER_"};
+    std::map<std::string, std::string> selected;
+    auto add = [&](const char* entry) {
+        if (entry == nullptr || *entry == '\0') return;
+        const std::string text(entry);
+        const std::size_t eq = text.find('=');
+        if (eq == std::string::npos || eq == 0) return;
+        const std::string name = text.substr(0, eq);
+        if (!env_has_prefix(name, prefixes)) return;
+        const std::string value = text.substr(eq + 1);
+        if (env_name_is_secret(name)) {
+            selected[name] = "<redacted len=" + std::to_string(value.size()) + ">";
+        } else {
+            selected[name] = value;
+        }
+    };
+#if defined(_WIN32)
+    LPCH block = GetEnvironmentStringsA();
+    if (block != nullptr) {
+        for (const char* p = block; *p != '\0'; p += std::strlen(p) + 1) add(p);
+        FreeEnvironmentStringsA(block);
+    }
+#else
+    extern char** environ;
+    for (char** p = environ; p != nullptr && *p != nullptr; ++p) add(*p);
+#endif
+    if (count != nullptr) *count = selected.size();
+    json out = json::object();
+    for (const auto& item : selected) out[item.first] = item.second;
+    return out;
 }
 
 std::string utc_timestamp() {
@@ -3644,6 +3701,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                [this](const Request& request) {
                    return handle_runtime_config_loaded(request);
                });
+    router.get("/api/v1/cppworker/flags",
+               auth.wrap([this](const Request& request) {
+                   return handle_flags(request);
+               }));
     router.get("/api/v1/cppworker/operator-load/advice",
                [this](const Request& request) {
                    return handle_operator_load_advice(request);
@@ -7117,6 +7178,98 @@ Response CppWorkerAdapter::handle_rpc_link_probe(
     response.body() = std::move(body);
     response.prepare_payload();
     return response;
+}
+
+Response CppWorkerAdapter::handle_flags(const Request&) const {
+    std::size_t env_count = 0;
+    const json env = env_snapshot_json(&env_count);
+    json version = json::object();
+    const CppWorkerBuildIdentity& identity = config_.build_identity;
+    const auto put = [&](const char* key, const std::string& value) {
+        const std::string cleaned = clean_stamp(value);
+        if (!cleaned.empty()) version[key] = cleaned;
+    };
+    put("service", identity.service);
+    put("version", identity.version);
+    put("image_tag", identity.image_tag);
+    put("commit", identity.commit);
+    put("commit_full", identity.commit_full);
+    put("build_date", identity.build_date);
+    put("llama_commit", identity.llama_commit);
+    put("rpc_proto", identity.rpc_proto);
+    put("build_identity_digest", identity.identity_digest);
+
+    json env_effective = json::object();
+    for (const char* key : {"CPPWORKER_TOOLS_THINKING", "CPPWORKER_RPC_ENABLE",
+                            "CPPWORKER_RPC_SERVERS",
+                            "CPPWORKER_ENABLE_MOE_CACHE",
+                            "CPPWORKER_ENABLE_N_CPU_MOE",
+                            "CPPWORKER_ENABLE_MTP"}) {
+        const char* value = std::getenv(key);
+        if (value != nullptr) env_effective[key] = value;
+    }
+    json effective = {
+        {"default_ctx_size", config_.engine.n_ctx},
+        {"default_batch_size", config_.engine.n_batch},
+        {"default_gpu_layers", config_.engine.n_gpu_layers},
+        {"default_n_parallel", config_.engine.n_seq_max},
+        {"default_max_tokens", config_.engine.default_max_tokens},
+        {"models_dir", config_.engine.models_dir},
+        {"rpc_enabled", false},
+        {"rpc_servers", json::array()},
+        {"enable_moe_cache", true},
+        {"enable_n_cpu_moe", true},
+        {"enable_mtp", false},
+        {"operator_load_shadow", false},
+        {"enable_batched_parallel", false},
+        {"mtp_parallel", false},
+        {"env_effective", env_effective},
+    };
+
+    json models = json::array();
+    if (const EngineModelListResult list = engine_service_->list_models();
+        list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            json item = {
+                {"name", entry.name},
+                {"state", entry.loaded ? "loaded" : "unloaded"},
+                {"context_size", 0},
+                {"gpu_layers", config_.engine.n_gpu_layers},
+                {"parallel", config_.engine.n_seq_max},
+                {"size_bytes", entry.has_size ? entry.size_bytes : 0},
+                {"vision", false},
+            };
+            if (entry.loaded) {
+                const EngineLoadOptions options =
+                    engine_service_->loaded_load_options();
+                item["gpu_layers"] =
+                    options.n_gpu_layers.value_or(config_.engine.n_gpu_layers);
+                item["parallel"] =
+                    options.n_seq_max.value_or(config_.engine.n_seq_max);
+                item["context_size"] = options.n_ctx.value_or(config_.engine.n_ctx);
+                item["kv_cache_type"] = options.kv_cache_type.value_or("");
+                item["use_mmap"] = options.use_mmap.value_or(true);
+                item["reasoning_enabled"] = options.enable_reasoning.value_or(false);
+                append_operator_load_fields(item, *engine_service_);
+            }
+            if (const EngineShowResult shown = engine_service_->show(entry.name);
+                shown.status == EngineServiceStatus::ok && shown.has_metadata) {
+                item["architecture"] = shown.metadata.architecture;
+                item["n_layers"] = shown.metadata.n_layer;
+                item["context_size"] = shown.metadata.n_ctx;
+                item["gguf_context"] = shown.metadata.n_ctx_train;
+            }
+            models.push_back(std::move(item));
+        }
+    }
+    return ok_json(json{
+        {"generated_at", utc_timestamp()},
+        {"version", version},
+        {"env", env},
+        {"env_count", env_count},
+        {"effective", effective},
+        {"models", models},
+    });
 }
 
 Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {

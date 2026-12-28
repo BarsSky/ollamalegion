@@ -355,6 +355,26 @@ void test_config_state_and_direct_routes() {
     check(info_body.at("build_identity_digest") == kTestIdentityDigest,
           "/api/info must publish the R1234 build identity digest");
 
+    const Response flags = router.handle(
+        authenticated_request(http::verb::get, "/api/v1/cppworker/flags"));
+    check(flags.result() == http::status::ok,
+          "GET /api/v1/cppworker/flags must return 200");
+    const json flags_body = parse_json(flags, "direct GET /api/v1/cppworker/flags");
+    check(flags_body.contains("version") && flags_body.contains("env") &&
+              flags_body.contains("env_count") &&
+              flags_body.contains("effective") &&
+              flags_body.contains("models"),
+          "/api/v1/cppworker/flags must return the R1218 snapshot fields");
+    check(flags_body.at("effective").at("enable_mtp") == false &&
+              flags_body.at("effective").at("rpc_enabled") == false,
+          "flags effective must report native MTP/RPC as disabled");
+    check(flags_body.at("env").is_object(),
+          "flags env must be an object");
+    const Response flags_unauth = router.handle(
+        Request{http::verb::get, "/api/v1/cppworker/flags", 11});
+    check(flags_unauth.result() == http::status::unauthorized,
+          "flags must be auth-wrapped like Go authMiddleware");
+
     // The engine routes are always registered, but with the default disabled
     // engine config (and in the default LLAMA-OFF build) they must report 503.
     const auto expect_engine_unavailable =

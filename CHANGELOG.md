@@ -246,6 +246,9 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native `/api/v1/cppworker/flags` now exposes the R1218 diagnostics snapshot
+  (filtered/redacted env, effective native operator gates, models, identity);
+  the native route count is 63.
 - Native operatorLoad error responses now include R1218 stable codes
   (`operator_gate_disabled` for unsupported MTP enable,
   `operator_load_invalid` for validation/capability errors).

@@ -153,6 +153,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
 | `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets, no update/reload |
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
+| `GET` | `/api/v1/cppworker/flags` | `auth.wrap` | `200` R1218 diagnostics snapshot: filtered/redacted `env` + `env_count`, `version`/`build_identity_digest`, `effective` native config + operator gates + `env_effective`, and per-model runtime facts; authMiddleware-like token required |
 | `GET` | `/api/tags` | public | `200` catalog models with `name`/`model`/`loaded`/`state`/`default`/`size`/`digest`/`modified_at` and GGUF `details` (`format`, `family`/`families` when known, `parameter_size`, `quantization_level`); `digest` is SHA-256 over path+name+size (not model bytes) |
 | `GET` | `/api/ollama/tags` | public | alias of `/api/tags` |
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; includes `digest`/`modified_at`/GGUF `details` (aliases add `parent_model`); metadata when loaded; engine builds add `capabilities`/`loadCapabilities`, geometry, flat `kvPlan`, and loaded `operator_load`/`tensor_split`/`split_mode`; `404` unknown; `503` engine unavailable |
@@ -206,7 +207,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These sixty-two method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These sixty-three method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1945,7 +1946,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the sixty-two method/path routes above exist; the Go middleware stack
+- only the sixty-three method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/load` and the other Go handlers
   are absent;

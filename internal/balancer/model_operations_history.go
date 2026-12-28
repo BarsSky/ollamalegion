@@ -169,6 +169,18 @@ func (mm *ModelManager) recordModelOperationResultWithIDR1221(req ModelOpRequest
 // profile apply path uses the same bounded history so Monitor/API diagnostics
 // see apply failures next to load/unload outcomes.
 func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backendID string, startedAt time.Time, success bool, errText, message, errorCode string, requested, applied map[string]interface{}, applyID ...string) {
+	id := ""
+	if len(applyID) > 0 {
+		id = applyID[0]
+	}
+	mm.RecordOperationOutcomeWithProgressR1233(operation, modelName, backendID, startedAt, success, errText, message, errorCode, requested, applied, nil, id)
+}
+
+// RecordOperationOutcomeWithProgressR1233 records an external terminal
+// operation (currently profile apply) together with a compact progress
+// snapshot. The snapshot is deliberately state-oriented: live per-backend
+// apply progress stays available through the applyId/progress endpoints.
+func (mm *ModelManager) RecordOperationOutcomeWithProgressR1233(operation, modelName, backendID string, startedAt time.Time, success bool, errText, message, errorCode string, requested, applied, progress map[string]interface{}, applyID string) {
 	if mm == nil {
 		return
 	}
@@ -186,6 +198,7 @@ func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backen
 		DurationMs: now.Sub(startedAt).Milliseconds(),
 		Requested:  requested,
 		Applied:    applied,
+		Progress:   progress,
 		Success:    success,
 	}
 	if success {
@@ -198,9 +211,10 @@ func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backen
 	if len(rec.Applied) == 0 {
 		rec.Applied = nil
 	}
-	if len(applyID) > 0 {
-		rec.ApplyID = applyID[0]
+	if len(rec.Progress) == 0 {
+		rec.Progress = nil
 	}
+	rec.ApplyID = applyID
 	mm.appendModelOperationRecordR1221(rec)
 }
 

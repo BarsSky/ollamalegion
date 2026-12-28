@@ -117,6 +117,26 @@ func TestR1228_ProfileApplyResponseCarriesApplyID(t *testing.T) {
 	}
 }
 
+func TestR1233_ProfileApplyProgressSummary(t *testing.T) {
+	partial := profileApplyProgressR1233([]modelProfileApplyBackendResult{
+		{BackendID: "b1", Status: "reloaded"},
+		{BackendID: "b2", Status: "error"},
+	})
+	if partial["state"] != "partial" {
+		t.Fatalf("partial state = %v", partial["state"])
+	}
+	backends, _ := partial["backends"].(map[string]interface{})
+	if backends["b1"] != "reloaded" || backends["b2"] != "error" {
+		t.Fatalf("progress backends = %+v", backends)
+	}
+	if allErr := profileApplyProgressR1233([]modelProfileApplyBackendResult{{BackendID: "b1", Status: "error"}}); allErr["state"] != "error" {
+		t.Fatalf("all-error state = %v", allErr["state"])
+	}
+	if allOK := profileApplyProgressR1233([]modelProfileApplyBackendResult{{BackendID: "b1", Status: "reloaded"}}); allOK["state"] != "completed" {
+		t.Fatalf("all-ok state = %v", allOK["state"])
+	}
+}
+
 func TestR1218_ProfileApplyResultsCarryErrorCode(t *testing.T) {
 	result := modelProfileApplyBackendResult{
 		BackendID: "cppworker-gate-test",

@@ -214,7 +214,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
       `applyId`; R1229: активные ModelManager-операции получают
       `progress` (worker state/loadingStartedAt/elapsedMs/error) из
       существующего poller-кэша. R1230: terminal-запись сохраняет последний
-      снимок progress. Единый progress для apply и live-замеры остаются
+      снимок progress. R1233: apply-история получает компактный progress
+      (state + статусы backends), а живой progress по-прежнему доступен по
+      `applyId` через apply/progress endpoint; live-замеры остаются
       открытыми.
 - [ ] `markLoadFailed` больше не оставляет запись в `loadingModels`;
       ошибка идёт в LoadOperation/лог/тост; `refreshBackends` не создаёт
@@ -401,6 +403,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1230 terminal progress: targeted `TestR1230` и полный `internal/balancer` (399 с) — pass; terminal-запись сохраняет последний progress-снимок; apply-progress и live-замеры остаются открытыми.
 - R1231 identity digest: `TestR715_SummaryWebUIFromIdentityFile` (расширен) и полный `internal/api` (100 с) — pass; `services.balancer`/`services.webui` содержат `identity_digest` файла.
 - R1232 monitor model-operation progress: `node --check webui/js/monitor/ui-renderer.js` — pass; таблица показывает worker state/elapsed и error в title; отдельная batched prefill/decode колонка не добавлялась.
+- R1233 apply progress summary: targeted `TestR1233`, полный `internal/api` (100 с) и полный `internal/balancer` (448 с) — pass; apply recent-запись содержит `progress.state` (`completed`/`partial`/`error`) и карту статусов backends.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

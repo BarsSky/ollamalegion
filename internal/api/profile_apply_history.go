@@ -57,6 +57,30 @@ func profileApplyParamsR1224(p types.LlamaCppModelProfile) map[string]interface{
 	return out
 }
 
+func profileApplyProgressR1233(results []modelProfileApplyBackendResult) map[string]interface{} {
+	backends := make(map[string]interface{}, len(results))
+	errors, okCount := 0, 0
+	for _, r := range results {
+		backends[r.BackendID] = r.Status
+		if r.Status == "error" {
+			errors++
+		} else {
+			okCount++
+		}
+	}
+	state := "completed"
+	switch {
+	case errors > 0 && okCount == 0:
+		state = "error"
+	case errors > 0:
+		state = "partial"
+	}
+	return map[string]interface{}{
+		"state":    state,
+		"backends": backends,
+	}
+}
+
 // recordProfileApplyHistoryR1224 records one terminal entry per backend
 // touched by a manual profile apply (sync and async paths use the same shape).
 // It is observational and safe when the model manager is not configured.
@@ -70,13 +94,14 @@ func (s *Server) recordProfileApplyHistoryR1224(modelName, applyID string, start
 	}
 	reqMap := profileApplyParamsR1224(requested)
 	appMap := profileApplyParamsR1224(applied)
+	progress := profileApplyProgressR1233(results)
 	for _, r := range results {
 		success := r.Status != "error"
 		errText := ""
 		if !success {
 			errText = r.Message
 		}
-		mm.RecordOperationOutcomeR1224(
+		mm.RecordOperationOutcomeWithProgressR1233(
 			"apply-profile",
 			modelName,
 			r.BackendID,
@@ -87,6 +112,7 @@ func (s *Server) recordProfileApplyHistoryR1224(modelName, applyID string, start
 			r.ErrorCode,
 			reqMap,
 			appMap,
+			progress,
 			applyID,
 		)
 	}

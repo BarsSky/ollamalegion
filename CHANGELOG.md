@@ -1,3 +1,10 @@
+## [Unreleased — R1233: apply progress summary in operation history, 2026-12-28]
+
+- Profile-apply terminal records now include `progress.state`
+  (`completed`/`partial`/`error`) and a per-backend status map. Live progress
+  remains available through the existing apply progress/status endpoints using
+  the record's `applyId`.
+
 ## [Unreleased — R1232: monitor shows model-operation progress, 2026-12-28]
 
 - The Monitor model-operations table now renders worker progress under the

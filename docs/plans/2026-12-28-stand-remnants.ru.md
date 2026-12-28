@@ -3,6 +3,7 @@
 **Дата:** 2026-12-28  
 **Статус:** предложение, не начато; live/benchmark — owner: пользователь.  
 **Связанный план:** [2026-12-28-request-identity-load-state.ru.md](2026-12-28-request-identity-load-state.ru.md)
+**Пул замеров:** [2026-12-28-measurement-pool-webui.ru.md](2026-12-28-measurement-pool-webui.ru.md)
 
 ## 1. Цель
 

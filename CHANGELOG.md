@@ -1,3 +1,17 @@
+## [Unreleased — R1250: WebUI measurement pool and diagnostic results, 2026-12-28]
+
+- The WebUI Tests page now has a shared measurement pool
+  (`webui/js/modules/measurements-pool.js`): RPC-link, generation,
+  prefix-state, batched-session snapshot and a 2 Cline 80k + OpenWebUI 12k
+  session-isolation simulation. Each run posts a terminal result to
+  `POST /api/v1/tests/results`.
+- Results are bounded in memory (100, newest 20 in summary), admin-only on
+  POST when auth is enabled, and included in `/api/v1/diag/summary`
+  (`measurements_recent`) and the diagnostic ZIP (`measurements.json`).
+- The Tests page renders the pool, result checks/metrics/details and a
+  “Download diagnostics with measurements” button. Future measurements are
+  added to the central JS registry and are stored/diagnosed automatically.
+
 ## [Unreleased — R1241: batched-session telemetry through the poller, 2026-12-28]
 
 - The balancer now carries cppworker's per-session `batchedSessions`

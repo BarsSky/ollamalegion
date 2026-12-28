@@ -1523,6 +1523,21 @@ duration and worker status.
 }
 ```
 
+#### GET / POST /api/v1/tests/results
+
+R1250: bounded history of measurements launched from the WebUI Tests page.
+The browser runs the measurement against the public inference surface, then
+POSTs the terminal result. Results are observational, admin-only on POST, and
+are included in `/api/v1/diag/summary` (`measurements_recent`) and in the
+diagnostic ZIP (`measurements.json`). No arbitrary shell command is accepted;
+the measurement definitions live in `webui/js/modules/measurements-pool.js`.
+
+`POST` accepts `kind` (`[a-z0-9_-]{1,64}`), `status` (`ok|warn|error`) and
+optional `title`, `pass`, `startedAt`, `finishedAt`, `durationMs`, `summary`,
+`parameters`, `metrics`, `checks[]`, `details`. The server assigns `id`
+(`m-<seq>`), caps the body at 256 KiB and keeps the last 100 results. `GET`
+returns the newest 20 by default, or `?all=1` for the retained ring.
+
 ---
 
 ### Proxy Logs
@@ -3146,6 +3161,8 @@ docker run -d -p 8080:8080 -e SWAGGER_JSON=/api/swagger.json \
 | `DELETE` | `/api/v1/sessions/{id}` | Delete a session | ✅ |
 | `GET` | `/api/v1/models` | Running models | ✅ |
 | `GET` | `/api/v1/models/operations` | Active plus recent terminal model operations | ✅ |
+| `GET` | `/api/v1/tests/results` | Recent measurements from WebUI Tests | ✅ |
+| `POST` | `/api/v1/tests/results` | Store a finished measurement result | ✅ Admin |
 | `POST` | `/api/v1/agents/register` | Register an agent | ✅ |
 | `POST` | `/api/v1/agents/metrics` | Submit metrics from an agent | ✅ |
 | `POST` | `/api/v1/agents/heartbeat` | Agent heartbeat | ✅ |

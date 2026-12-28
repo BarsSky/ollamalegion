@@ -105,6 +105,8 @@ func (s *Server) handleDiagBundle(w http.ResponseWriter, r *http.Request) {
 
 	// R477: сбои по стадиям отдельным файлом — их читают первыми при разборе.
 	s.diagBundleAddJSONR476(zw, "failures.json", balancer.RecentFailuresR477())
+	// R1250: results of manual measurements from WebUI Tests.
+	s.diagBundleAddJSONR476(zw, "measurements.json", s.measurementResultsForDiagR1250(0))
 
 	// 2) Флаги отдельным текстовым файлом: удобно приложить к переписке.
 	// R486: запечённая идентичность образа балансера отдельным файлом. В
@@ -682,6 +684,9 @@ const diagBundleReadmeR476 = `Диагностический архив OllamaLe
                         схлопнуто, какое время буфер покрывает (window_seconds),
                         усечён ли файл пределами архива
   failures.json       — последние сбои по стадиям (какой компонент отказал)
+  measurements.json   — R1250: результаты ручных замеров со страницы «Тесты»
+                        (kind/status/pass/checks/metrics/parameters). Пусто —
+                        замеров в этой сессии ещё не запускали
   identity.json       — запечённая идентичность образа балансера
   flags.txt           — флаги по белому списку (set / unset)
   backends/<id>.bundle.zip — архив воркера: его логи, модели и их состояние,

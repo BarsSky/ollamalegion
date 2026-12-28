@@ -516,6 +516,20 @@ const Api = (function () {
             return getJson('/api/v1/models/operations');
         },
 
+        // R1250: bounded history of measurements from the Tests pool.
+        async measurementResults(all) {
+            return getJson('/api/v1/tests/results' + (all ? '?all=1' : ''));
+        },
+
+        // R1250: store a finished browser-side measurement for diagnostics.
+        async saveMeasurement(result) {
+            const response = await request(`${API_BASE}/api/v1/tests/results`, {
+                method: 'POST',
+                body: JSON.stringify(result || {})
+            });
+            return response.json();
+        },
+
         // Agents API
         async agentsStats() {
             return getJson('/api/v1/agents/stats');

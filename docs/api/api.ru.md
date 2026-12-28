@@ -319,7 +319,7 @@ WebUI-страницей GGUF или админскими скриптами, н
 | `/api/v1/cppworker/config/runtime` | `GET` | Runtime-параметры загруженных моделей (n_ctx, gpu_layers, `default_num_predict`, `output_budget_ceiling`) | ❌ |
 | `/api/tokenize` | `POST` | R467: точный подсчёт токенов токенизатором модели. Тело `{"model":"…","text":"…"}` либо `{"model":"…","messages":[{"role":"user","content":"…"}]}`. Ответ: `tokens`, `source` (`tokenizer` — модель загружена; `estimate` — эвристика, модели нет), `model_loaded`, `notice` (одна строка: chat template и `tools[]` НЕ применяются + причина, если число — оценка). Нужен потому, что решения про окно на стороне балансера опираются на эвристику, завышающую в 2–3 раза | ✅ API_TOKEN |
 | `/api/v1/diag/summary` | `GET` | R476: сводка стенда для разбора одним ответом — `version` (сборка), `flags` (`set`/`unset` по белому списку), `nctx_reload`, `nctx_ceiling`, `model_profiles` (профиль + действующее окно), `cluster` (бэкенды, модели, очередь), `queue_stats`. Секретов не содержит | ✅ Admin/сессия |
-| `/api/v1/diag/bundle` | `GET` | R476: zip-архив для передачи разработчику — `summary.json`, `balancer-logs.txt` (кольцевой буфер), `flags.txt`, `backends/<id>.bundle.zip` (диагностика воркера), `backends/<id>.info.json`, `README.txt`. Токены и пароли не попадают | ✅ Admin/сессия |
+| `/api/v1/diag/bundle` | `GET` | R476: zip-архив для передачи разработчику — `summary.json`, `balancer-logs.txt` (кольцевой буфер), `flags.txt`, `measurements.json` (R1250), `backends/<id>.bundle.zip` (диагностика воркера), `backends/<id>.info.json`, `README.txt`. Токены и пароли не попадают | ✅ Admin/сессия |
 | `/api/v1/cppworker/debug/bundle` | `GET` | R476/R909 (воркер): zip-архив воркера — `info.json`, `logs.txt` (кольцевой буфер, `CPPWORKER_LOG_BUFFER_ENTRIES`), `last-prompt.json`, `last-stream.json`, `prompt-last.txt`, `request-last.json`, `unparsed-tool-calls.jsonl`, `unparsed-ring.json`, `env.json` (белый список), `rpc-server-log.json` (R1124: RPC-лог до 2000 строк с `logLines`/`logDropped`/`lastExit`; R1125 добавляет `summary.state` busy/idle/unavailable/down/restarting и счётчики accepted/closed/open), `crash-evidence-current.json`, `crash-evidence-previous.json`, `README.txt` | ✅ `X-API-Token` |
 | `/api/v1/cppworker/crash-evidence` | `GET` | R909 (воркер): `current`/`previous` снимки последнего состояния — хвост llama.cpp, статус/лог RPC-узла, последние ошибки загрузки и хвост Go-логов. Предыдущий запуск сохраняется после перезапуска в `/app/config/cppworker-crash-evidence.json.previous` | ✅ `X-API-Token` |
 | `/api/v1/cppworker/reset-reload-counter` | `POST` | Сброс `ramFallbackAttempts` (cycle counter) | ✅ API_TOKEN |
@@ -1526,6 +1526,22 @@ llama.cpp не сообщается («совместимость не подт�
   ]
 }
 ```
+
+#### GET / POST /api/v1/tests/results
+
+R1250: ограниченная история замеров, запущенных из вкладки «Тесты» WebUI.
+Браузер выполняет замер через публичную inference-поверхность и POST-ит
+терминальный результат. Хранение наблюдательное: POST доступен только admin,
+результаты попадают в `/api/v1/diag/summary` (`measurements_recent`) и в ZIP
+диагностики (`measurements.json`). Произвольные shell-команды через HTTP не
+запускаются; определения замеров лежат в
+`webui/js/modules/measurements-pool.js`.
+
+`POST` принимает `kind` (`[a-z0-9_-]{1,64}`), `status` (`ok|warn|error`) и
+необязательные `title`, `pass`, `startedAt`, `finishedAt`, `durationMs`,
+`summary`, `parameters`, `metrics`, `checks[]`, `details`. Сервер назначает
+`id` (`m-<seq>`), ограничивает тело 256 KiB и хранит последние 100 результатов.
+`GET` по умолчанию отдаёт последние 20, `?all=1` — весь буфер.
 
 ---
 
@@ -3150,6 +3166,8 @@ docker run -d -p 8080:8080 -e SWAGGER_JSON=/api/swagger.json \
 | `DELETE` | `/api/v1/sessions/{id}` | Удалить сессию | ✅ |
 | `GET` | `/api/v1/models` | Запущенные модели | ✅ |
 | `GET` | `/api/v1/models/operations` | Активные и недавние завершённые операции с моделями | ✅ |
+| `GET` | `/api/v1/tests/results` | Последние замеры из WebUI Tests | ✅ |
+| `POST` | `/api/v1/tests/results` | Сохранить завершённый результат замера | ✅ Admin |
 | `POST` | `/api/v1/agents/register` | Регистрация агента | ✅ |
 | `POST` | `/api/v1/agents/metrics` | Отправка метрик от агента | ✅ |
 | `POST` | `/api/v1/agents/heartbeat` | Heartbeat сигнал агента | ✅ |

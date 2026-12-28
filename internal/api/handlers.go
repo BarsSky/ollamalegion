@@ -101,6 +101,11 @@ type Server struct {
 	// целей (байты/скорость/ошибка) не имеет смысла после рестарта балансера
 	// (сам файл либо доехал, либо нет — это видно по инвентарю воркеров).
 	modelShare *modelShareManager
+	// R1250: bounded results of measurements launched from WebUI Tests.
+	// The browser executes the measurement (same inference surface as real
+	// clients) and reports the result here so diagnostics can include it.
+	measurementResults     *measurementStoreR1250
+	measurementResultsOnce sync.Once
 	// referenceStore — хранилище «справки/рекомендаций + шаблонов» параметров
 	// загрузки (файл model-reference.json рядом с state.json, см.
 	// internal/reference). Инициализируется из main.go через SetReferenceStore:

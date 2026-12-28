@@ -186,6 +186,9 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 	// fingerprint остаётся best-effort; оператор должен видеть это в архиве, а
 	// не выяснять постфактум по совпавшим/перепутанным сессиям.
 	out["identity_collision_warnings"] = balancer.ModelIdentityCollisionWarningsR1218(32)
+	// R1250: measurements launched from the WebUI Tests pool. Stored on the
+	// balancer so they travel with diagnostics; bounded, observational only.
+	out["measurements_recent"] = s.measurementResultsForDiagR1250(measurementResultsDiagLimitR1250)
 	// R910: владельцы загруженных копий (чат, ключ чата, аренда). Нужны, чтобы
 	// после повторного запроса было видно, кто именно владеет моделью и не
 	// потерялся ли владелец при смене sessionID.

@@ -598,6 +598,9 @@ const TestsPage = (function () {
             setStatus(t('tests.ok', 'Состояние получено'), 'ok');
             loadTrace();
             loadHistory();
+            if (window.MeasurementsPool && typeof window.MeasurementsPool.load === 'function') {
+                window.MeasurementsPool.load();
+            }
         } catch (e) {
             state.lastError = (e && e.message) ? e.message : String(e);
             setStatus(t('tests.error', 'Не удалось получить состояние') + ': ' + state.lastError, 'error');
@@ -668,6 +671,21 @@ const TestsPage = (function () {
                 renderHistory();
             });
         });
+        // R1250: common measurement pool. TestsPage owns selected backend/model,
+        // the pool executes requests and stores results for diagnostics.
+        if (window.MeasurementsPool && typeof window.MeasurementsPool.mount === 'function') {
+            window.MeasurementsPool.mount({
+                getContext: function () {
+                    var b = selectedBackend();
+                    var m = b && Array.isArray(b.loadedModels) && b.loadedModels.length ? b.loadedModels[0] : null;
+                    return {
+                        backendId: b ? b.id : '',
+                        backend: b,
+                        modelName: m ? (m.name || '') : ''
+                    };
+                }
+            });
+        }
     }
 
     function unmount() {

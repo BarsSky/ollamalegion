@@ -1597,6 +1597,32 @@
                         </table>
                     </div>
                 </div>
+                <div class="card" id="testsPoolCard">
+                    <div class="card-header">
+                        <h3 data-i18n="tests.pool.title">Пул замеров</h3>
+                        <div class="card-actions">
+                            <button class="btn btn-secondary" id="testsPoolReload" data-i18n="tests.pool.reload">Обновить историю</button>
+                            <button class="btn btn-primary" id="testsPoolDownloadDiag" data-admin-only data-i18n="tests.pool.download_diag">Скачать диагностику с замерами</button>
+                        </div>
+                    </div>
+                    <div class="diag-body">
+                        <div class="diag-hint" data-i18n="tests.pool.hint">Замеры запускаются вручную; результат сохраняется на балансере и попадает в архив диагностики. Новые замеры добавляются в общий реестр, а не отдельными кнопками.</div>
+                        <div class="diag-statusline"><span class="diag-status" id="testsPoolStatus"></span></div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="testsPoolTable">
+                            <thead><tr>
+                                <th data-i18n="tests.pool.col_test">Замер</th>
+                                <th data-i18n="tests.pool.col_scope">Область</th>
+                                <th data-i18n="tests.pool.col_desc">Что измеряет</th>
+                                <th data-i18n="tests.pool.col_result">Последний результат</th>
+                                <th data-i18n="tests.pool.col_action">Действие</th>
+                            </tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <div class="diag-body" id="testsPoolResults"></div>
+                </div>
                 <div class="card">
                     <div class="card-header"><h3 data-i18n="tests.next_title">Следующие проверки</h3></div>
                     <div class="diag-body">
@@ -4250,6 +4276,8 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/modules/logs-stream.js?v=R425"></script>
     <!-- R476: страница диагностики (сводка + архив для разбора). -->
     <script defer src="js/modules/diagnostics.js?v=R476"></script>
+    <!-- R1250: общий пул замеров для страницы «Тесты» (до tests-page.js). -->
+    <script defer src="js/modules/measurements-pool.js?v=R1250"></script>
     <!-- R898: вкладка «Тесты» (RPC-link и версии узлов). -->
     <script defer src="js/modules/tests-page.js?v=R898"></script>
     <!-- R493 (2026-11-17): страница «Справка и шаблоны».

@@ -269,6 +269,10 @@ func (s *Server) setupRoutes() {
 		AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleDiagSummary), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/diag/bundle",
 		AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleDiagBundle), s.rateLimiter), s.authenticator))
+	// R1250: WebUI Tests measurements. GET — bounded history; POST (admin) —
+	// store a finished browser-side measurement for diagnostics/export.
+	s.mux.Handle("/api/v1/tests/results",
+		AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMeasurementResultsR1250), s.rateLimiter), s.authenticator))
 
 	// Monitor HTML page (без аутентификации)
 	s.mux.HandleFunc("/monitor", s.monitorHandler)

@@ -1274,7 +1274,9 @@ Service semantics:
   controls with fallback for unsupported sampler options); single sequence
   only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
   generated token. Loaded MTP models expose cumulative `mtp_stats`
-  (`active`/`requests`/`drafted`/`accepted`/`generated`). Explicit
+  (`active`/`requests`/`drafted`/`accepted`/`generated`). Operator-load advice
+  adds a 256 MiB VRAM/RAM draft reserve for single-sequence MTP fit estimates.
+  Explicit
   `reasoning_budget` on `/api/chat` and `/v1/chat/completions`, or env-driven
   `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET`, forces MTP
   requests onto the normal path, where the reasoning-budget controller forces

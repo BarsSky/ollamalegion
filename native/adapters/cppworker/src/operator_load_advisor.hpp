@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -40,6 +42,16 @@ struct OperatorAdvisorRecommendation {
     std::vector<std::string> warnings;
     std::map<std::string, std::uint64_t> budget;
 };
+
+inline bool mtp_feature_gate_enabled() {
+    const char* env = std::getenv("CPPWORKER_ENABLE_MTP");
+    if (env == nullptr) return false;
+    std::string value(env);
+    for (char& ch : value) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return value == "1" || value == "true";
+}
 
 inline OperatorAdvisorRecommendation recommend_operator_load(
     const OperatorAdvisorModel& model, const OperatorAdvisorBudget& budget,
@@ -90,6 +102,9 @@ inline OperatorAdvisorRecommendation recommend_operator_load(
         static_cast<double>(context_size) * kv_layers * kv_heads *
         (static_cast<double>(key_length) + value_length) * kv_bytes_per_element);
     const std::uint64_t overhead = 1024ull * kMiB;
+    const bool mtp_enabled =
+        model.nextn_layers > 0 && mtp_feature_gate_enabled();
+    const std::uint64_t mtp_reserve = mtp_enabled ? 256ull * kMiB : 0;
     const std::uint64_t safe_vram = static_cast<std::uint64_t>(
         static_cast<double>(budget.free_vram_bytes) * 0.85);
     const std::uint64_t safe_ram = static_cast<std::uint64_t>(
@@ -103,6 +118,7 @@ inline OperatorAdvisorRecommendation recommend_operator_load(
         {"expertsMb", expert_bytes / kMiB},
         {"kvMb", kv_bytes / kMiB},
         {"overheadMb", overhead / kMiB},
+        {"mtpReserveMb", mtp_reserve / kMiB},
         {"moeBlocks", model.n_layers},
     };
     int best_n = -1;
@@ -113,8 +129,8 @@ inline OperatorAdvisorRecommendation recommend_operator_load(
         const std::uint64_t gpu_experts =
             expert_bytes >= cpu_experts ? expert_bytes - cpu_experts : 0;
         const std::uint64_t gpu_need =
-            trunk_bytes + gpu_experts + kv_bytes + overhead;
-        const std::uint64_t ram_need = cpu_experts;
+            trunk_bytes + gpu_experts + kv_bytes + overhead + mtp_reserve;
+        const std::uint64_t ram_need = cpu_experts + mtp_reserve;
         if (gpu_feasible_n < 0 && gpu_need <= safe_vram) {
             gpu_feasible_n = static_cast<int>(n);
         }
@@ -153,9 +169,15 @@ inline OperatorAdvisorRecommendation recommend_operator_load(
         out.recommended_load_mode = "none";
     }
     if (model.nextn_layers > 0) {
-        out.warnings.push_back(
-            "model has an MTP layer; MTP is not included in this recommendation "
-            "and activates only with explicit operatorLoad.mtp");
+        if (mtp_enabled) {
+            out.warnings.push_back(
+                "MTP feature gate is enabled; 256 MiB VRAM and 256 MiB RAM "
+                "draft reserve is included in the single-sequence fit estimate");
+        } else {
+            out.warnings.push_back(
+                "model has an MTP layer but the MTP feature gate is disabled "
+                "(CPPWORKER_ENABLE_MTP=false)");
+        }
     }
     out.warnings.push_back(
         "recommendation is an estimate; moeCacheMib starts at 0 and is tuned "

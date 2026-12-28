@@ -3760,7 +3760,9 @@ json gguf_load_capabilities_json(const GgufCapabilities& caps) {
         load["reason"] =
             "mtp feature is disabled (CPPWORKER_ENABLE_MTP=false)";
     } else if (caps.nextn_predict_layers > 0) {
-        load["reason"] = "operatorLoad.mtp can enable the native MTP helper";
+        load["reason"] =
+            "mtp helper available (single sequence, n_parallel=1, no slotPlan; "
+            "draft reserve 256 MiB in fit)";
     } else {
         load["reason"] = "model has no MTP layer";
     }

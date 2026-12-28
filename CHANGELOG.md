@@ -301,6 +301,7 @@
 - `/api/chat` and `/v1/chat/completions` now accept explicit `reasoning_budget` (`-1` disabled, `0` close immediately); it overrides the env fallback and triggers MTP→normal fallback.
 - Native engine reasoning-budget tag detection is self-contained again (adapter parser no longer required by engine-only links); MSVC CPU/CUDA/Vulkan suites rebuilt and passed.
 - Native normal generation now implements the env `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET` controller (forced close marker); with a budget active, MTP requests fall back to the normal path.
+- Operator-load advice now includes the 256 MiB VRAM and 256 MiB RAM MTP draft reserve (single sequence) in its fit estimate and capability reason.
 - With the MTP feature gate enabled, MTP-capable native models now auto-enable single-sequence MTP by default; `operatorLoad.mtp=false` opts out. Non-MTP models remain unaffected.
 - Native MTP now honors the `CPPWORKER_ENABLE_MTP` feature gate (disabled by default, matching Go); capabilities, flags, and operator-load validation use the gate.
 - GGUF import now rejects structurally corrupt files (metadata/tensor descriptors) after the magic/version pre-check; route tests cover the `invalid_gguf` path.

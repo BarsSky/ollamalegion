@@ -995,6 +995,25 @@ void test_operator_load_advisor() {
     check(!no_budget.estimated && !no_budget.local_fit &&
               no_budget.warnings.size() == 1,
           "advisor must stay degraded without a VRAM/RAM budget");
+
+    OperatorAdvisorModel mtp = moe;
+    mtp.nextn_layers = 1;
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_ENABLE_MTP", "1");
+#else
+    setenv("CPPWORKER_ENABLE_MTP", "1", 1);
+#endif
+    const auto mtp_result =
+        recommend_operator_load(mtp, budget, 2048, "f16", 0);
+    check(mtp_result.estimated && mtp_result.local_fit &&
+              mtp_result.budget.count("mtpReserveMb") == 1 &&
+              mtp_result.budget.at("mtpReserveMb") == 256,
+          "advisor MTP reserve must add 256 MiB to the fit estimate");
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_ENABLE_MTP", "");
+#else
+    unsetenv("CPPWORKER_ENABLE_MTP");
+#endif
 }
 
 void test_model_import() {

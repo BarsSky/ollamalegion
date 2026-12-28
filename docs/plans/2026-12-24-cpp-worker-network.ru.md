@@ -1101,13 +1101,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   не fallback; role/donor/`rpc_server` отчетность.
 - [ ] MoE: `operatorLoad`/capability/gates, кэш/размещение экспертов,
   host-expert fit (R1144), advisor (R1141), `operator_load_*`/`mtp_stats`.
-- [ ] MTP: single-sequence native helper + opt-in load/generation через
-  `operatorLoad.mtp` реализованы (Qwen4 smoke), cumulative `mtp_stats`
-  отдаётся в карточках загруженных MTP-моделей; остаются parallel MTP
-  per-seq verify/rollback, memory reserve (R1155/R1166/R1195) и сверка с
-  R1115 Appendix A; single-sequence default-on/opt-out (env gate + explicit
-  `operatorLoad.mtp=false`) и reasoning-budget с явным `reasoning_budget`
-  (chat/OpenAI chat) + env fallback MTP→normal реализованы; parallel MTP open.
+- [ ] MTP: single-sequence native helper + auto default-on/opt-out через
+  env gate/`operatorLoad.mtp=false` реализованы; cumulative `mtp_stats`
+  отдаётся в карточках; reasoning-budget с явным `reasoning_budget`
+  (chat/OpenAI chat) + env fallback MTP→normal; advisor учитывает 256 MiB
+  VRAM/RAM draft reserve. Остаются parallel MTP, per-seq verify/rollback,
+  фактический load-time memory guard (R1155/R1166/R1195) и сверка с
+  R1115 Appendix A.
 - [ ] Backend exclusion — не локальный disabled-фильтр воркера: сохранять
   evidence для balancer-owned observed/eligible/reserved и drain; R1196–R1217.
 - [ ] Тесты смешанных/failed backend-составов и disabled/drain.

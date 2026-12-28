@@ -1200,6 +1200,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: config/update `hfEndpoint` + adapter-тест — passed.
 - 2026-12-29: config/update RPC gate поля rpcRequireVersion/rpcExpectBuild/
   rpcNodeHttpPort + adapter-тест — passed.
+- 2026-12-29: adapter-тест config/reload расширен reasoningBudget+HF endpoint — passed.
 - 2026-12-29: adapter-тест config/reload расширен RPC_REQUIRE_VERSION — passed.
 - 2026-12-29: adapter-тест config/reload (BOM env-file, MAX_N_CTX/toolsThinking) — passed.
 - 2026-12-29: исправлены устаревшие ограничения README/архитектуры:

@@ -320,6 +320,7 @@
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_REQUIRE_VERSION`, `CPPWORKER_RPC_EXPECT_BUILD` and `CPPWORKER_RPC_NODE_HTTP_PORT`; flags env_effective exposes them.
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_ENABLE` and `CPPWORKER_RPC_SERVERS` to future loads.
 - `config/update` now accepts `rpcEnabled`/`rpcServers`; the change updates future RPC model loads without touching a loaded model; capacity/plan reflects the new config.
+- Config-reload adapter test now covers `CPPWORKER_REASONING_BUDGET` and `CPPWORKER_HF_ENDPOINT` too.
 - Config-reload adapter test now also covers `CPPWORKER_RPC_REQUIRE_VERSION` in the BOM-safe env file.
 - Added adapter test for BOM-safe env-file `config/reload` (`MAX_N_CTX`/`TOOLS_THINKING`).
 - Added `--env-file`/`CPPWORKER_ENV_FILE` and `POST /api/v1/cppworker/config/reload` for supported runtime gates (BOM-safe parser; 404 when no file); route count is now 80.

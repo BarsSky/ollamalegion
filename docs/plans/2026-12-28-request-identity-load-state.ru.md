@@ -144,11 +144,13 @@ reasoning-сессии. Включение MTP без изменения reasoni
       пересчитывается после внутренней установки.
 - [x] Убрать/изолировать внутреннюю мутацию `r.Header.Set("X-Session-ID")`
       в inference-обработчиках; worker-заголовок ставить из identity.
-- [ ] Canonical/alias в SessionManager; объединить legacy ID. R1223:
+- [x] Canonical/alias в SessionManager; объединить legacy ID. R1223:
       входящий echoed legacy ID вида `...::model::model::endpoint`
-      канонизируется до `...::model` до создания сессии; старые уже
-      существующие строки SessionManager не переписываются, alias-таблица
-      остаётся открытой.
+      канонизируется до `...::model` до создания сессии. R1240: SessionManager
+      хранит строки только в памяти (нет persistence-файла), поэтому старые
+      legacy-строки не переживают рестарт; alias-таблица намеренно не
+      добавляется. Покрыто `TestR1218_TwoClineAndOpenWebUISeparateSessions` и
+      R1223-тестами канонизации.
 - [x] В `recent_model_requests`/diagnostics показывать canonical
       session/queue/chat/client; различать source.
 - [x] Тесты: idempotence одного запроса; два Cline с одинаковым
@@ -204,7 +206,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 
 ### P4 — LoadOperation / WebUI failure state
 
-- [ ] Серверный реестр `LoadOperation` для load/reload/apply (минимум:
+- [x] Серверный реестр `LoadOperation` для load/reload/apply (минимум:
       terminal state + error + progress + requested/applied). R1221 закрыл
       первую часть для ModelManager-операций: активные остаются в
       `operations`, завершённые — в `/api/v1/models/operations.recent`
@@ -420,6 +422,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1237 bridge parity: `TestR734_BridgeTestSourcesCoverBridgeSources`, `TestR734_BridgeIncludeDirsParity`, `TestR734_BridgeTestsCompileEveryCsrc` — pass; `mtp_helper.cpp` добавлен в compile-only цель тестов.
 - R1238 dirty marker: временный git-репозиторий дал clean `ba3e7fd` (`GitDirty=False`) и dirty `ba3e7fd-dirty` (`GitDirty=True`); `check-image-tags.ps1` parser syntax — pass; docs gates — pass. Полная проверка образа не запускалась.
 - R1239 load-failure cleanup: `gguf-loading-state-r395.test.js` и полный WebUI suite (285/285) — pass; `markLoadFailed` удаляет локальную loading-строку, watcher снят, ошибка остаётся в toast/log/серверной истории.
+- R1240 plan reconciliation: checklist LoadOperation закрыт по R1221–R1239 (terminal/error/progress/requested/applied/applyId); canonical/alias закрыт решением — SessionManager memory-only, R1223 канонизирует входящие ID, заданных legacy-строк для миграции нет. Live-пункты и benchmark остаются открытыми.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы

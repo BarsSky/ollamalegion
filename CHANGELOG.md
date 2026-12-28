@@ -1,3 +1,10 @@
+## [Unreleased — R1240: plan reconciliation, 2026-12-28]
+
+- Closed the plan's LoadOperation checklist (terminal state/error/progress/
+  requested/applied/applyId are covered by R1221–R1239) and documented the
+  canonical/alias decision: SessionManager is memory-only, R1223 canonicalizes
+  incoming echoes, and there are no legacy rows requiring an alias table.
+
 ## [Unreleased — R1239: failed load removes local loading row, 2026-12-28]
 
 - `markLoadFailed` now removes the model's local `loadingModels` entry instead

@@ -45,11 +45,13 @@ the native port must eventually preserve:
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
 
-Most of these parity items remain unimplemented; the current Stage 2b+ adapter
-covers health/identity, the single-model engine with lazy auto-load, generate/
-chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, non-stream
-tool calls, and the subset listed below. A contract-level native-vs-Go smoke
-now exists, including optional tool-call checks.
+Major parity items (MTP/RPC/slots/import/HF) remain unimplemented; the current
+Stage 2b+ adapter covers health/identity, the single-model engine with lazy
+auto-load, profiles/operatorLoad defaults, managed copy/delete/export, generate/
+chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, non-stream and
+buffered streaming tool calls, last-prompt diagnostics, and the subset listed
+below. A contract-level native-vs-Go smoke exists, including optional tool-call
+checks.
 
 ## Scope
 

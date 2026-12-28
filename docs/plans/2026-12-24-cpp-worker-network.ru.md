@@ -555,6 +555,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Streaming last-prompt: EngineService stores its last generate result;
   adapter stream dispatch records the snapshot after streaming completes;
   async streaming test checks `/api/v1/cppworker/debug/last-prompt`.
+- [x] README summary sync: top-level "current Stage 2b+" paragraph now lists
+  profiles/lifecycle/export, last-prompt and buffered streaming tools and names
+  the still-missing MTP/RPC/slots/import/HF.
 - [x] Post-streaming sweep: after last-prompt/streaming changes, MinGW 4/4,
   runtime 11/11, MSVC engine/routes/async 3/3 ×3, CUDA/Vulkan 8/8 each, and
   docs gates remain green.

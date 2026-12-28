@@ -61,6 +61,7 @@
 - Model export responses now include `Last-Modified` (HTTP date from file
   mtime); async test checked.
 - Export auth/path tests now cover `401` and out-of-`models_dir` `403`.
+- README summary updated to the current Stage 2b+ feature set and remaining gaps.
 - Post-streaming full local test sweep green (MinGW/MSVC/runtime/CUDA/Vulkan/docs).
 - Async tests now cover `/v1/completions` streaming and its last-prompt.
 - Async tests now cover last-prompt endpoints for chat and OpenAI chat streams.

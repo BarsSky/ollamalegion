@@ -2151,6 +2151,10 @@
 
     var ops = (modelOps && modelOps.operations) || [];
     if (!Array.isArray(ops)) ops = [];
+    // R1221: terminal load/apply operations stay available after the request
+    // finishes. Keep active operations first; append completed history.
+    var recent = (modelOps && modelOps.recent) || [];
+    if (Array.isArray(recent)) ops = ops.concat(recent);
 
     if (countEl) countEl.textContent = ops.length;
 
@@ -2165,7 +2169,9 @@
       var modelName = op.modelName || '-';
       var backendId = op.backendId || '-';
       var startedAt = op.startedAt ? new Date(op.startedAt).toLocaleString() : '-';
-      var duration = op.duration || (op.startedAt ? MA.fmtDur(Date.now() - new Date(op.startedAt).getTime()) : '-');
+      var duration = op.duration
+        || (op.durationMs != null ? MA.fmtDur(op.durationMs)
+          : (op.startedAt ? MA.fmtDur(Date.now() - new Date(op.startedAt).getTime()) : '-'));
       var status = op.status || 'running';
 
       var badgeClass = 'badge-info';

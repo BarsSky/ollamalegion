@@ -224,9 +224,14 @@ func (s *Server) modelOpsStatusHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ops := mm.GetActiveOps()
+	// R1221: terminal outcomes are retained separately; `operations` keeps its
+	// active-only contract for existing consumers, `recent` is the bounded
+	// history (newest first) for Monitor/diagnostics.
+	recent := mm.GetRecentModelOperationsR1221(50)
 	s.writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success":    true,
 		"operations": ops,
+		"recent":     recent,
 	})
 }
 

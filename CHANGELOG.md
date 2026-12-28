@@ -1,3 +1,15 @@
+## [Unreleased — R1221: terminal model-operation history, 2026-12-28]
+
+- `/api/v1/models/operations` now returns `recent` alongside active
+  `operations`: a bounded newest-first history of load/unload/pull/push/delete
+  outcomes with status, error, duration, worker status and requested load
+  parameters. Active `operations` keeps its existing contract. The Monitor
+  model-operations table shows the terminal records too, and
+  `/api/v1/diag/summary` exposes `model_operations_recent` for diagnostic
+  archives.
+- This is the ModelManager half of the server-side load-state work; unified
+  progress/applied for profile apply and load/reload remains open.
+
 ## [Unreleased — R1220: buffered OpenAI surface fidelity, 2026-12-28]
 
 - The buffered OpenAI SSE synthesizer (image/UniMate tool-loop) now re-emits

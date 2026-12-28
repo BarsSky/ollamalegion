@@ -1486,24 +1486,40 @@ Get the list of running models on all backends.
 
 #### GET /api/v1/models/operations
 
-Get the status of active model operations (pull, create, delete).
+Get active model operations (pull, create, delete, load, unload) and a bounded
+terminal history. `operations` keeps the active-only contract; `recent` is
+newest-first and contains the final status, error, requested parameters,
+duration and worker status.
 
 **Response:**
 
 ```json
 {
+  "success": true,
   "operations": [
     {
-      "id": "pull-llama3.1-8b",
-      "type": "pull",
-      "model": "llama3.1:8b",
-      "backend_id": "gpu-1",
-      "status": "in_progress",
-      "progress": 65,
-      "started_at": "2024-01-15T10:30:00Z"
+      "operation": "load",
+      "modelName": "qwen4",
+      "backendId": "cppworker-gpu",
+      "startedAt": "2024-01-15T10:30:00Z",
+      "duration": "5s",
+      "status": "running"
     }
   ],
-  "total_active": 1
+  "recent": [
+    {
+      "id": "op-42",
+      "operation": "load",
+      "modelName": "qwen4",
+      "backendId": "cppworker-gpu",
+      "status": "error",
+      "error": "operator load: nCpuMoe feature is disabled",
+      "startedAt": "2024-01-15T10:25:00Z",
+      "finishedAt": "2024-01-15T10:25:01Z",
+      "durationMs": 1000,
+      "requested": {"contextSize": 80000, "parallel": 2}
+    }
+  ]
 }
 ```
 
@@ -3129,7 +3145,7 @@ docker run -d -p 8080:8080 -e SWAGGER_JSON=/api/swagger.json \
 | `DELETE` | `/api/v1/sessions` | Clear sessions | ✅ |
 | `DELETE` | `/api/v1/sessions/{id}` | Delete a session | ✅ |
 | `GET` | `/api/v1/models` | Running models | ✅ |
-| `GET` | `/api/v1/models/operations` | Active model operations | ✅ |
+| `GET` | `/api/v1/models/operations` | Active plus recent terminal model operations | ✅ |
 | `POST` | `/api/v1/agents/register` | Register an agent | ✅ |
 | `POST` | `/api/v1/agents/metrics` | Submit metrics from an agent | ✅ |
 | `POST` | `/api/v1/agents/heartbeat` | Agent heartbeat | ✅ |

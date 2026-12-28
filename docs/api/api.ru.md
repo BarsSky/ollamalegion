@@ -1490,24 +1490,40 @@ llama.cpp не сообщается («совместимость не подт�
 
 #### GET /api/v1/models/operations
 
-Получение статуса активных операций с моделями (pull, create, delete).
+Получение активных операций с моделями (pull, create, delete, load, unload) и
+ограниченной истории завершённых операций. `operations` сохраняет контракт
+«только активные»; `recent` идёт от новых к старым и содержит финальный
+статус, ошибку, requested-параметры, длительность и статус воркера.
 
 **Ответ:**
 
 ```json
 {
+  "success": true,
   "operations": [
     {
-      "id": "pull-llama3.1-8b",
-      "type": "pull",
-      "model": "llama3.1:8b",
-      "backend_id": "gpu-1",
-      "status": "in_progress",
-      "progress": 65,
-      "started_at": "2024-01-15T10:30:00Z"
+      "operation": "load",
+      "modelName": "qwen4",
+      "backendId": "cppworker-gpu",
+      "startedAt": "2024-01-15T10:30:00Z",
+      "duration": "5s",
+      "status": "running"
     }
   ],
-  "total_active": 1
+  "recent": [
+    {
+      "id": "op-42",
+      "operation": "load",
+      "modelName": "qwen4",
+      "backendId": "cppworker-gpu",
+      "status": "error",
+      "error": "operator load: nCpuMoe feature is disabled",
+      "startedAt": "2024-01-15T10:25:00Z",
+      "finishedAt": "2024-01-15T10:25:01Z",
+      "durationMs": 1000,
+      "requested": {"contextSize": 80000, "parallel": 2}
+    }
+  ]
 }
 ```
 
@@ -3133,7 +3149,7 @@ docker run -d -p 8080:8080 -e SWAGGER_JSON=/api/swagger.json \
 | `DELETE` | `/api/v1/sessions` | Очистить сессии | ✅ |
 | `DELETE` | `/api/v1/sessions/{id}` | Удалить сессию | ✅ |
 | `GET` | `/api/v1/models` | Запущенные модели | ✅ |
-| `GET` | `/api/v1/models/operations` | Активные операции с моделями | ✅ |
+| `GET` | `/api/v1/models/operations` | Активные и недавние завершённые операции с моделями | ✅ |
 | `POST` | `/api/v1/agents/register` | Регистрация агента | ✅ |
 | `POST` | `/api/v1/agents/metrics` | Отправка метрик от агента | ✅ |
 | `POST` | `/api/v1/agents/heartbeat` | Heartbeat сигнал агента | ✅ |

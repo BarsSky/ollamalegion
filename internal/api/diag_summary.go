@@ -173,6 +173,14 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 	// запроса увидеть, что реально пришло от клиента, а не догадываться по
 	// итоговому профилю. Тексты сообщений сюда не попадают.
 	out["recent_model_requests"] = balancer.ModelRequestDiagnosticsR910(32)
+	// R1221: server-side terminal model operations (load/unload/pull/...), so
+	// the diagnostic archive shows why a load failed after the HTTP request
+	// returned. Active operations remain in /api/v1/models/operations.
+	if s.proxy != nil {
+		if mm := s.proxy.GetModelManager(); mm != nil {
+			out["model_operations_recent"] = mm.GetRecentModelOperationsR1221(20)
+		}
+	}
 	// R1218: явное предупреждение, когда один client fingerprint без
 	// X-Client-ID используется несколькими беседами. Изоляция по conversation
 	// fingerprint остаётся best-effort; оператор должен видеть это в архиве, а

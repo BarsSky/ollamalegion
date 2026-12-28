@@ -1,0 +1,180 @@
+// model_operations_history.go — R1221: terminal history for model operations.
+//
+// modelOps already exposes active load/unload/pull operations. The WebUI and
+// diagnostics also need the terminal outcome after the HTTP request finishes,
+// otherwise a failed or deferred load leaves only a toast and the next operator
+// (or restart) cannot tell what was requested. Active state remains in
+// activeOps; this file records finished operations and never affects routing.
+
+package balancer
+
+import (
+	"fmt"
+	"time"
+)
+
+const modelOperationHistoryCapR1221 = 64
+
+// ModelOperationRecordR1221 is a terminal model operation. It is observational:
+// no scheduler or routing decision reads it.
+type ModelOperationRecordR1221 struct {
+	ID             string                 `json:"id"`
+	Operation      string                 `json:"operation,omitempty"`
+	ModelName      string                 `json:"modelName,omitempty"`
+	BackendID      string                 `json:"backendId,omitempty"`
+	Status         string                 `json:"status"`
+	Error          string                 `json:"error,omitempty"`
+	Message        string                 `json:"message,omitempty"`
+	StartedAt      time.Time              `json:"startedAt"`
+	FinishedAt     time.Time              `json:"finishedAt"`
+	DurationMs     int64                  `json:"durationMs,omitempty"`
+	Requested      map[string]interface{} `json:"requested,omitempty"`
+	WorkerStatus   int                    `json:"workerStatus,omitempty"`
+	Success        bool                   `json:"success,omitempty"`
+	StillLoading   bool                   `json:"stillLoading,omitempty"`
+	Busy           bool                   `json:"busy,omitempty"`
+	Deferred       bool                   `json:"deferred,omitempty"`
+	RoleRefused    bool                   `json:"roleRefused,omitempty"`
+	RetryWithForce bool                   `json:"retryWithForce,omitempty"`
+	RetryAfterSec  int                    `json:"retryAfterSec,omitempty"`
+	PollAfterSec   int                    `json:"pollAfterSec,omitempty"`
+	LoadOrigin     string                 `json:"loadOrigin,omitempty"`
+}
+
+func operationStatusR1221(result *ModelOpResult) string {
+	if result == nil {
+		return "error"
+	}
+	if result.Success {
+		return "completed"
+	}
+	if result.StillLoading {
+		return "still_loading"
+	}
+	if result.Deferred {
+		return "deferred"
+	}
+	if result.Busy {
+		return "busy"
+	}
+	return "error"
+}
+
+func requestedModelOpParamsR1221(req ModelOpRequest) map[string]interface{} {
+	out := make(map[string]interface{})
+	if req.ContextSize != nil {
+		out["contextSize"] = *req.ContextSize
+	}
+	if req.GPULayers != nil {
+		out["gpuLayers"] = *req.GPULayers
+	}
+	if req.BatchSize != nil {
+		out["batchSize"] = *req.BatchSize
+	}
+	if req.Parallel != nil {
+		out["parallel"] = *req.Parallel
+	}
+	if req.ContextPerSeq != nil {
+		out["contextPerSeq"] = *req.ContextPerSeq
+	}
+	if req.Force != nil {
+		out["force"] = *req.Force
+	}
+	if req.UseMmap != nil {
+		out["useMmap"] = *req.UseMmap
+	}
+	if req.FlashAttn != nil {
+		out["flashAttn"] = *req.FlashAttn
+	}
+	if req.KVCacheType != nil {
+		out["kvCacheType"] = *req.KVCacheType
+	}
+	if req.PlacementPolicy != nil {
+		out["placementPolicy"] = *req.PlacementPolicy
+	}
+	if req.EnableReasoning != nil {
+		out["enableReasoning"] = *req.EnableReasoning
+	}
+	if req.OperatorLoad != nil && !req.OperatorLoad.IsZero() {
+		out["operatorLoad"] = req.OperatorLoad.Clone()
+	}
+	if req.SlotPlan != nil {
+		out["slotPlan"] = req.SlotPlan.Clone()
+	}
+	return out
+}
+
+func (mm *ModelManager) recordModelOperationResultR1221(req ModelOpRequest, backendID string, startedAt time.Time, result *ModelOpResult) {
+	if mm == nil {
+		return
+	}
+	now := time.Now().UTC()
+	rec := ModelOperationRecordR1221{
+		Operation:  req.Operation,
+		ModelName:  req.ModelName,
+		BackendID:  backendID,
+		Status:     operationStatusR1221(result),
+		StartedAt:  startedAt.UTC(),
+		FinishedAt: now,
+		DurationMs: now.Sub(startedAt).Milliseconds(),
+		Requested:  requestedModelOpParamsR1221(req),
+		LoadOrigin: req.LoadOrigin,
+	}
+	if result != nil {
+		rec.Error = result.Error
+		rec.Message = result.Message
+		rec.WorkerStatus = result.WorkerStatus
+		rec.Success = result.Success
+		rec.StillLoading = result.StillLoading
+		rec.Busy = result.Busy
+		rec.Deferred = result.Deferred
+		rec.RoleRefused = result.RoleRefused
+		rec.RetryWithForce = result.RetryWithForce
+		rec.RetryAfterSec = result.RetryAfterSec
+		rec.PollAfterSec = result.PollAfterSec
+	} else {
+		rec.Error = "operation returned no result"
+	}
+	if len(rec.Requested) == 0 {
+		rec.Requested = nil
+	}
+
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	mm.operationHistorySeq++
+	rec.ID = fmt.Sprintf("op-%d", mm.operationHistorySeq)
+	mm.operationHistory = append(mm.operationHistory, rec)
+	if len(mm.operationHistory) > modelOperationHistoryCapR1221 {
+		mm.operationHistory = mm.operationHistory[len(mm.operationHistory)-modelOperationHistoryCapR1221:]
+	}
+}
+
+// GetRecentModelOperationsR1221 returns the latest terminal operations, newest
+// first. limit <= 0 means the full retained window.
+func (mm *ModelManager) GetRecentModelOperationsR1221(limit int) []ModelOperationRecordR1221 {
+	if mm == nil {
+		return nil
+	}
+	mm.mu.RLock()
+	defer mm.mu.RUnlock()
+	n := len(mm.operationHistory)
+	if limit <= 0 || limit > n {
+		limit = n
+	}
+	if limit == 0 {
+		return nil
+	}
+	out := make([]ModelOperationRecordR1221, 0, limit)
+	for i := n - 1; i >= n-limit; i-- {
+		rec := mm.operationHistory[i]
+		if rec.Requested != nil {
+			reqCopy := make(map[string]interface{}, len(rec.Requested))
+			for k, v := range rec.Requested {
+				reqCopy[k] = v
+			}
+			rec.Requested = reqCopy
+		}
+		out = append(out, rec)
+	}
+	return out
+}

@@ -1,0 +1,102 @@
+// model_operations_history_r1221_test.go — R1221.
+//
+// Terminal history complements activeOps: after a load/unload request finishes,
+// operators and diagnostics must still see success/error, requested parameters
+// and duration. This is observational state; it must not affect routing.
+
+package balancer
+
+import (
+	"testing"
+	"time"
+)
+
+func intPtrR1221(v int) *int { return &v }
+
+func TestR1221_ModelOperationHistoryRecordsTerminalState(t *testing.T) {
+	mm := NewModelManager(nil)
+	started := time.Now().UTC().Add(-1500 * time.Millisecond)
+	req := ModelOpRequest{
+		Operation:   "load",
+		ModelName:   "qwen4",
+		ContextSize: intPtrR1221(80000),
+		Parallel:    intPtrR1221(2),
+		LoadOrigin:  "manual",
+	}
+	mm.recordModelOperationResultR1221(req, "b1", started, &ModelOpResult{
+		Success:   true,
+		Operation: "load",
+		ModelName: "qwen4",
+		BackendID: "b1",
+		Message:   "loaded",
+	})
+
+	got := mm.GetRecentModelOperationsR1221(10)
+	if len(got) != 1 {
+		t.Fatalf("history = %d, want 1", len(got))
+	}
+	op := got[0]
+	if op.ID == "" || op.Status != "completed" || !op.Success || op.Error != "" {
+		t.Fatalf("terminal record = %+v", op)
+	}
+	if op.Operation != "load" || op.ModelName != "qwen4" || op.BackendID != "b1" {
+		t.Fatalf("operation identity lost: %+v", op)
+	}
+	if op.DurationMs < 1000 {
+		t.Fatalf("duration = %d ms, want ~1500", op.DurationMs)
+	}
+	if op.Requested["contextSize"] != 80000 || op.Requested["parallel"] != 2 {
+		t.Fatalf("requested parameters lost: %+v", op.Requested)
+	}
+	if op.LoadOrigin != "manual" {
+		t.Fatalf("load origin = %q", op.LoadOrigin)
+	}
+}
+
+func TestR1221_ModelOperationHistoryRecordsErrorAndStillLoading(t *testing.T) {
+	mm := NewModelManager(nil)
+	req := ModelOpRequest{Operation: "load", ModelName: "qwen4"}
+	mm.recordModelOperationResultR1221(req, "b1", time.Now(), &ModelOpResult{
+		Success: false,
+		Error:   "operator load: nCpuMoe feature is disabled",
+	})
+	mm.recordModelOperationResultR1221(req, "b1", time.Now(), &ModelOpResult{
+		Success:      false,
+		StillLoading: true,
+		PollAfterSec: 30,
+	})
+
+	got := mm.GetRecentModelOperationsR1221(10)
+	if len(got) != 2 {
+		t.Fatalf("history = %d, want 2", len(got))
+	}
+	// Newest first: still_loading is second.
+	if got[0].Status != "still_loading" || !got[0].StillLoading || got[0].PollAfterSec != 30 {
+		t.Fatalf("still-loading record = %+v", got[0])
+	}
+	if got[1].Status != "error" || got[1].Error == "" {
+		t.Fatalf("error record = %+v", got[1])
+	}
+}
+
+func TestR1221_ModelOperationHistoryIsBoundedAndNewestFirst(t *testing.T) {
+	mm := NewModelManager(nil)
+	req := ModelOpRequest{Operation: "load", ModelName: "qwen4"}
+	for i := 0; i < modelOperationHistoryCapR1221+5; i++ {
+		mm.recordModelOperationResultR1221(req, "b1", time.Now(), &ModelOpResult{Success: true})
+	}
+	all := mm.GetRecentModelOperationsR1221(0)
+	if len(all) != modelOperationHistoryCapR1221 {
+		t.Fatalf("history length = %d, want cap %d", len(all), modelOperationHistoryCapR1221)
+	}
+	if all[0].ID == "" || all[0].ID == all[len(all)-1].ID {
+		t.Fatalf("history IDs not distinct: %+v", all)
+	}
+	last := mm.GetRecentModelOperationsR1221(2)
+	if len(last) != 2 {
+		t.Fatalf("limited history = %d, want 2", len(last))
+	}
+	if last[0].ID != all[0].ID {
+		t.Fatalf("limited newest should match full newest: %+v vs %+v", last[0], all[0])
+	}
+}

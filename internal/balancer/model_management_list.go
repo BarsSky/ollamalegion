@@ -11,10 +11,11 @@ import (
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/types"
 	"strings"
+	"time"
 )
 
 // ExecuteOperation — выполнение операции с моделью на указанном бэкенде
-func (mm *ModelManager) ExecuteOperation(backendID string, req ModelOpRequest) *ModelOpResult {
+func (mm *ModelManager) ExecuteOperation(backendID string, req ModelOpRequest) (result *ModelOpResult) {
 	backend := mm.proxy.GetBackend(backendID)
 	if backend == nil {
 		return &ModelOpResult{
@@ -41,6 +42,14 @@ func (mm *ModelManager) ExecuteOperation(backendID string, req ModelOpRequest) *
 		}
 	}
 	defer mm.releaseOp(req.Operation, req.ModelName, backendID)
+	// R1221: terminal history for manual/bulk load operations. Active state
+	// stays in activeOps above; this records final state, error and requested
+	// parameters after every path that acquired an operation (including the
+	// donor/guard/unsupported early returns). It is observational only.
+	startedAt := time.Now()
+	defer func() {
+		mm.recordModelOperationResultR1221(req, backendID, startedAt, result)
+	}()
 
 	// Берём request_id из глобального fallback-context (ensureModelLoadedOnBackend
 	// вызывает ExecuteOperation синхронно из HTTP-хендлера, и middleware ServeHTTP
@@ -54,7 +63,6 @@ func (mm *ModelManager) ExecuteOperation(backendID string, req ModelOpRequest) *
 		"host", host,
 		"port", port)
 
-	var result *ModelOpResult
 	op := strings.ToLower(req.Operation)
 
 	// R292 (2026-10-29): ЕДИНЫЙ guard перед разрушительной операцией с моделью.

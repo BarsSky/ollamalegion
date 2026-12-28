@@ -18,6 +18,10 @@ type ModelManager struct {
 	mu     sync.RWMutex
 	// Активные операции (modelName -> backendID -> startedAt)
 	activeOps map[string]map[string]time.Time
+	// R1221: последние завершённые операции (терминальные состояния, ошибки,
+	// requested-параметры) для /api/v1/models/operations и diagnostics.
+	operationHistory    []ModelOperationRecordR1221
+	operationHistorySeq uint64
 }
 
 // modelOpTTL — таймаут жизни «залипших» операций (после которого запись автоматически

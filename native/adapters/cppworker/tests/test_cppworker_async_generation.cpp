@@ -1605,6 +1605,24 @@ void test_last_prompt_none(const std::string& model_path,
           "last-prompt must return 404 before any inference");
 }
 
+void test_embedding_does_not_populate_last_prompt(
+    const std::string& model_path, const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+    HttpResponse response = post_json(
+        port, "/api/embed",
+        json{{"model", "tiny"}, {"input", "a"}}, {}, 5000);
+    const json embedded = expect_json(response, 200, "POST /api/embed");
+    check(embedded.contains("embeddings") &&
+              embedded.at("embeddings").is_array(),
+          "embedding endpoints must return embeddings");
+    HttpResponse last_prompt = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    check(last_prompt.status == 404,
+          "embeddings must not populate the inference last-prompt");
+}
+
 void test_cancel_active_generation(const std::string& model_path,
                                    const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1933,6 +1951,7 @@ int main(int argc, char** argv) {
     test_openai_completions_nonstream_last_prompt(model_path, eos_path);
     test_ollama_chat_nonstream_last_prompt(model_path, eos_path);
     test_last_prompt_none(model_path, eos_path);
+    test_embedding_does_not_populate_last_prompt(model_path, eos_path);
     test_bounded_queue_and_busy_admin(model_path, eos_path);
     test_streaming_queue_and_busy_admin(model_path, eos_path);
     test_clean_stop_with_queued_and_running(model_path, eos_path);

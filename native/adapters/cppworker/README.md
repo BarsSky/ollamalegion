@@ -1916,8 +1916,10 @@ worker on portable response structure (not model text): `/health`, `/api/tags`,
 `/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat` (including NDJSON streaming), `/v1/chat/completions`
 (including SSE finish/usage chunk ordering and `include_usage=false`),
 `/v1/completions` and `/api/tokenize`. With `--with-tools` it also compares
-non-stream and streaming Ollama/OpenAI `get_weather` tool calls. Both workers
-must already have their selected models loaded.
+non-stream and streaming Ollama/OpenAI `get_weather` tool calls, and probes
+`think=true` tool responses for reasoning/thinking field-presence symmetry
+inside and across native/Go. Both workers must already have their selected
+models loaded.
 
 ```powershell
 python native/adapters/cppworker/tests/parity_smoke.py `

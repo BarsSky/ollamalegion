@@ -246,6 +246,8 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Parity smoke now checks tools+reasoning field presence on Ollama and OpenAI
+  surfaces and across native/Go; run against `gpu-r1252` passed.
 - Native CUDA build was rebuilt and native-vs-`gpu-r1252` parity smoke re-passed
   after the reasoning-default change.
 - Native chat/OpenAI reasoning now defaults off unless requested or supplied

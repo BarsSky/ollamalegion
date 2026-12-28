@@ -300,6 +300,7 @@ def main() -> int:
         tool_prompt = ("Call the get_weather tool for Paris. "
                        "Return only the tool call.")
         tool_max = max(args.max_tokens, 40)
+        reasoning_with_tools = {}
         for side, base, model in sides:
             chat = require_ok(
                 base, f"{side} tool /api/chat", "POST", "/api/chat",
@@ -413,6 +414,36 @@ def main() -> int:
                          f["choices"] == [] and "usage" in f]
             check(len(sse_usage) == 1,
                   f"{side} streaming tool OpenAI: usage chunk")
+
+            reasoning_probe = require_ok(
+                base, f"{side} tool reasoning /api/chat", "POST",
+                "/api/chat", args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": False, "think": True, "max_tokens": tool_max,
+                 "tools": tools},
+                timeout=300.0)
+            message = reasoning_probe.get("message", {})
+            reasoning_with_tools[side] = bool(
+                message.get("thinking") or message.get("reasoning"))
+            oai_reasoning = require_ok(
+                base, f"{side} tool reasoning /v1/chat/completions", "POST",
+                "/v1/chat/completions", args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": False, "think": True, "max_tokens": tool_max,
+                 "tools": tools},
+                timeout=300.0)
+            choices = oai_reasoning.get("choices", [])
+            oai_presence = bool(
+                choices and
+                choices[0].get("message", {}).get("reasoning_content"))
+            check(reasoning_with_tools[side] == oai_presence,
+                  f"{side} tools+reasoning field presence across surfaces")
+
+        check(reasoning_with_tools.get("native") ==
+              reasoning_with_tools.get("go"),
+              "native/Go tools+reasoning field presence must agree")
 
     print()
     if FAILURES:

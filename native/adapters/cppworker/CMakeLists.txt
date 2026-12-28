@@ -71,6 +71,7 @@ add_library(ol_cppworker_adapter STATIC
     src/engine_service.cpp
     src/generation_scheduler.cpp
     src/reasoning_parser.cpp
+    src/hf_client.cpp
     src/sha256/sha256.cpp
 )
 target_include_directories(ol_cppworker_adapter PUBLIC
@@ -80,6 +81,9 @@ target_include_directories(ol_cppworker_adapter PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 target_link_libraries(ol_cppworker_adapter PUBLIC ol_worker_runtime)
+if(WIN32)
+    target_link_libraries(ol_cppworker_adapter PRIVATE winhttp)
+endif()
 
 # Minimal standalone composition root: explicitly configured host/port, token
 # and model catalog; no host/GPU/model defaults are inferred. An engine-enabled

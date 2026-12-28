@@ -234,6 +234,10 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_rpc_devices(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_hf_search(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_hf_files(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_unsupported_pull(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_unsupported_push(

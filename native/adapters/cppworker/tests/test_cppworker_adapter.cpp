@@ -674,6 +674,15 @@ void test_runtime_http() {
     check(std::string(cors_get["X-Request-Id"]).rfind("req-", 0) == 0,
           "normal responses must echo a generated request id");
 
+    const Response hf_search_missing =
+        client_request(port, http::verb::get, "/api/hf/search", {});
+    check(hf_search_missing.result() == http::status::bad_request,
+          "HF search without query must return 400");
+    const Response hf_files_missing =
+        client_request(port, http::verb::get, "/api/hf/files", {});
+    check(hf_files_missing.result() == http::status::bad_request,
+          "HF files without modelId must return 400");
+
     // /api/version is public too, and carries the complete identity plus the
     // bridge version. Query strings are ignored for matching.
     for (const auto& headers : credential_variants) {

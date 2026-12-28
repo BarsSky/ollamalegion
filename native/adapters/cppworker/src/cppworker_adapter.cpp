@@ -3,6 +3,7 @@
 #include "operator_load_advisor.hpp"
 
 #include "engine_service.hpp"
+#include "hf_client.hpp"
 #include "tool_call_parser.hpp"
 #include "generation_scheduler.hpp"
 #include "reasoning_parser.hpp"
@@ -2144,6 +2145,147 @@ std::string lower_trim(std::string value) {
     return value;
 }
 
+std::string hf_bearer_token(const Request& request) {
+    std::string token = request_header_value(request, "X-HF-Token");
+    if (!token.empty()) return token;
+    token = request_header_value(request, "Authorization");
+    constexpr const char kBearer[] = "Bearer ";
+    if (token.rfind(kBearer, 0) == 0) {
+        token.erase(0, sizeof(kBearer) - 1);
+    }
+    return token;
+}
+
+bool hf_weight_file(const std::string& path) {
+    const std::size_t dot = path.rfind('.');
+    if (dot == std::string::npos) return false;
+    const std::string extension = lower_trim(path.substr(dot));
+    return extension == ".gguf" || extension == ".safetensors" ||
+           extension == ".sft" || extension == ".ckpt";
+}
+
+std::string hf_weight_format(const std::string& path) {
+    const std::size_t dot = path.rfind('.');
+    if (dot == std::string::npos) return {};
+    return lower_trim(path.substr(dot + 1));
+}
+
+std::string hf_quantization(const std::string& path) {
+    const std::size_t slash = path.rfind('/');
+    std::string name =
+        slash == std::string::npos ? path : path.substr(slash + 1);
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char ch) {
+                       return static_cast<char>(std::toupper(ch));
+                   });
+    for (std::size_t i = 0; i < name.size(); ++i) {
+        const bool start_iq =
+            name[i] == 'I' && i + 1 < name.size() && name[i + 1] == 'Q';
+        const bool start_q = name[i] == 'Q' && i + 1 < name.size() &&
+                             std::isdigit(
+                                 static_cast<unsigned char>(name[i + 1]));
+        const bool start_f = name[i] == 'F' && i + 1 < name.size() &&
+                             std::isdigit(
+                                 static_cast<unsigned char>(name[i + 1]));
+        const bool start_b = name[i] == 'B' && i + 1 < name.size() &&
+                             name[i + 1] == 'F';
+        if (!start_iq && !start_q && !start_f && !start_b) {
+            continue;
+        }
+        std::size_t end = i;
+        bool has_digit = false;
+        while (end < name.size() &&
+               (std::isalnum(static_cast<unsigned char>(name[end])) ||
+                name[end] == '_')) {
+            has_digit = has_digit ||
+                        std::isdigit(static_cast<unsigned char>(name[end]));
+            ++end;
+        }
+        std::string token = name.substr(i, end - i);
+        const bool prefix_ok = token.rfind("Q", 0) == 0 ||
+                               token.rfind("IQ", 0) == 0 ||
+                               token.rfind("F", 0) == 0 ||
+                               token.rfind("BF", 0) == 0;
+        if (has_digit && prefix_ok && token.size() <= 12) return token;
+        if (end > i) i = end - 1;
+    }
+    return {};
+}
+
+std::string hf_model_path(const std::string& model_id) {
+    std::string encoded = hf_url_encode(model_id);
+    std::size_t position = 0;
+    while ((position = encoded.find("%2F", position)) != std::string::npos) {
+        encoded.replace(position, 3, "/");
+        ++position;
+    }
+    return encoded;
+}
+
+json hf_file_json(const std::string& path, std::int64_t size) {
+    const std::string format = hf_weight_format(path);
+    return json{{"path", path},
+                {"sizeBytes", size},
+                {"isGGUF", format == "gguf"},
+                {"quantization", hf_quantization(path)},
+                {"format", format}};
+}
+
+bool hf_fetch_files(const std::string& model_id, const std::string& revision,
+                    const std::string& token, json& files,
+                    std::uint64_t& total_size, bool& has_gguf,
+                    std::string& error) {
+    const std::string url = hf_endpoint() + "/api/models/" +
+                            hf_model_path(model_id) + "/tree/" +
+                            hf_url_encode(revision) + "?recursive=true";
+    const HfHttpResponse response = hf_http_get(url, token);
+    if (!response.ok) {
+        error = response.error;
+        return false;
+    }
+    json tree;
+    try {
+        tree = json::parse(response.body);
+    } catch (const std::exception& parse_error) {
+        error = std::string("invalid HF tree response: ") + parse_error.what();
+        return false;
+    }
+    if (!tree.is_array()) {
+        error = "HF tree response is not an array";
+        return false;
+    }
+    std::vector<json> entries;
+    total_size = 0;
+    has_gguf = false;
+    for (const auto& item : tree) {
+        if (!item.is_object()) continue;
+        const std::string type = item.value("type", std::string{});
+        if (type != "file") continue;
+        const std::string path = item.value("path", std::string{});
+        if (path.empty() || !hf_weight_file(path)) continue;
+        std::int64_t size = 0;
+        if (item.contains("size") && item.at("size").is_number()) {
+            try {
+                size = item.at("size").get<std::int64_t>();
+            } catch (...) {
+                size = 0;
+            }
+        }
+        total_size += static_cast<std::uint64_t>(std::max<std::int64_t>(0, size));
+        has_gguf = has_gguf || hf_weight_format(path) == "gguf";
+        entries.push_back(hf_file_json(path, size));
+    }
+    std::sort(entries.begin(), entries.end(), [](const json& left,
+                                                  const json& right) {
+        return left.value("sizeBytes", std::int64_t{0}) <
+               right.value("sizeBytes", std::int64_t{0});
+    });
+    files = json::array();
+    for (auto& entry : entries) files.push_back(std::move(entry));
+    error.clear();
+    return true;
+}
+
 // Mirrors cmd/cppworker's thinkEnabledFromRaw: null/absent/invalid means
 // "client did not specify"; string modes low/medium/high enable reasoning.
 bool think_enabled_from_value(const json& value, bool& enabled) {
@@ -3888,6 +4030,12 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.post("/api/push", [this](const Request& request) {
         return handle_unsupported_push(request);
     });
+    router.get("/api/hf/search", [this](const Request& request) {
+        return handle_hf_search(request);
+    });
+    router.get("/api/hf/files", [this](const Request& request) {
+        return handle_hf_files(request);
+    });
     router.get("/api/v1/cppworker/config",
                [this](const Request& request) {
                    return handle_runtime_config(request);
@@ -5566,6 +5714,135 @@ Response CppWorkerAdapter::handle_link_bench(
                            .count()},
         {"mbps", mbps},
     });
+}
+
+Response CppWorkerAdapter::handle_hf_search(
+    const Request& request) const {
+    std::string query;
+    if (!query_parameter(request, "query", query) || query.empty()) {
+        return error_response(http::status::bad_request,
+                              "query parameter is required");
+    }
+    int limit = 20;
+    std::string limit_text;
+    if (query_parameter(request, "limit", limit_text) &&
+        !limit_text.empty()) {
+        try {
+            const int parsed = std::stoi(limit_text);
+            if (parsed > 0 && parsed <= 100) limit = parsed;
+        } catch (...) {
+        }
+    }
+    std::string task;
+    query_parameter(request, "task", task);
+    const std::string token = hf_bearer_token(request);
+    std::string url = hf_endpoint() + "/api/models?search=" +
+                      hf_url_encode(query) +
+                      "&sort=downloads&direction=-1&limit=" +
+                      std::to_string(limit);
+    if (!task.empty()) {
+        url += "&task=" + hf_url_encode(task);
+    } else {
+        url += "&library=gguf";
+    }
+    const HfHttpResponse response = hf_http_get(url, token);
+    if (!response.ok) {
+        return error_response(
+            http::status::internal_server_error,
+            "search failed: " +
+                (response.error.empty()
+                     ? std::string("Hugging Face API error")
+                     : response.error));
+    }
+    json repos;
+    try {
+        repos = json::parse(response.body);
+    } catch (const std::exception& parse_error) {
+        return error_response(
+            http::status::internal_server_error,
+            std::string("search failed: invalid HF response: ") +
+                parse_error.what());
+    }
+    if (!repos.is_array()) {
+        return error_response(http::status::internal_server_error,
+                              "search failed: HF response is not an array");
+    }
+    json results = json::array();
+    for (const auto& repo : repos) {
+        if (!repo.is_object()) continue;
+        const std::string id = repo.value("id", std::string{});
+        if (id.empty()) continue;
+        const std::size_t slash = id.find('/');
+        const std::string author =
+            slash == std::string::npos ? std::string{} : id.substr(0, slash);
+        const std::string name =
+            slash == std::string::npos ? id : id.substr(slash + 1);
+        json files;
+        std::uint64_t total_size = 0;
+        bool has_gguf = false;
+        std::string files_error;
+        if (!hf_fetch_files(id, "main", token, files, total_size, has_gguf,
+                            files_error)) {
+            continue;
+        }
+        if (!files.is_array() || files.empty()) continue;
+        std::string recommended;
+        for (const auto& file : files) {
+            if (file.value("quantization", std::string{}) == "Q4_K_M") {
+                recommended = file.value("path", std::string{});
+                break;
+            }
+        }
+        if (recommended.empty()) {
+            recommended = files.front().value("path", std::string{});
+        }
+        results.push_back(json{
+            {"id", id},
+            {"name", name},
+            {"author", author},
+            {"lastUpdated", repo.value("lastModified", std::string{})},
+            {"downloads", repo.value("downloads", std::int64_t{0})},
+            {"likes", repo.value("likes", std::int64_t{0})},
+            {"pipelineTag", repo.value("pipeline_tag", std::string{})},
+            {"files", files},
+            {"totalSize", total_size},
+            {"hasGguf", has_gguf},
+            {"recommended", recommended},
+        });
+    }
+    return ok_json(json{{"results", results},
+                        {"count", results.size()},
+                        {"query", query}});
+}
+
+Response CppWorkerAdapter::handle_hf_files(
+    const Request& request) const {
+    std::string model_id;
+    if (!query_parameter(request, "modelId", model_id) || model_id.empty()) {
+        return error_response(http::status::bad_request,
+                              "modelId parameter is required");
+    }
+    std::string revision;
+    if (!query_parameter(request, "revision", revision) ||
+        revision.empty()) {
+        revision = "main";
+    }
+    std::string files_error;
+    json files;
+    std::uint64_t total_size = 0;
+    bool has_gguf = false;
+    if (!hf_fetch_files(model_id, revision, hf_bearer_token(request), files,
+                        total_size, has_gguf, files_error)) {
+        return error_response(
+            http::status::internal_server_error,
+            "list files failed: " +
+                (files_error.empty() ? std::string("Hugging Face API error")
+                                     : files_error));
+    }
+    return ok_json(json{{"files", files},
+                        {"count", files.size()},
+                        {"modelId", model_id},
+                        {"revision", revision}});
 }
 
 Response CppWorkerAdapter::handle_rpc_devices(
@@ -7648,7 +7925,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_RPC_SERVERS",
                             "CPPWORKER_ENABLE_MOE_CACHE",
                             "CPPWORKER_ENABLE_N_CPU_MOE",
-                            "CPPWORKER_ENABLE_MTP"}) {
+                            "CPPWORKER_ENABLE_MTP",
+                            "CPPWORKER_HF_ENDPOINT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }

@@ -674,6 +674,13 @@ void test_chat_streaming_response(const std::string& model_path,
     }
     check(deltas == "aa",
           "chat stream content deltas must concatenate to the final content");
+    HttpResponse last_prompt_response = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    const json last_prompt =
+        expect_json(last_prompt_response, 200, "chat stream last-prompt");
+    check(last_prompt.at("endpoint") == "/api/chat" &&
+              last_prompt.at("model") == "tiny",
+          "streaming chat must populate last-prompt");
 }
 
 void test_streaming_queue_and_busy_admin(const std::string& model_path,
@@ -1682,6 +1689,13 @@ void test_openai_stream_usage(const std::string& model_path,
               frames_with.at(frames_with.size() - 2).at("choices").at(0)
                       .at("finish_reason") == "length",
           "the finish chunk must precede the separate usage chunk");
+    HttpResponse last_prompt_response = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    const json last_prompt =
+        expect_json(last_prompt_response, 200, "OpenAI stream last-prompt");
+    check(last_prompt.at("endpoint") == "/v1/chat/completions" &&
+              last_prompt.at("model") == "tiny",
+          "streaming OpenAI chat must populate last-prompt");
 }
 
 void test_cancel_by_request_id_and_user(const std::string& model_path,

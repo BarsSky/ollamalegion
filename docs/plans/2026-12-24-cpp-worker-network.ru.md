@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Streaming last-prompt mapping tests: async chat stream records
+  `/api/chat`, OpenAI chat stream records `/v1/chat/completions`, both model
+  `tiny`; generation endpoint already covered.
 - [x] Streaming last-prompt: EngineService stores its last generate result;
   adapter stream dispatch records the snapshot after streaming completes;
   async streaming test checks `/api/v1/cppworker/debug/last-prompt`.

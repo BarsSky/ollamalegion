@@ -1168,6 +1168,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: native Vulkan build на 13.34 (Windows host, RTX 5060): запущен
+  `ol_cppworker` Vulkan с C-моделью Qwen3, Vulkan0 подтверждён в логе;
+  `parity_smoke --native-only --with-tools` (tools+reasoning, streaming, OpenAI)
+  прошёл. RPC-раскладка с D-моделью current host ранее проверена; финальный
+  D-прогон на 13.34 не требуется, т.к. D на текущем хосте.
 - 2026-12-29: `slotPlan` single-slot subset: load/reload принимают version 1 с
   одной класс-группой `count=1` и ctx/total_ctx, кратными 256; маппится в
   `n_ctx`/`parallel=1` (validated на tiny); single-slot `slotPlan` из profile

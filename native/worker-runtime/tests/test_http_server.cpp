@@ -36,6 +36,12 @@ Response handler(const Request& request) {
         response.body() = "fixed-body";
         return response;
     }
+    if (request.target() == "/explicit-head") {
+        Response response{http::status::ok, 11};
+        response.set(http::field::content_type, "application/octet-stream");
+        response.content_length(12345);
+        return response;
+    }
     if (request.method() == http::verb::get && request.target() == "/health") {
         Response response{http::status::ok, 11};
         response.set(http::field::content_type, "application/json");
@@ -124,6 +130,13 @@ int main() {
     }
     if (head[http::field::content_length] != "10") {
         fail("HEAD lost the GET content length");
+    }
+    const Response explicit_head =
+        client_request(port, http::verb::head, "/explicit-head");
+    if (explicit_head.result() != http::status::ok ||
+        !explicit_head.body().empty() ||
+        explicit_head[http::field::content_length] != "12345") {
+        fail("HEAD did not preserve an explicit Content-Length");
     }
 
     const Response echo = client_request(port, http::verb::post, "/echo", "hello");

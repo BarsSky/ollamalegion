@@ -61,6 +61,7 @@
 - Model export responses now include `Last-Modified` (HTTP date from file
   mtime); async test checked.
 - Export auth/path tests now cover `401` and out-of-`models_dir` `403`.
+- Worker-runtime HTTP test now covers explicit HEAD Content-Length preservation.
 - `HEAD /api/models/export` is now supported with explicit file
   `Content-Length`; worker-runtime preserves explicit HEAD lengths.
 - Export `416` responses now include `Content-Range: bytes */size`; async test

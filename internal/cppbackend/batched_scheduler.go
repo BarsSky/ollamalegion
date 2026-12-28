@@ -103,7 +103,29 @@ type BatchedSessionState struct {
 	// (single-seq R1147). Пока такая сессия активна, весь batched MTP-тик
 	// приостановлен, чтобы не рассинхронизировать helper-состояние остальных.
 	Reasoning bool
-	mu        sync.Mutex // protects session state from concurrent reads
+	// R1218: per-session liveness/progress for /api/models and diagnostics.
+	// A registered but silent session is now distinguishable from a prefill
+	// or decode that is actually advancing.
+	StartedAt   time.Time
+	LastTokenAt time.Time
+	mu          sync.Mutex // protects session state from concurrent reads
+}
+
+// BatchedSessionStatusR1218 is the read-only per-session snapshot exposed in
+// ModelInfo. It intentionally has no prompt text or request body.
+type BatchedSessionStatusR1218 struct {
+	ID               uint64    `json:"id"`
+	SeqID            int32     `json:"seqId"`
+	Phase            string    `json:"phase"` // prefill|decode|finished
+	PromptTokens     int       `json:"promptTokens"`
+	GeneratedTokens  int       `json:"generatedTokens"`
+	MaxTokens        int       `json:"maxTokens"`
+	PrefillDone      bool      `json:"prefillDone"`
+	Reasoning        bool      `json:"reasoning,omitempty"`
+	MTPReady         bool      `json:"mtpReady,omitempty"`
+	StartedAt        time.Time `json:"startedAt"`
+	LastTokenAt      time.Time `json:"lastTokenAt,omitempty"`
+	LastActivityUnix int64     `json:"lastActivityUnix,omitempty"`
 }
 
 // BatchedScheduler — single-goroutine scheduler для multi-session parallel
@@ -356,6 +378,7 @@ func (bs *BatchedScheduler) registerSession(params BatchedSessionParams, reserve
 		Temperature: params.Temperature,
 		Seed:        params.Seed,
 		Reasoning:   params.Reasoning,
+		StartedAt:   time.Now(),
 		// Round 16 code-review fix (2026-07-30): buffer 8 → 128.
 		// Round 17.1 fix (2026-07-31): buffer 128 → 4096.
 		// Раньше buffer=128: при медленном consumer'е (WebUI через balancer,
@@ -447,6 +470,47 @@ func unsupportedBatchedSamplerParams(params BatchedSessionParams) []string {
 	// затрудняет сравнение записей и тестов.
 	sort.Strings(ignored)
 	return ignored
+}
+
+// SessionStatusesR1218 returns a read-only per-session snapshot for the model
+// API/diagnostics. It never waits for a decode tick longer than the short
+// per-session lock.
+func (bs *BatchedScheduler) SessionStatusesR1218() []BatchedSessionStatusR1218 {
+	if bs == nil {
+		return nil
+	}
+	bs.mu.Lock()
+	defer bs.mu.Unlock()
+	out := make([]BatchedSessionStatusR1218, 0, len(bs.sessions))
+	for _, s := range bs.sessions {
+		s.mu.Lock()
+		phase := "decode"
+		if s.Finished {
+			phase = "finished"
+		} else if !s.PrefillDone {
+			phase = "prefill"
+		}
+		item := BatchedSessionStatusR1218{
+			ID:              uint64(s.ID),
+			SeqID:           s.SeqID,
+			Phase:           phase,
+			PromptTokens:    len(s.Prompt),
+			GeneratedTokens: len(s.Generated),
+			MaxTokens:       s.MaxTokens,
+			PrefillDone:     s.PrefillDone,
+			Reasoning:       s.Reasoning,
+			MTPReady:        s.MTPReady,
+			StartedAt:       s.StartedAt,
+			LastTokenAt:     s.LastTokenAt,
+		}
+		if !s.LastTokenAt.IsZero() {
+			item.LastActivityUnix = s.LastTokenAt.Unix()
+		}
+		s.mu.Unlock()
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // UnregisterSession — удаляет session. НЕ дожидается завершения (caller
@@ -859,6 +923,7 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 		if work.ticket.Generate {
 			// GENERATION: temperature sampling (Round 15.2).
 			s.Generated = append(s.Generated, firstToken)
+			s.LastTokenAt = time.Now()
 			s.NextPos++
 			// Round 15.2: vocab-aware EOG detection через C-bridge.
 			isFinished := isEOGTokenModel(bs.model, firstToken) || len(s.Generated) >= s.MaxTokens
@@ -901,6 +966,7 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 		s.NextPos = int32(len(s.Prompt))
 		s.NextToken = firstToken
 		s.Generated = append(s.Generated, firstToken)
+		s.LastTokenAt = time.Now()
 		isFinished := isEOGTokenModel(bs.model, firstToken) || len(s.Generated) >= s.MaxTokens
 		if isFinished {
 			s.Finished = true

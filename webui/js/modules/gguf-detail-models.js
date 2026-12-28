@@ -1271,7 +1271,7 @@
     function renderLoadingCard(lm) {
         // R395: у ошибки время уже не идёт — растущий счётчик выглядел как
         // бесконечная загрузка (жалоба: счётчик висит после загрузки модели).
-        const isError = lm.state === 'error';
+        const isError = lm.state === 'error' || lm.state === 'failed';
         const startedAt = lm.loadingStartedAt ? new Date(lm.loadingStartedAt).getTime() : Date.now();
         const elapsedMs = (lm.elapsedMs && lm.elapsedMs > 0) ? lm.elapsedMs : (Date.now() - startedAt);
         const elapsedSec = Math.max(0, Math.floor(elapsedMs / 1000));

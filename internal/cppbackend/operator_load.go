@@ -14,6 +14,43 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
+// OperatorGateErrorR1218 — типизированная ошибка выключенного operator-гейта.
+// Код нужен API/WebUI, чтобы отличить «гейт выключен» от OOM или битой модели;
+// сообщение сохраняет прежний текст, по нему уже проверяют логи и тесты.
+type OperatorGateErrorR1218 struct {
+	Field string
+	Env   string
+}
+
+func (e *OperatorGateErrorR1218) Error() string {
+	return fmt.Sprintf("operatorLoad: %s feature is disabled (%s=false)", e.Field, e.Env)
+}
+
+func (e *OperatorGateErrorR1218) Code() string { return "operator_gate_disabled" }
+
+// ValidateOperatorLoadGatesR1218 — ранняя проверка feature-гейтов до входа в
+// тяжёлую загрузку/выгрузку. Shadow-режим валидирует MoE-план без применения,
+// поэтому MoE-гейты в нём не блокируют; MTP-гейт проверяется всегда, как и в
+// ApplyOperatorLoadToBridge.
+func ValidateOperatorLoadGatesR1218(op *types.OperatorLoadOptions, cfg Config, shadow bool) error {
+	if op == nil || op.IsZero() {
+		return nil
+	}
+	if op.MTP != nil && *op.MTP && !cfg.EnableMTP {
+		return &OperatorGateErrorR1218{Field: "mtp", Env: "CPPWORKER_ENABLE_MTP"}
+	}
+	if shadow {
+		return nil
+	}
+	if op.MoECacheMib != nil && *op.MoECacheMib > 0 && !cfg.EnableMoECache {
+		return &OperatorGateErrorR1218{Field: "moeCache", Env: "CPPWORKER_ENABLE_MOE_CACHE"}
+	}
+	if op.NCPUMoe != nil && *op.NCPUMoe > 0 && !cfg.EnableNCPUMoe {
+		return &OperatorGateErrorR1218{Field: "nCpuMoe", Env: "CPPWORKER_ENABLE_N_CPU_MOE"}
+	}
+	return nil
+}
+
 // MTPParallelEnabledR1177 — gate for the BatchedScheduler per-seq MTP path.
 // R1189: parallel MTP is the default for MTP models; an operator can still
 // explicitly opt out for one worker with CPPWORKER_ENABLE_MTP_PARALLEL=0.

@@ -154,6 +154,9 @@ type ModelInfo struct {
 	// классов (заполняется в ListModels/GetModel); SlotPlan — статический план.
 	SlotPlan    *types.SlotPlan         `json:"slotPlan,omitempty"`
 	SlotClasses []types.SlotClassStatus `json:"slotClasses,omitempty"`
+	// R1218: per-session liveness/progress from BatchedScheduler. Joined with
+	// SlotClasses by seq/slot when diagnosing a long or stuck request.
+	BatchedSessions []BatchedSessionStatusR1218 `json:"batchedSessions,omitempty"`
 	// R1115 A+: запрошенный operator-only MoE/MTP-блок (source of reload inheritance).
 	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
 	// OperatorLoadPlanned — что план загрузки собирался применить (в shadow

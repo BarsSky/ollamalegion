@@ -146,6 +146,11 @@ async function main() {
     M.pruneLoadingModels(BACKEND, [{ name: 'SlowModel' }]);
     const slowLeft = records().filter(function (r) { return r.name === 'SlowModel.gguf'; });
     assert.strictEqual(slowLeft.length, 0, 'запись догруженной модели должна быть снята серверным фактом');
+    // R1218: a terminal failed entry is also removed on a server refresh; it is
+    // not allowed to live forever in the loaded pane.
+    const brokenLeft = records().filter(function (r) { return r.name === 'BrokenModel.gguf'; });
+    assert.strictEqual(brokenLeft.length, 0,
+        'терминальная ошибка должна удаляться при серверном refresh: ' + JSON.stringify(brokenLeft));
     const watchKeys = Object.keys(M.state._loadWatchR395 || {});
     assert.strictEqual(watchKeys.length, 1, 'ожидался один активный наблюдатель');
     const pendingTimer = M.state._loadWatchR395[watchKeys[0]];

@@ -13,6 +13,33 @@ import (
 func opPtrBool(v bool) *bool        { return &v }
 func opPtrFloat(v float64) *float64 { return &v }
 
+func TestR1218_OperatorLoadGatePreflight(t *testing.T) {
+	n := 2
+	op := &types.OperatorLoadOptions{NCPUMoe: &n}
+	err := ValidateOperatorLoadGatesR1218(op, Config{}, false)
+	if err == nil {
+		t.Fatal("nCpuMoe must be rejected when the gate is off")
+	}
+	gate, ok := err.(*OperatorGateErrorR1218)
+	if !ok || gate.Code() != "operator_gate_disabled" || gate.Env != "CPPWORKER_ENABLE_N_CPU_MOE" {
+		t.Fatalf("unexpected gate error: %#v", err)
+	}
+	if err := ValidateOperatorLoadGatesR1218(op, Config{EnableNCPUMoe: true}, false); err != nil {
+		t.Fatalf("enabled gate: %v", err)
+	}
+	// Shadow validates the MoE plan without applying it; only MTP remains a hard gate.
+	if err := ValidateOperatorLoadGatesR1218(op, Config{OperatorLoadShadow: true}, true); err != nil {
+		t.Fatalf("shadow nCpuMoe: %v", err)
+	}
+	mtp := &types.OperatorLoadOptions{MTP: opPtrBool(true)}
+	if err := ValidateOperatorLoadGatesR1218(mtp, Config{}, false); err == nil {
+		t.Fatal("MTP must be rejected when the gate is off")
+	}
+	if err := ValidateOperatorLoadGatesR1218(mtp, Config{EnableMTP: true}, false); err != nil {
+		t.Fatalf("enabled MTP: %v", err)
+	}
+}
+
 func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
 	mib := 256
 	share := 0.25
@@ -68,11 +95,15 @@ func TestR1115_OperatorMemoryBudget(t *testing.T) {
 func TestR1164_MTPParallelRejectedBeforeLoad(t *testing.T) {
 	mtp := true
 	op := &types.OperatorLoadOptions{MTP: &mtp}
+	// R1189 made parallel MTP the default. The old pre-R1189 expectation was
+	// stale; the contract is now: explicit opt-out rejects, default allows.
+	t.Setenv("CPPWORKER_ENABLE_MTP_PARALLEL", "0")
 	if err := ValidateMTPParallelR1164(op, 2, 0); err == nil {
-		t.Fatal("explicit n_parallel=2 with MTP must be rejected")
+		t.Fatal("explicit n_parallel=2 with MTP must be rejected when the parallel gate is explicitly off")
 	}
-	if err := ValidateMTPParallelR1164(op, 0, 2); err == nil {
-		t.Fatal("effective config default n_parallel=2 with MTP must be rejected")
+	t.Setenv("CPPWORKER_ENABLE_MTP_PARALLEL", "1")
+	if err := ValidateMTPParallelR1164(op, 2, 0); err != nil {
+		t.Fatalf("parallel MTP must be allowed by default after R1189: %v", err)
 	}
 	if err := ValidateMTPParallelR1164(op, 1, 2); err != nil {
 		t.Fatalf("explicit n_parallel=1 must override config default: %v", err)

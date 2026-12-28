@@ -50,7 +50,16 @@ func (p *Proxy) stableClientKeyR910(r *http.Request) (string, string) {
 	if r == nil {
 		return "", ""
 	}
-	ip := traceClientAddrR476(r)
+	// R1218: never use an ephemeral source port in the stable client key.
+	// RemoteAddr includes it; two requests from one explicit X-Client-ID then
+	// looked like different owners on every connection.
+	ip := ""
+	if p != nil {
+		ip = p.getClientRealIP(r)
+	}
+	if ip == "" {
+		ip = traceClientAddrR476(r)
+	}
 	user, _ := requestBodyIdentity(r)
 	if h := requestUserIdentity(r); h != "" {
 		user = h

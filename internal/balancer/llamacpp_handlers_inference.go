@@ -174,6 +174,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
 		// сократить bodyBuf, но идентичность разговора меняться не должна.
 		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
+		r = withResolvedInferenceIdentityR1218(r, inferenceKeys)
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
@@ -564,6 +565,7 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
 		// сократить bodyBuf, но идентичность разговора меняться не должна.
 		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
+		r = withResolvedInferenceIdentityR1218(r, inferenceKeys)
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
@@ -992,6 +994,7 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
 		// сократить bodyBuf, но идентичность разговора меняться не должна.
 		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
+		r = withResolvedInferenceIdentityR1218(r, inferenceKeys)
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
@@ -1221,6 +1224,7 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
 		// сократить bodyBuf, но идентичность разговора меняться не должна.
 		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
+		r = withResolvedInferenceIdentityR1218(r, inferenceKeys)
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)

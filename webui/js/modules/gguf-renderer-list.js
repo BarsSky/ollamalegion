@@ -154,7 +154,7 @@
                     // R395: у ошибки счётчик времени замораживаем (не показываем):
                     // растущее «Загрузка… 47s» после падения выглядело как вечная
                     // загрузка, хотя работа уже кончилась.
-                    const isError = lm.state === 'error';
+                    const isError = lm.state === 'error' || lm.state === 'failed';
                     const startedAt = lm.loadingStartedAt ? new Date(lm.loadingStartedAt).getTime() : Date.now();
                     const elapsedMs = (lm.elapsedMs && lm.elapsedMs > 0)
                         ? lm.elapsedMs

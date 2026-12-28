@@ -439,6 +439,13 @@
         var removed = 0;
         const now = Date.now();
         for (var j = 0; j < arr.length; j++) {
+            // R1218: an error is a terminal load state and must not live in the
+            // "loaded models" pane forever. The toast/log keeps the reason; a
+            // server refresh is the event that removes the terminal row.
+            if (arr[j] && arr[j].state === 'error') {
+                removed++;
+                continue;
+            }
             var km = normModelNameL395(arr[j] && arr[j].name);
             if (!km || !loaded[km]) { next.push(arr[j]); continue; }
             // Свежая запись — ещё не факт, что сервер говорит про неё (см. выше).

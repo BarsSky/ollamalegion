@@ -66,6 +66,9 @@ type modelIdentityDiagR910 struct {
 	ClientKey         string `json:"client_key,omitempty"`
 	SessionKey        string `json:"session_key,omitempty"`
 	SessionSource     string `json:"session_source,omitempty"`
+	// R1218: canonical routing/ownership ID. SessionKey above remains the
+	// admission/queue key and is intentionally distinct.
+	ResolvedSessionID string `json:"resolved_session_id,omitempty"`
 }
 
 // modelReasoningDiagR910 — явный reasoning-сигнал запроса. EffectiveSource —
@@ -275,6 +278,9 @@ func finishModelRequestDiagR910(r *http.Request, status int, backend, stage, sta
 	d.Stage = stage
 	d.StageFinal = stageFinal
 	d.DurationMs = duration.Milliseconds()
+	if id := requestIdentitySessionIDR1218(r); id != "" {
+		d.Identity.ResolvedSessionID = id
+	}
 	if status >= http.StatusBadRequest {
 		d.Error = "http " + strconv.Itoa(status)
 	}

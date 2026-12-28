@@ -175,6 +175,7 @@ func (b *Backend) GetModel(name string) (*ModelInfo, error) {
 	info.LastUsedAt = b.getLastUsedAt(inst)
 	fillModelInfoSlotClassesR1101(inst, &info)
 	fillModelInfoDemandR1114(inst, &info)
+	fillModelInfoBatchedSessionsR1218(inst, &info)
 	info.LoadCapabilities = LoadCapabilitiesForR1115(b.cfg, info.ExpertCount, info.NextNPredictLayers)
 	fillModelInfoMTPStatsR1154(inst, &info)
 	return &info, nil
@@ -202,6 +203,7 @@ func (b *Backend) GetModelByPath(path string) (existingName string, info *ModelI
 			infoCopy.LastUsedAt = b.getLastUsedAt(inst)
 			fillModelInfoSlotClassesR1101(inst, &infoCopy)
 			fillModelInfoDemandR1114(inst, &infoCopy)
+			fillModelInfoBatchedSessionsR1218(inst, &infoCopy)
 			infoCopy.LoadCapabilities = LoadCapabilitiesForR1115(b.cfg, infoCopy.ExpertCount, infoCopy.NextNPredictLayers)
 			fillModelInfoMTPStatsR1154(inst, &infoCopy)
 			return name, &infoCopy, true
@@ -296,6 +298,7 @@ func (b *Backend) ListModels() []ModelInfo {
 		info := inst.info
 		fillModelInfoSlotClassesR1101(inst, &info)
 		fillModelInfoDemandR1114(inst, &info)
+		fillModelInfoBatchedSessionsR1218(inst, &info)
 		// R83-fix (2026-09-30): счётчики берём из атомиков (lock-free).
 		// inst.info читается без inst.mu намеренно: этот снимок должен
 		// отвечать МГНОВЕННО даже во время генерации (его читают poller

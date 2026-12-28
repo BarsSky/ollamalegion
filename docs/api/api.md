@@ -531,12 +531,23 @@ http://localhost:18080
 | `/api/push` | `POST` | Push model | Routed to the backend with the model |
 
 **Headers for session management:**
-- `X-Client-ID` — preferred stable client identifier (recommended)
-- `X-Session-ID` — alternative session identifier
+- `X-Client-ID` — preferred stable identifier of a client instance (recommended)
+- `X-Tab-ID` — additional tab/task identifier within one `X-Client-ID`
+- `X-Session-ID` — alternative session identifier; not the internal
+  `X-Session-ID` that the balancer sends to the worker and returns in responses
 - `X-Client-Name` — client name (Cline, OpenWebUI, etc.) for monitoring
 - `X-OllamaLegion-Parent-Session` (or `X-Parent-Session-ID`) — explicit parent session id for monitoring; never inferred from request text
 
 > **Note:** `X-Client-ID` without an ephemeral port guarantees session stability behind NAT. If no headers are provided, the IP without a port is used.
+>
+> **Two Cline instances on one machine (R1218).** One IP/User-Agent/`client_key`
+> cannot distinguish two Cline instances. Conversation fingerprint is only a
+> fallback: compaction, the same project start, or re-sending the internal
+> `X-Session-ID` is not isolation. Give each instance a unique `X-Client-ID`
+> (and optionally `X-Tab-ID`) via an adapter/local proxy. Do not echo the
+> balancer's `X-Session-ID` response header as a client identity — it is an
+> internal routing ID. Diagnostics exposes `identity.resolved_session_id`;
+> queue/monitor joins must use it, not `session_key`.
 
 ### Detailed description of Ollama endpoints
 

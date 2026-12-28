@@ -1,3 +1,31 @@
+## [Unreleased — R1218: request identity, MoE/MTP gates and terminal load failures, 2026-12-28]
+
+- Session identity is resolved once per request (`requestIdentityR1218`);
+  `X-Session-ID` is no longer re-ingested after the handler writes it, which
+  removed the `...::model::model::endpoint` ghost/clone session rows. Canonical
+  routing ID, queue key and chat key are intentionally distinct; diagnostics
+  exposes `resolved_session_id`.
+- Echoed balancer `X-Session-ID` values are recognized as already resolved;
+  `X-Client-ID`/`X-Tab-ID` remain the explicit per-instance identity path for
+  two Cline clients on one machine. Stable client keys no longer include the
+  ephemeral TCP source port. Cline isolation without explicit headers is
+  documented as conversation-fingerprint best-effort.
+- Worker effective flags now expose `enable_moe_cache`, `enable_n_cpu_moe`,
+  `enable_mtp`, `operator_load_shadow`, `enable_batched_parallel`,
+  `mtp_parallel`; model snapshots include operatorLoad requested/applied,
+  loadCapabilities and per-session batched progress.
+- MoE/MTP gate checks run in worker preflight before unload/load and return
+  HTTP 400 with `code=operator_gate_disabled` instead of a late background 500.
+  MTP UI/help texts no longer claim that the helper is unavailable; reasoning
+  vs MTP conflict is stated explicitly.
+- WebUI treats cppworker's terminal `state=failed` load progress as an error,
+  stops the loading spinner, and prunes terminal error rows on refresh. The
+  R1164 test now matches the R1189 default-on parallel MTP contract.
+- BatchedScheduler exposes per-session phase/prompt/generated/lastTokenAt for
+  model/diagnostics snapshots; this distinguishes a queued/prefill/decode
+  session during Qwen4 parallel investigations.
+- Plan and operational notes: `docs/plans/2026-12-28-request-identity-load-state.ru.md`.
+
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
 - `r1134` `75;86;120` images are built; parity smoke native vs

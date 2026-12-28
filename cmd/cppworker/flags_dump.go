@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/version"
 )
@@ -150,7 +151,17 @@ func flagsEffectiveSnapshotR786() map[string]interface{} {
 		out["default_reasoning_budget"] = currentConfig.DefaultReasoningBudget
 		out["rpc_enabled"] = currentConfig.RPCEnabled
 		out["rpc_servers"] = currentConfig.RPCServers
+		// R1218: effective operator gates must be visible. Before this snapshot
+		// omitted them, so a failed nCpuMoe load could not be explained from
+		// the diagnostics archive. They are effective process config values.
+		out["enable_moe_cache"] = currentConfig.EnableMoECache
+		out["enable_n_cpu_moe"] = currentConfig.EnableNCPUMoe
+		out["enable_mtp"] = currentConfig.EnableMTP
+		out["operator_load_shadow"] = currentConfig.OperatorLoadShadow
+		out["enable_batched_parallel"] = currentConfig.EnableBatchedParallel
 	}
+	// MTP parallel is a direct env gate, not a Config field.
+	out["mtp_parallel"] = cppbackend.MTPParallelEnabledR1177()
 	// Флаги, которые читаются напрямую из окружения (нет полей в конфиге).
 	out["env_effective"] = map[string]interface{}{
 		"log_level":                    os.Getenv("CPPWORKER_LOG_LEVEL"),
@@ -172,6 +183,12 @@ func flagsEffectiveSnapshotR786() map[string]interface{} {
 		"prefix_state_max_mb":          os.Getenv("CPPWORKER_PREFIX_STATE_MAX_MB"),
 		"rpc_enable":                   os.Getenv("CPPWORKER_RPC_ENABLE"),
 		"rpc_servers":                  os.Getenv("CPPWORKER_RPC_SERVERS"),
+		"enable_moe_cache":             os.Getenv("CPPWORKER_ENABLE_MOE_CACHE"),
+		"enable_n_cpu_moe":             os.Getenv("CPPWORKER_ENABLE_N_CPU_MOE"),
+		"enable_mtp":                   os.Getenv("CPPWORKER_ENABLE_MTP"),
+		"operator_load_shadow":         os.Getenv("CPPWORKER_OPERATOR_LOAD_SHADOW"),
+		"enable_batched_parallel":      os.Getenv("CPPWORKER_ENABLE_BATCHED_PARALLEL"),
+		"enable_mtp_parallel":          os.Getenv("CPPWORKER_ENABLE_MTP_PARALLEL"),
 	}
 	return out
 }
@@ -207,6 +224,25 @@ func flagsModelsSnapshotR786() []map[string]interface{} {
 			"n_layers":          m.NLayers,
 			"size_bytes":        m.SizeBytes,
 			"vision":            m.Vision,
+		}
+		// R1218: requested/planned/applied operatorLoad and the capability
+		// reason belong in the same snapshot as the gates. Previously only
+		// /api/models exposed them, so flags/diagnostics lost the context of
+		// a rejected MoE/MTP request.
+		if m.OperatorLoad != nil {
+			item["operator_load"] = m.OperatorLoad
+		}
+		if m.OperatorLoadPlanned != nil {
+			item["operator_load_planned"] = m.OperatorLoadPlanned
+		}
+		if m.OperatorLoadApplied != nil {
+			item["operator_load_applied"] = m.OperatorLoadApplied
+		}
+		if m.LoadCapabilities != nil {
+			item["load_capabilities"] = m.LoadCapabilities
+		}
+		if len(m.BatchedSessions) > 0 {
+			item["batched_sessions"] = m.BatchedSessions
 		}
 		out = append(out, item)
 	}

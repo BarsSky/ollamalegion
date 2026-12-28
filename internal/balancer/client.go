@@ -204,8 +204,16 @@ func (p *Proxy) getClientFingerprint(r *http.Request) string {
 // in-flight записи запроса. Non-stream сессия теперь тоже известна реестру и
 // не удаляется cleanup'ом, пока запрос выполняется.
 func (p *Proxy) getSessionIDWithModel(r *http.Request, clientName, model string) string {
+	// R1218: identity is resolved once per request. A request can reach this
+	// function from ServeHTTP, an inference handler and proxyRequest; each call
+	// must return the same value, otherwise X-Session-ID is appended again.
+	if id := requestIdentitySessionIDR1218(r); id != "" {
+		inflightSetSessionFromCtxR1108(r.Context(), id)
+		return id
+	}
 	id := p.getSessionIDWithModelRaw(r, clientName, model)
 	if id != "" && r != nil {
+		setRequestIdentitySessionIDR1218(r, id)
 		inflightSetSessionFromCtxR1108(r.Context(), id)
 	}
 	return id
@@ -232,6 +240,12 @@ func (p *Proxy) getSessionIDWithModelRaw(r *http.Request, clientName, model stri
 		return "cid:" + hex.EncodeToString(h[:16]) + "::" + model
 	}
 	if sessionID := r.Header.Get("X-Session-ID"); sessionID != "" {
+		// R1218: the balancer's own X-Session-ID response header may be echoed
+		// by a client. Treat a canonical internal ID as already resolved;
+		// appending model/endpoint again produced ...::model::model::endpoint.
+		if isResolvedInternalSessionIDR1218(sessionID) {
+			return sessionID
+		}
 		return sessionID + "::" + model + "::" + endpointType
 	}
 	if cookie, err := r.Cookie("session_id"); err == nil {
@@ -312,6 +326,19 @@ func (p *Proxy) getSessionIDWithModelRaw(r *http.Request, clientName, model stri
 	}
 
 	return fp + "::" + clientName + "::" + model + "::" + endpointType
+}
+
+// isResolvedInternalSessionIDR1218 recognizes IDs produced by this balancer
+// (cid:/usr:/chat:/conv:/fp:) so an echoed X-Session-ID is never appended
+// with a second model/endpoint suffix. External IDs without these prefixes
+// keep the historical behavior.
+func isResolvedInternalSessionIDR1218(s string) bool {
+	for _, prefix := range []string{"cid:", "usr:", "chat:", "conv:", "fp:"} {
+		if strings.HasPrefix(s, prefix) && strings.Contains(s, "::") {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveConversationSessionID — R252: переиспользовать id существующей сессии,

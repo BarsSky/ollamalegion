@@ -1222,11 +1222,11 @@
             '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;">' +
                 '<div class="form-group"><label><input type="checkbox" id="ggufOptEnableMoECache" ' + (enableMoECache ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.enable_moe_cache', 'Enable MoE expert cache')) + '</label></div>' +
                 '<div class="form-group"><label><input type="checkbox" id="ggufOptEnableNCPUMoe" ' + (enableNCPUMoe ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.enable_n_cpu_moe', 'Enable nCpuMoe (CPU experts)')) + '</label></div>' +
-                '<div class="form-group"><label><input type="checkbox" id="ggufOptEnableMTP" ' + (enableMTP ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.enable_mtp', 'Enable MTP (helper unavailable)')) + '</label></div>' +
+                '<div class="form-group"><label><input type="checkbox" id="ggufOptEnableMTP" ' + (enableMTP ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.enable_mtp', 'Enable MTP (models with an MTP layer only)')) + '</label></div>' +
                 '<div class="form-group"><label><input type="checkbox" id="ggufOptOperatorLoadShadow" ' + (operatorLoadShadow ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.operator_load_shadow', 'Validate MoE/MTP in shadow mode')) + '</label></div>' +
             '</div>' +
             '<div class="form-row" style="display:grid;grid-template-columns:1fr;gap:6px;">' +
-                '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.moe_gates_desc', 'Applies to the next load/reload. MoE cache and nCpuMoe still require explicit operatorLoad fields in the model profile. MTP helper is not implemented; load with mtp=true is rejected.')) + '</small>' +
+                '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.moe_gates_desc', 'Applies to the next load/reload. MoE cache and nCpuMoe require explicit operatorLoad fields in the model profile. MTP requires enableMTP and operatorLoad.mtp on a model with an MTP layer; an active reasoning-budget session disables the batched MTP path.')) + '</small>' +
             '</div>' +
             '<details class="form-group" data-role="moe-help" style="margin-top:6px;">' +
                 '<summary>' + Utils.escapeHtml(_('gguf.moe_help_title', 'MoE: how to configure and load')) + '</summary>' +

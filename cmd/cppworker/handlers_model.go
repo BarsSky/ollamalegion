@@ -23,6 +23,14 @@ func preflightOperatorLoadR1161(w http.ResponseWriter, modelName string, op *typ
 	if op == nil || op.IsZero() || backend == nil {
 		return true
 	}
+	// R1218: feature gates first. Before this check the gate error surfaced only
+	// after the model manager/memory path, often as HTTP 500 from a background
+	// load. Return a structured 400 before any unload/load work.
+	cfg := backend.Config()
+	if err := cppbackend.ValidateOperatorLoadGatesR1218(op, cfg, cfg.OperatorLoadShadow); err != nil {
+		writeOperatorLoadErrorR1218(w, err)
+		return false
+	}
 	mm := backend.ModelManager()
 	if mm == nil {
 		return true
@@ -36,6 +44,19 @@ func preflightOperatorLoadR1161(w http.ResponseWriter, modelName string, op *typ
 		return false
 	}
 	return true
+}
+
+// writeOperatorLoadErrorR1218 keeps the historical error text but adds a
+// stable code for WebUI/balancer handling.
+func writeOperatorLoadErrorR1218(w http.ResponseWriter, err error) {
+	code := "operator_load_invalid"
+	if gate, ok := err.(*cppbackend.OperatorGateErrorR1218); ok {
+		code = gate.Code()
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{
+		"error": "operator load: " + err.Error(),
+		"code":  code,
+	})
 }
 
 // ============================================================

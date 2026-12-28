@@ -193,7 +193,7 @@
             '</div>' +
             '<div class="gguf-mp-hint">' +
                 esc(tr('gguf.mp_operator_hint',
-                    'Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены); MTP пока недоступен (design gate).')) +
+                    'Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены). MTP требует включённого enableMTP, MTP-слоя у модели и operatorLoad.mtp=true; при активной reasoning-сессии batched MTP отключается на весь батч.')) +
             '</div>' +
             '<div class="gguf-mp-slotplan-fields">' +
                 '<label>' + esc(tr('gguf.mp_operator_moe_cache', 'MoE-кэш, MiB')) +
@@ -209,7 +209,7 @@
             operatorAdviceBlockHtml(info) +
             '<div class="gguf-mp-slotplan-hint">' +
                 esc(tr('gguf.mp_operator_gate_hint',
-                    'Сначала включите MoE-кэш/nCpuMoe в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE). MTP=true сейчас даёт явный отказ воркера.')) +
+                    'Сначала включите MoE-кэш/nCpuMoe/MTP в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE/CPPWORKER_ENABLE_MTP). При выключенном гейте загрузка отклоняется до запуска.')) +
             '</div>' +
             '<details class="gguf-mp-help" data-role="moe-help" style="margin-top:8px;">' +
                 '<summary>' + esc(tr('gguf.moe_help_title', 'MoE: как настроить и загрузить')) + '</summary>' +
@@ -219,7 +219,7 @@
                         '2. Откройте «Параметры запуска» модели. Заполните только нужные поля: moeCacheMib — размер GPU-кэша экспертов (0 = выкл); moeCacheCpuShare — доля промахов на CPU (0..1); nCpuMoe — сколько первых слоёв держать экспертов в CPU (0 = выкл).\n' +
                         '3. Если nCpuMoe > 0, в расширенных параметрах задайте load_mode=none: при mmap+CPU-экспертах скорость падает (в тестах Q2: 9.1 → 3.4 tok/s; Q4: 1.5 → 0.25 tok/s).\n' +
                         '4. Сохраните профиль и загрузите модель. Проверьте «запрошено / план / применено» и capability; если локально не хватает памяти — используйте RPC-донора.\n' +
-                        '5. MTP-поле появляется только у модели с MTP-слоем (Qwen4); для Nemotron и dense-моделей оно скрыто. MTP-helper пока не включён.')) +
+                        '5. MTP-поле появляется только у модели с MTP-слоем (Qwen4); для Nemotron и dense-моделей оно скрыто. Включите enableMTP и mtp=true; параллельный MTP разрешён при CPPWORKER_ENABLE_MTP_PARALLEL (по умолчанию включён). Пока в батче активна reasoning-сессия, MTP отключается для всего батча.')) +
                 '</div>' +
             '</details>' +
         '</div>';

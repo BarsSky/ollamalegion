@@ -96,6 +96,8 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// R484: трекер ФАКТИЧЕСКОГО транспорта (stream/json) — для request trace и
 	// прокси-логов. Флаг stream в запросе и транспорт не одно и то же.
 	r = withTransportTrackerR484(r)
+	// R1218: holder must exist before request trace/diagnostics close over r.
+	r = withRequestIdentityR1218(r)
 	SetStageR477(r.Context(), stageSelectR477)
 	// R477: паника в обработчике не должна убивать запрос молча — фиксируем
 	// стадию и отвечаем 500, если ещё ничего не отправлено.
@@ -377,7 +379,9 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithValue(r.Context(), modelContextKey, model)
 	ctx = context.WithValue(ctx, streamContextKey, isStream)
 	r = r.WithContext(ctx)
-
+	// R1218: one immutable identity for this request. Subsequent calls from
+	// handlers and proxyRequest return this value instead of re-deriving it.
+	// The holder was attached before request trace so diagnostics see it too.
 	sessionID = p.getSessionIDWithModel(r, clientName, model)
 	// R910: чат/владелец для generic-пути (включая R659). Раньше identity
 	// считалась только в llama/OpenAI-обработчиках, и сессии/Ollama теряли чат.

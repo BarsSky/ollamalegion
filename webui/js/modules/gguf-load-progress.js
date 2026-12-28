@@ -90,6 +90,16 @@
      * Парсит ответ /api/models/load/progress (массив моделей с состоянием loading/error/loaded).
      * Формат cppworker'а: { models: [{name, path, state, loadingStartedAt, loadingSizeBytes, elapsedMs, error}], backend: "..." }
      */
+    function _normalizeLoadState(m) {
+        // cppworker reports terminal load failures as state="failed"
+        // (/api/models/load/progress), while the renderer historically knew
+        // only state="error". Treat failed as terminal error so the spinner
+        // cannot run forever after a real failure.
+        var st = (m && m.state) ? m.state : ((m && m.error) ? 'error' : 'loading');
+        if (st === 'failed') st = 'error';
+        return st;
+    }
+
     function _parseProgressResponse(data) {
         let arr = [];
         if (Array.isArray(data)) arr = data;
@@ -100,7 +110,7 @@
             return {
                 name: m.name || m.model || '',
                 path: m.path || '',
-                state: m.state || (m.error ? 'error' : 'loading'),
+                state: _normalizeLoadState(m),
                 loadingStartedAt: m.loadingStartedAt || m.startedAt || null,
                 loadingSizeBytes: m.loadingSizeBytes || m.sizeBytes || 0,
                 elapsedMs: m.elapsedMs || 0,
@@ -135,7 +145,7 @@
             return {
                 name: m.name,
                 path: m.path || o.path || '',
-                state: m.state,
+                state: _normalizeLoadState(m),
                 loadingStartedAt: m.loadingStartedAt || o.loadingStartedAt || null,
                 loadingSizeBytes: m.loadingSizeBytes || o.loadingSizeBytes || 0,
                 elapsedMs: m.elapsedMs || 0,
@@ -299,7 +309,7 @@
                     if (typeof state.opts.onLoaded === 'function') {
                         try { state.opts.onLoaded(m.name); } catch (e) {}
                     }
-                } else if (p && p.state === 'loading' && m.state === 'error') {
+                } else if (p && p.state === 'loading' && (m.state === 'error' || m.state === 'failed')) {
                     if (typeof state.opts.onError === 'function') {
                         try { state.opts.onError(m.name, m.error || 'unknown'); } catch (e) {}
                     }
@@ -400,7 +410,7 @@
                         if (typeof state.opts.onLoaded === 'function') {
                             try { state.opts.onLoaded(m.name); } catch (e) { /* noop */ }
                         }
-                    } else if (p && p.state === 'loading' && m.state === 'error') {
+                    } else if (p && p.state === 'loading' && (m.state === 'error' || m.state === 'failed')) {
                         if (typeof state.opts.onError === 'function') {
                             try { state.opts.onError(m.name, m.error || 'unknown'); } catch (e) { /* noop */ }
                         }

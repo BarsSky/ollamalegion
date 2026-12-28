@@ -242,7 +242,8 @@ The common router is exact-path and method-aware:
   advertise `POST`, while `POST /api/tags` and `POST /api/show` advertise
   `GET`;
 - unknown paths and out-of-scope Go routes (the debug bundle, etc.) return `404`;
-- trailing-slash variants and `HEAD` are not registered.
+- trailing-slash variants are not registered; `HEAD` is registered only for
+  `/api/models/export` and `/api/models/export/manifest`.
 
 ## Auth decision
 
@@ -1230,9 +1231,9 @@ Service semantics:
   with sizes and completeness; `GET /api/models/export` streams the selected
   file as chunked `application/octet-stream` with model/part headers. Both are
   `auth.wrap`/`auth.wrap_stream` protected and only serve paths under
-  `models_dir`. Manifest supports `HEAD`; export supports single byte ranges
-  (`206`), but has no HEAD or Content-Length (chunked transfer) and does not
-  implement import or Hugging Face downloads.
+  `models_dir`. Both support `HEAD`; export GET supports single byte ranges
+  (`206`) and conditional GET; export HEAD returns `Content-Length` while GET
+  stays chunked. Import and Hugging Face downloads are not implemented.
 - **Split copy.** `/api/copy` now duplicates a complete split set under the
   destination prefix and points the sidecar at part 1. Missing/incomplete
   source parts or existing destination parts fail without leaving a sidecar;

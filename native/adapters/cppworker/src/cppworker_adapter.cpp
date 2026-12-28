@@ -7759,7 +7759,17 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
             models.push_back(std::move(item));
         }
     }
-    return ok_json(json{{"models", models}, {"count", models.size()}});
+    const bool rpc_active = config_.engine.rpc_enabled &&
+                            engine_service_->health().loaded &&
+                            !config_.engine.rpc_servers.empty();
+    return ok_json(json{
+        {"models", models},
+        {"count", models.size()},
+        {"rpc_enabled", config_.engine.rpc_enabled},
+        {"rpc_servers_active", rpc_active ? json(config_.engine.rpc_servers)
+                                          : json::array()},
+        {"rpc_ready", rpc_active},
+    });
 }
 
 Response CppWorkerAdapter::handle_v1_models(const Request&) const {
@@ -8228,8 +8238,18 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
         {"defaultKvCacheType", ""},
         {"defaultUseMmap", true},
         {"defaultFlashAttnType", -1},
-        {"rpcEnabled", false},
-        {"rpcServers", json::array()},
+        {"llamaBuild", config_.build_identity.llama_commit},
+        {"rpcProto", config_.build_identity.rpc_proto},
+        {"rpcEnabled", config_.engine.rpc_enabled},
+        {"rpcServers", config_.engine.rpc_servers},
+        {"rpcRole", "client"},
+        {"rpcServer", json{
+            {"configured", false},
+            {"enabled", false},
+            {"running", false},
+            {"state", "disabled"},
+            {"note", "native worker has no local rpc-server child"},
+        }},
     };
     return ok_json(json{
         {"config", config},
@@ -8876,6 +8896,17 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     }
     out["loadedModels"] = loaded_count;
     out["models"] = models;
+    out["rpc"] = json{
+        {"enabled", config_.engine.rpc_enabled},
+        {"servers", config_.engine.rpc_servers},
+        {"role", "client"},
+        {"rpcServer", json{
+            {"configured", false},
+            {"enabled", false},
+            {"running", false},
+            {"state", "disabled"},
+        }},
+    };
     return ok_json(out);
 }
 

@@ -43,8 +43,9 @@ the native port must eventually preserve:
   probe, RPC devices used during model load, capacity/plan `rpc_ready`/
   `rpc_servers`/`rpc_excluded` from TCP probes plus donor build/proto gate),
   (`CPPWORKER_RPC_REQUIRE_VERSION`, `CPPWORKER_RPC_EXPECT_BUILD`,
-  `CPPWORKER_RPC_NODE_HTTP_PORT`); remote VRAM/memfit accounting and
-  role/donor/`rpc_server` reporting remain;
+  `CPPWORKER_RPC_NODE_HTTP_PORT`); `/api/v1/cppworker/config`, `/api/info`
+  and `/api/models` expose explicit client role / configured servers /
+  disabled local `rpc-server`; remote VRAM/memfit accounting remains;
 - backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
   R1196–R1217): the worker reports evidence and does not own disabled filtering;
 - R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
@@ -1265,8 +1266,10 @@ Service semantics:
   so `/api/v1/cppworker/rpc-server/log` stays truthfully disabled. RPC proto
   donor build/proto gate rejects mismatch (`version_mismatch`,
   `rpc_proto_mismatch`, strict `version_unknown`) both at load and in
-  capacity/plan `rpc_excluded`; remote VRAM/memfit accounting and
-  role/donor reporting remain open.
+  capacity/plan `rpc_excluded`; `/api/v1/cppworker/config` reports
+  `llamaBuild`/`rpcProto`/`rpcRole`/`rpcServer`, `/api/info` exposes the RPC
+  client role, and `/api/models` exposes `rpc_enabled`/`rpc_servers_active`/
+  `rpc_ready`; remote VRAM/memfit accounting remains open.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
   for link/throughput probes. It does not by itself create an RPC backend; RPC
   client registration happens when a model load is configured with endpoints.

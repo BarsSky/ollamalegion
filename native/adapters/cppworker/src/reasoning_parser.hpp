@@ -22,6 +22,10 @@ ReasoningSplit split_reasoning_content_implied(std::string_view text);
 // True when the prompt itself ends inside an open reasoning block.
 bool prompt_opens_reasoning(std::string_view prompt);
 
+// Returns the currently open reasoning tag pair in `text`, if any.
+bool reasoning_open_pair(std::string_view text, std::string& open,
+                         std::string& close);
+
 // Incremental splitter used by streaming chat/OpenAI/generate paths. It
 // re-splits the accumulated text (O(N^2), same trade-off as the Go worker) and
 // holds back a trailing partial tag until it can be resolved.

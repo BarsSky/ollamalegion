@@ -204,6 +204,8 @@ struct LlamaGenerationOptions {
     std::optional<std::int32_t> dry_allowed_length;
     std::optional<std::int32_t> dry_penalty_last_n;
     std::optional<std::vector<std::string>> dry_sequence_breakers;
+    // R784: reasoning token budget (-1 = disabled, 0 = close immediately).
+    int reasoning_budget = -1;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

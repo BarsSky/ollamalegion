@@ -35,8 +35,9 @@ the native port must eventually preserve:
   `mtp`) with requested/planned/applied, capability gates and
   `/api/v1/cppworker/operator-load/advice`; never inference-body control;
 - MTP target/draft helper: native currently supports single-sequence opt-in
-  `operatorLoad.mtp` (verify/rollback and `mtp_stats`); parallel MTP
-  default-on/opt-out, reasoning-budget fallback and draft memory reserve remain;
+  `operatorLoad.mtp` (verify/rollback and `mtp_stats`); env reasoning budget
+  forces MTP to the normal path; parallel MTP default-on/opt-out and draft
+  memory reserve remain;
 - RPC build/proto gate, `rpc_servers`/`rpc_excluded` in capacity/plan, truthful
   role/donor/`rpc_server` reporting, no per-feature negotiation;
 - backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
@@ -1269,8 +1270,10 @@ Service semantics:
   controls with fallback for unsupported sampler options); single sequence
   only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
   generated token. Loaded MTP models expose cumulative `mtp_stats`
-  (`active`/`requests`/`drafted`/`accepted`/`generated`); parallel/default-on
-  MTP, reasoning-budget fallback and memory reserve remain open.
+  (`active`/`requests`/`drafted`/`accepted`/`generated`). Env-driven
+  `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET` forces MTP
+  requests onto the normal path, where the reasoning-budget controller forces
+  the closing marker; parallel/default-on MTP and memory reserve remain open.
 - **enableReasoning.** `enableReasoning` is accepted on load/reload/profile and
   stored/echoed in `applied`, the cached profile and runtime loaded-model view.
   For `/api/chat` and `/v1/chat/completions` it is the default reasoning mode

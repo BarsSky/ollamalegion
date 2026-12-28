@@ -280,6 +280,34 @@ bool prompt_opens_reasoning(std::string_view prompt) {
     return last_open_end > last_close_end;
 }
 
+bool reasoning_open_pair(std::string_view text, std::string& open,
+                         std::string& close) {
+    if (text.empty()) return false;
+    std::size_t best_open = std::string_view::npos;
+    std::size_t best_open_end = 0;
+    std::size_t best_close_end = 0;
+    const TagPair* best = nullptr;
+    for (const auto& pair : tag_pairs()) {
+        const std::size_t open_pos = text.rfind(pair.open);
+        if (open_pos == std::string_view::npos) continue;
+        const std::size_t open_end = open_pos + pair.open.size();
+        if (best == nullptr || open_pos > best_open) {
+            best_open = open_pos;
+            best_open_end = open_end;
+            best_close_end = 0;
+            const std::size_t close_pos = text.rfind(pair.close);
+            if (close_pos != std::string_view::npos) {
+                best_close_end = close_pos + pair.close.size();
+            }
+            best = &pair;
+        }
+    }
+    if (best == nullptr || best_close_end > best_open_end) return false;
+    open = std::string(best->open);
+    close = std::string(best->close);
+    return true;
+}
+
 std::pair<std::string, std::string> ReasoningStreamState::split(
     std::string_view text) const {
     if (implied_open_) return split_implied_open(text);

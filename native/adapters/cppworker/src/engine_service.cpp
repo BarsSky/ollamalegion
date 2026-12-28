@@ -26,6 +26,34 @@ namespace ol::adapters::cppworker {
 
 namespace {
 
+int env_reasoning_budget() {
+    auto parse_value = [](const char* raw) -> std::optional<int> {
+        if (raw == nullptr) return std::nullopt;
+        std::string text(raw);
+        const auto first = text.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return std::nullopt;
+        const auto last = text.find_last_not_of(" \t\r\n");
+        text = text.substr(first, last - first + 1);
+        try {
+            std::size_t consumed = 0;
+            const int value = std::stoi(text, &consumed, 10);
+            if (consumed != text.size()) return std::nullopt;
+            return value;
+        } catch (...) {
+            return std::nullopt;
+        }
+    };
+    if (const auto token = parse_value(
+            std::getenv("CPPWORKER_REASONING_TOKEN_BUDGET"))) {
+        return *token < 0 ? -1 : *token;
+    }
+    if (const auto soft = parse_value(
+            std::getenv("CPPWORKER_REASONING_BUDGET"))) {
+        return *soft > 0 ? *soft : -1;
+    }
+    return -1;
+}
+
 struct ScopeGuard {
     std::function<void()> fn;
     ~ScopeGuard() {
@@ -1549,6 +1577,10 @@ EngineGenerateResult EngineService::generate_impl(
     options.dry_allowed_length = request.dry_allowed_length;
     options.dry_penalty_last_n = request.dry_penalty_last_n;
     options.dry_sequence_breakers = request.dry_sequence_breakers;
+    int reasoning_budget =
+        request.reasoning_budget.value_or(env_reasoning_budget());
+    if (!request.include_reasoning) reasoning_budget = -1;
+    options.reasoning_budget = reasoning_budget;
     const std::uint32_t timeout_ms = impl_->config.generation_timeout_ms;
     std::shared_ptr<std::atomic<bool>> timed_out;
     if (request.cancelled || timeout_ms > 0) {

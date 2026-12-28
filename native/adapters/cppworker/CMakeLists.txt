@@ -163,6 +163,11 @@ if(OL_CPPWORKER_ENABLE_LLAMA)
     add_library(ol_cppworker_llama_engine STATIC
         src/llama_engine.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/../../../c/bridge/csrc/mtp_helper.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../c/bridge/reasoning_budget.c"
+    )
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../c/bridge/reasoning_budget.c"
+        PROPERTIES LANGUAGE CXX
     )
     target_include_directories(ol_cppworker_llama_engine PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"

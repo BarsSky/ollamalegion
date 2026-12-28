@@ -8,6 +8,8 @@
 #include "chat.h"
 #include "json-schema-to-grammar.h"
 #include "mtp_helper.h"
+#include "reasoning_budget.h"
+#include "reasoning_parser.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -204,6 +206,32 @@ bool token_logprob(const llama_vocab* vocab, const float* logits,
         }
     }
     return true;
+}
+
+std::string engine_reasoning_budget_message() {
+    const char* raw = std::getenv("CPPWORKER_REASONING_BUDGET_MESSAGE");
+    const std::string value = raw != nullptr ? raw : "";
+    auto trimmed = [](std::string text) {
+        const auto first = text.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return std::string{};
+        const auto last = text.find_last_not_of(" \t\r\n");
+        return text.substr(first, last - first + 1);
+    };
+    const std::string compact = trimmed(value);
+    if (compact.empty()) {
+        return "\n\nEnough analysis. Stop planning and give the final answer "
+               "now, briefly.\n";
+    }
+    std::string lowered = compact;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
+                   [](unsigned char ch) {
+                       return static_cast<char>(std::tolower(ch));
+                   });
+    if (lowered == "none" || lowered == "off" || lowered == "0" ||
+        lowered == "false") {
+        return {};
+    }
+    return value;
 }
 
 struct MtpStreamContext {
@@ -1183,6 +1211,7 @@ LlamaGenerationResult LlamaEngine::generate(
         mtp_ != nullptr && options.prompt_prefix_tokens.empty() &&
         options.logprobs_top == 0 && options.add_special &&
         options.parse_special && options.max_tokens > 0 &&
+        options.reasoning_budget < 0 &&
         !options.top_n_sigma.has_value() && !options.min_keep.has_value() &&
         !options.xtc_probability.has_value() &&
         !options.xtc_threshold.has_value() &&
@@ -1378,6 +1407,35 @@ LlamaGenerationResult LlamaEngine::generate(
         n_ctx - static_cast<std::uint32_t>(result.prompt_tokens.size());
     const std::uint32_t generation_limit =
         std::min(options.max_tokens, available);
+
+    bridge_reasoning_budget reasoning_budget{};
+    bool reasoning_budget_active = false;
+    if (options.reasoning_budget >= 0) {
+        std::string open = "<think>";
+        std::string close = "</think>";
+        reasoning_open_pair(prompt, open, close);
+        const bool starts_inside = prompt_opens_reasoning(prompt);
+        const std::string force =
+            engine_reasoning_budget_message() + close + "\n\n";
+        std::vector<std::int32_t> start_tokens;
+        std::vector<std::int32_t> end_tokens;
+        std::vector<std::int32_t> force_tokens;
+        std::string budget_error;
+        const LlamaTokenizeOptions marker_options{false, true};
+        if (tokenize(open, start_tokens, budget_error, marker_options) &&
+            tokenize(close, end_tokens, budget_error, marker_options) &&
+            tokenize(force, force_tokens, budget_error, marker_options) &&
+            !force_tokens.empty() &&
+            force_tokens.size() <= BRIDGE_RB_MAX_SEQ) {
+            bridge_reasoning_budget_init(
+                &reasoning_budget, options.reasoning_budget,
+                starts_inside ? 1 : 0, start_tokens.data(),
+                static_cast<int>(start_tokens.size()), end_tokens.data(),
+                static_cast<int>(end_tokens.size()), force_tokens.data(),
+                static_cast<int>(force_tokens.size()));
+            reasoning_budget_active = true;
+        }
+    }
 
     llama_memory_t memory = llama_get_memory(context_);
     if (memory == nullptr) {
@@ -1645,7 +1703,10 @@ LlamaGenerationResult LlamaEngine::generate(
     std::vector<LlamaTokenLogprob> token_logprobs;
     llama_pos position =
         static_cast<llama_pos>(result.prompt_tokens.size());
-    while (generated < generation_limit) {
+    while (generated < available &&
+           (generated < generation_limit ||
+            (reasoning_budget_active &&
+             bridge_reasoning_budget_forcing(&reasoning_budget)))) {
         if (options.should_cancel && options.should_cancel()) {
             result.stop_reason = LlamaStopReason::cancelled;
             break;
@@ -1656,13 +1717,28 @@ LlamaGenerationResult LlamaEngine::generate(
             break;
         }
 
-        const llama_token next =
-            sampler ? llama_sampler_sample(sampler.get(), context_, -1)
-                    : greedy_token(logits,
-                                   static_cast<std::int32_t>(metadata_.n_vocab));
+        llama_token next = 0;
+        bool forced_token = false;
+        if (reasoning_budget_active) {
+            std::int32_t forced = 0;
+            if (bridge_reasoning_budget_should_force(&reasoning_budget,
+                                                      &forced)) {
+                next = forced;
+                forced_token = true;
+            }
+        }
+        if (!forced_token) {
+            next = sampler
+                       ? llama_sampler_sample(sampler.get(), context_, -1)
+                       : greedy_token(logits, static_cast<std::int32_t>(
+                                                  metadata_.n_vocab));
+        }
         if (llama_vocab_is_eog(vocab_, next)) {
             result.stop_reason = LlamaStopReason::eos;
             break;
+        }
+        if (reasoning_budget_active) {
+            bridge_reasoning_budget_on_token(&reasoning_budget, next);
         }
 
         std::string piece;
@@ -1732,7 +1808,9 @@ LlamaGenerationResult LlamaEngine::generate(
             emitted = safe;
         }
 
-        if (generated >= options.max_tokens) {
+        if (generated >= options.max_tokens &&
+            !(reasoning_budget_active &&
+              bridge_reasoning_budget_forcing(&reasoning_budget))) {
             result.stop_reason = LlamaStopReason::max_tokens;
             break;
         }

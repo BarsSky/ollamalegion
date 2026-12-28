@@ -355,6 +355,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1218 follow-up (identity collision warning): `go test -tags llama_stub ./internal/api -run 'TestR476_SummaryPayloadWithoutProxy|TestR1218'` и `go test -tags llama_stub ./internal/balancer -run 'TestR1218_IdentityCollision'` — pass; docs gates — pass. Warning строится по recent ring и не участвует в маршрутизации; тесты `identity_collision_warnings_test.go` проверяют shared fingerprint, explicit header и одну беседу.
 - R1218 multi-client unit check: `go test -tags llama_stub ./internal/balancer -run 'TestR1218_TwoClineAndOpenWebUISeparateSessions'` — pass; проверяет три разные сессии для Cline A/B с явными ID и OpenWebUI без заголовка.
 - R1221 terminal model-operation history: `go test -tags llama_stub ./internal/balancer` — pass (368 с); targeted `TestR1221` — pass; `internal/api` targeted tests and docs gates — pass. `/api/v1/models/operations.recent` и `model_operations_recent` в diagnostics отдают терминальные ModelManager-операции; полный единый LoadOperation для profile apply/load ещё открыт.
+- После R1221 (Monitor показывает terminal-историю) полный `node scripts/run-webui-tests.js --quiet`: 284/284 наборов зелёные.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

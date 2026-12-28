@@ -609,6 +609,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   206 and stale date returning full 200.
 - [x] Split HEAD stale If-Range: stale ETag falls back to full 200 part
   length.
+- [x] Split HEAD weak If-Range: weak part ETag falls back to full part 200.
 - [x] Split HEAD If-Range: matching part ETag keeps 206 Range length for a
   split HEAD request.
 - [x] Split HEAD If-Modified-Since: split part HEAD with matching Last-Modified

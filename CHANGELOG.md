@@ -91,6 +91,7 @@
 - HEAD export now supports single Range headers (206/416) and If-Range.
 - HEAD export now honors If-None-Match and If-Modified-Since with bodyless 304.
 - HEAD export tests now cover 401/404/403 bodyless error responses.
+- Split HEAD tests now cover weak ETag If-Range fallback.
 - Split HEAD tests now cover stale ETag If-Range fallback to full 200.
 - Split HEAD tests now cover matching ETag If-Range preserving 206.
 - Split HEAD tests now cover If-Modified-Since 304.

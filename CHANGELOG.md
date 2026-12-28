@@ -294,6 +294,7 @@
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Native MTP now honors the `CPPWORKER_ENABLE_MTP` feature gate (disabled by default, matching Go); capabilities, flags, and operator-load validation use the gate.
 - GGUF import now rejects structurally corrupt files (metadata/tensor descriptors) after the magic/version pre-check; route tests cover the `invalid_gguf` path.
 - HF download read interruptions now surface as `status:"interrupted"` with the partial kept for Range resume; write/finalize errors remain `failed`.
 - Cancelling an HF download now removes its `.download` partial (matching Go), while failed/interrupted partials remain resumable by default.

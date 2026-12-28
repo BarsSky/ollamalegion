@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -972,6 +973,21 @@ EngineOperationResult EngineService::load(
         }
     }
 
+    if (engine_config.mtp_enabled) {
+        const char* mtp_env = std::getenv("CPPWORKER_ENABLE_MTP");
+        std::string mtp_value = mtp_env == nullptr ? std::string{} : mtp_env;
+        std::transform(mtp_value.begin(), mtp_value.end(), mtp_value.begin(),
+                       [](unsigned char ch) {
+                           return static_cast<char>(std::tolower(ch));
+                       });
+        if (mtp_value != "1" && mtp_value != "true") {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error =
+                "operatorLoad.mtp is not supported by the native worker "
+                "(CPPWORKER_ENABLE_MTP=false)";
+            return result;
+        }
+    }
     if (engine_config.mtp_enabled && engine_config.n_seq_max > 1) {
         result.status = EngineServiceStatus::invalid_argument;
         result.error = "operatorLoad.mtp currently requires parallel=1";

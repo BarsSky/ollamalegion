@@ -371,9 +371,9 @@ void test_config_state_and_direct_routes() {
               flags_body.contains("effective") &&
               flags_body.contains("models"),
           "/api/v1/cppworker/flags must return the R1218 snapshot fields");
-    check(flags_body.at("effective").at("enable_mtp") == true &&
+    check(flags_body.at("effective").at("enable_mtp") == false &&
               flags_body.at("effective").at("rpc_enabled") == false,
-          "flags effective must report native MTP/RPC as disabled");
+          "flags effective must report default MTP/RPC feature gates off");
     check(flags_body.at("env").is_object(),
           "flags env must be an object");
     check(flags_body.at("env").contains("CPPWORKER_TEST_SECRET") &&

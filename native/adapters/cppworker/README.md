@@ -1263,7 +1263,8 @@ Service semantics:
   the cached `profile`; there are no profile override/apply APIs or
   SWA/indexer-aware KV plan.
 - **MTP.** The Go `c/bridge/csrc/mtp_helper.cpp` is compiled into the native
-  engine target. For MTP-capable models, `operatorLoad.mtp=true` creates the
+  engine target. MTP requires `CPPWORKER_ENABLE_MTP=1` (Go default: disabled);
+  with that gate enabled, `operatorLoad.mtp=true` on MTP-capable models creates the
   draft/MTP context and generation uses the helper (sampling/grammar/stop
   controls with fallback for unsupported sampler options); single sequence
   only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
@@ -1321,9 +1322,10 @@ Service semantics:
   `loadCapabilities` (`moe`, `moeCache`, `nCpuMoe`, `mtpModel`, `mtpFeature`,
   `mtp`, `source`, `mode`, `reason`). For MoE models native now reports
   `moeCache`/`nCpuMoe` available and `mode="on"`; dense models keep them off.
-  MTP-capable models now advertise `mtpFeature`/`mtp=true` and accept
-  `operatorLoad.mtp=true`; native helper wiring is single-sequence/opt-in,
-  while parallel/default-on MTP and `mtp_stats` remain open.
+  MTP-capable models advertise `mtpFeature`/`mtp=true` only when
+  `CPPWORKER_ENABLE_MTP=1` (Go default: disabled); `operatorLoad.mtp=true`
+  is accepted only with that gate. Native helper wiring is single-sequence
+  and opt-in; parallel/default-on MTP remains open.
 - **GGUF capability cards.** With the engine enabled, file inventory entries
   include capabilities scraped from the GGUF header via the llama.cpp GGUF C
   API (`nLayers`, `architecture`, `reasoning`, `moe`/`mtpModel`,

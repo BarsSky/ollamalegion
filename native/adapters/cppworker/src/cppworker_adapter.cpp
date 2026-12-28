@@ -2146,6 +2146,13 @@ std::string lower_trim(std::string value) {
     return value;
 }
 
+bool native_mtp_feature_enabled() {
+    const char* env = std::getenv("CPPWORKER_ENABLE_MTP");
+    if (env == nullptr) return false;
+    const std::string value = lower_trim(env);
+    return value == "1" || value == "true";
+}
+
 std::string hf_bearer_token(const Request& request) {
     std::string token = request_header_value(request, "X-HF-Token");
     if (!token.empty()) return token;
@@ -3679,9 +3686,17 @@ bool validate_operator_load_caps(const EngineOperatorLoadOptions& options,
             return false;
         }
     }
-    if (options.mtp && *options.mtp && caps.nextn_predict_layers == 0) {
-        error = "operatorLoad.mtp is not supported for this model";
-        return false;
+    if (options.mtp && *options.mtp) {
+        if (!native_mtp_feature_enabled()) {
+            error =
+                "operatorLoad.mtp is not supported by the native worker "
+                "(CPPWORKER_ENABLE_MTP=false)";
+            return false;
+        }
+        if (caps.nextn_predict_layers == 0) {
+            error = "operatorLoad.mtp is not supported for this model";
+            return false;
+        }
     }
     return true;
 }
@@ -3714,12 +3729,16 @@ json gguf_load_capabilities_json(const GgufCapabilities& caps) {
         {"moeCache", has_moe},
         {"nCpuMoe", has_moe},
         {"mtpModel", caps.nextn_predict_layers > 0},
-        {"mtpFeature", caps.nextn_predict_layers > 0},
-        {"mtp", caps.nextn_predict_layers > 0},
+        {"mtpFeature",
+         caps.nextn_predict_layers > 0 && native_mtp_feature_enabled()},
+        {"mtp", caps.nextn_predict_layers > 0 && native_mtp_feature_enabled()},
         {"source", "model+worker"},
         {"mode", has_moe ? "on" : "off"},
     };
-    if (caps.nextn_predict_layers > 0) {
+    if (caps.nextn_predict_layers > 0 && !native_mtp_feature_enabled()) {
+        load["reason"] =
+            "mtp feature is disabled (CPPWORKER_ENABLE_MTP=false)";
+    } else if (caps.nextn_predict_layers > 0) {
         load["reason"] = "operatorLoad.mtp can enable the native MTP helper";
     } else {
         load["reason"] = "model has no MTP layer";
@@ -8322,7 +8341,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"rpc_servers", json::array()},
         {"enable_moe_cache", true},
         {"enable_n_cpu_moe", true},
-        {"enable_mtp", true},
+        {"enable_mtp", native_mtp_feature_enabled()},
         {"operator_load_shadow", false},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},

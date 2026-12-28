@@ -8,7 +8,7 @@
 apply `errorCode`), `07af0fef` (identity-collision diagnostics warning),
 `1a10564d` (terminal model-operation history, R1221), `f70939d5`
 (R1222 failed-load watcher cleanup), `b33953b2` (R1223 legacy echoed
-session IDs).  
+session IDs), `6fc3007f` (R1224 profile apply history).  
 **Основание:** диагностические архивы второго стенда 07:41/08:07/08:20 UTC и
 разбор кода после теста образов с тегом `r1134` (фактический commit
 `5d0d0c8d`; WebUI identity в архиве неизвестна: `version=dev`).

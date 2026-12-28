@@ -2486,6 +2486,8 @@ void test_generate_context(const std::string& model_path,
              {"options", json{{"num_predict", 1}}}},
         bearer_headers());
     expect_status(response, http::status::ok, "generate first context");
+    check(std::string(response["X-Request-Id"]).rfind("gen-", 0) == 0,
+          "generate response must echo the generated request id");
     const json first = parse_json(response, "generate first context");
     check(first.contains("context") && first.at("context").is_array() &&
               !first.at("context").empty(),

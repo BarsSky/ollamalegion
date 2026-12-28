@@ -2423,6 +2423,14 @@ void cancel_if_stream_disconnected(const EngineGenerateRequest& request,
     }
 }
 
+Response add_request_id_header(Response response,
+                               const EngineGenerateRequest& request) {
+    if (!request.request_id.empty()) {
+        response.set("X-Request-Id", request.request_id);
+    }
+    return response;
+}
+
 json generate_context_json(const EngineGenerateResult& result) {
     json context = json::array();
     for (const std::int32_t token : result.prompt_tokens) {
@@ -9436,6 +9444,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
         StreamResponse stream;
         stream.status = http::status::ok;
         stream.content_type = "application/x-ndjson";
+        stream.headers.emplace_back("X-Request-Id", engine_request.request_id);
         stream.start =
             [reservation = std::move(reserved.reservation),
              engine_request = std::move(engine_request)](
@@ -9658,6 +9667,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         StreamResponse stream;
         stream.status = http::status::ok;
         stream.content_type = "application/x-ndjson";
+        stream.headers.emplace_back("X-Request-Id", engine_request.request_id);
         stream.start =
             [reservation = std::move(reserved.reservation),
              engine_request = std::move(engine_request)](
@@ -9892,6 +9902,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         StreamResponse stream;
         stream.status = http::status::ok;
         stream.content_type = "text/event-stream";
+        stream.headers.emplace_back("X-Request-Id", engine_request.request_id);
         stream.start =
             [reservation = std::move(reserved.reservation),
              engine_request = std::move(engine_request)](
@@ -10120,6 +10131,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         StreamResponse stream;
         stream.status = http::status::ok;
         stream.content_type = "text/event-stream";
+        stream.headers.emplace_back("X-Request-Id", engine_request.request_id);
         stream.start =
             [reservation = std::move(reserved.reservation),
              engine_request = std::move(engine_request)](
@@ -10214,7 +10226,7 @@ Response CppWorkerAdapter::make_openai_completions_response(
     if (!parsed.reasoning.empty()) {
         response["reasoning_content"] = parsed.reasoning;
     }
-    return ok_json(response);
+    return add_request_id_header(ok_json(response), request);
 }
 
 Response CppWorkerAdapter::make_openai_chat_response(
@@ -10253,7 +10265,7 @@ Response CppWorkerAdapter::make_openai_chat_response(
     if (request.include_reasoning && !parsed.reasoning.empty()) {
         message["reasoning_content"] = parsed.reasoning;
     }
-    return ok_json(json{
+    json response = json{
         {"id", openai_completion_id()},
         {"object", "chat.completion"},
         {"created", unix_seconds_now()},
@@ -10267,7 +10279,8 @@ Response CppWorkerAdapter::make_openai_chat_response(
                        {"completion_tokens", completion_tokens},
                        {"total_tokens", prompt_tokens + completion_tokens}}},
         {"duration_ms", duration_ms},
-    });
+    };
+    return add_request_id_header(ok_json(response), request);
 }
 
 Response CppWorkerAdapter::make_chat_response(
@@ -10299,7 +10312,7 @@ Response CppWorkerAdapter::make_chat_response(
         message["reasoning"] = parsed.reasoning;
         message["thinking"] = parsed.reasoning;
     }
-    return ok_json(json{
+    json response = json{
         {"model", result.model},
         {"created_at", utc_timestamp()},
         {"message", message},
@@ -10309,7 +10322,8 @@ Response CppWorkerAdapter::make_chat_response(
         {"prompt_eval_count", result.prompt_token_count},
         {"eval_count", result.generated_token_count},
         {"total_duration", duration},
-    });
+    };
+    return add_request_id_header(ok_json(response), request);
 }
 
 Response CppWorkerAdapter::make_generate_response(
@@ -10348,7 +10362,7 @@ Response CppWorkerAdapter::make_generate_response(
         {"eval_count", result.generated_token_count},
     };
     if (!parsed.reasoning.empty()) response["thinking"] = parsed.reasoning;
-    return ok_json(response);
+    return add_request_id_header(ok_json(response), request);
 }
 
 } // namespace ol::adapters::cppworker

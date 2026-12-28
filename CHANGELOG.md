@@ -266,6 +266,8 @@
   active ggml devices instead of reporting zero.
 - Metrics now expose KV-prefix reuse totals and per-model
   `prompt_tokens_reused` (JSON and Prometheus).
+- Inference responses now echo the effective `X-Request-Id` header
+  (generated or client-supplied), including streaming responses.
 - Native inference requests now generate `X-Request-Id`-style identities
   (`gen-`/`chat-`/`oai-`/`oai-cmpl-`) when the client omits the header and
   expose it in last-prompt/debug events.

@@ -28,6 +28,26 @@ namespace ol::adapters::cppworker {
 
 namespace {
 
+std::uint32_t native_max_n_predict_cap() {
+    const char* raw = std::getenv("CPPWORKER_MAX_N_PREDICT");
+    if (raw == nullptr) return 16384;
+    const std::string text(raw);
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return 16384;
+    const auto last = text.find_last_not_of(" \t\r\n");
+    const std::string trimmed = text.substr(first, last - first + 1);
+    try {
+        std::size_t used = 0;
+        const unsigned long value = std::stoul(trimmed, &used, 10);
+        if (used != trimmed.size() || value == 0 || value > 0xffffffffUL) {
+            return 16384;
+        }
+        return static_cast<std::uint32_t>(value);
+    } catch (...) {
+        return 16384;
+    }
+}
+
 int env_reasoning_budget() {
     auto parse_value = [](const char* raw) -> std::optional<int> {
         if (raw == nullptr) return std::nullopt;
@@ -1519,8 +1539,10 @@ EngineGenerateResult EngineService::validate_generate(
         return result;
     }
 
-    const std::uint32_t max_tokens =
+    std::uint32_t max_tokens =
         request.max_tokens.value_or(impl_->config.default_max_tokens);
+    const std::uint32_t max_predict_cap = native_max_n_predict_cap();
+    if (max_tokens > max_predict_cap) max_tokens = max_predict_cap;
     if (max_tokens == 0) {
         result.status = EngineServiceStatus::invalid_argument;
         result.error = "max_tokens must be greater than zero";
@@ -1614,8 +1636,10 @@ EngineGenerateResult EngineService::generate_impl(
         return result;
     }
 
-    const std::uint32_t max_tokens =
+    std::uint32_t max_tokens =
         request.max_tokens.value_or(impl_->config.default_max_tokens);
+    const std::uint32_t max_predict_cap = native_max_n_predict_cap();
+    if (max_tokens > max_predict_cap) max_tokens = max_predict_cap;
     if (max_tokens == 0) {
         result.status = EngineServiceStatus::invalid_argument;
         result.error = "max_tokens must be greater than zero";

@@ -8747,6 +8747,20 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("maxNCtx");
+        } else if (key == "maxNPredict") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 1 ||
+                value.get<std::int64_t>() > 1000000LL) {
+                validation_errors.push_back(
+                    "maxNPredict: expected integer in [1,1000000]");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_MAX_N_PREDICT",
+                                       std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back("maxNPredict: cannot update environment");
+                continue;
+            }
+            applied.push_back("maxNPredict");
         } else if (key == "toolsThinking") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9130,6 +9144,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_REASONING_BUDGET",
                             "CPPWORKER_REASONING_BUDGET_MESSAGE",
                             "CPPWORKER_MAX_N_CTX",
+                            "CPPWORKER_MAX_N_PREDICT",
                             "CPPWORKER_HF_ENDPOINT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;

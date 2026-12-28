@@ -1170,6 +1170,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   не начаты.
 - 2026-12-29: финальный parity smoke native vs `gpu-r1252` после config/MoE/
   toolsThinking/maxNCtx — PASSED; temp container удалён.
+- 2026-12-29: `CPPWORKER_MAX_N_PREDICT`/config-update `maxNPredict` output
+  cap (default 16384); tiny num_predict=10 → eval_count=1.
 - 2026-12-29: `CPPWORKER_MAX_N_CTX`/config-update `maxNCtx` cap
   (per-sequence × parallel); tiny load 512 → applied 128.
 - 2026-12-29: adapter-тест config/update+`toolsThinking`; CUDA/Vulkan после

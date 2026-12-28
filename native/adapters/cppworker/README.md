@@ -1220,11 +1220,13 @@ Service semantics:
   `mtp=true` on a non-MTP model is rejected with `operator_gate_disabled`.
   Applied fields are echoed in `applied.operatorLoad`; values are not
   auto-selected. Native MTP is single-sequence and opt-in.
-- **Runtime configuration (read-only).** `/api/v1/cppworker/config` exposes
-  the native config subset, model names and uptime (no API token, no
-  node/identity secrets); `/api/v1/cppworker/config/runtime` lists loaded
-  models with applied options and GGUF geometry. `config/update` and
-  `config/reload` are not implemented.
+- **Runtime configuration.** `/api/v1/cppworker/config` exposes the native
+  config subset, model names and uptime (no API token, no node/identity
+  secrets); `/api/v1/cppworker/config/runtime` lists loaded models with applied
+  options and GGUF geometry. `config/update` applies the documented runtime
+  subset; `config/reload` reloads supported `CPPWORKER_*` gates from an explicit
+  `--env-file`/`CPPWORKER_ENV_FILE`. Full Go config-file/defaults persistence
+  and reload are not implemented.
 - **Operator-load advisor.** `/api/v1/cppworker/operator-load/advice` reports
   MoE/MTP model facts and accepts an explicit `freeVramMb`/`freeRamMb` budget
   override (body or query). With a MoE model and budget it estimates trunk /

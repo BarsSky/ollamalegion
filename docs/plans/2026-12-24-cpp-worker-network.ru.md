@@ -1202,6 +1202,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   rpcNodeHttpPort + adapter-тест — passed.
 - 2026-12-29: adapter-тест config/reload расширен RPC_REQUIRE_VERSION — passed.
 - 2026-12-29: adapter-тест config/reload (BOM env-file, MAX_N_CTX/toolsThinking) — passed.
+- 2026-12-29: исправлены устаревшие ограничения README/архитектуры:
+  config/update/reload реализованы; MoE/single-slot slotPlan отмечены; открыты
+  multi-slot, local RPC child, parallel MTP, parser/canary.
 - 2026-12-29: handoff-снимок уточнён: runtime config update/reload покрывает
   MTP/MoE/RPC gates, limits, toolsThinking, reasoning, HF; 80 routes.
 - 2026-12-29: handoff-снимок в native README: CPU/CUDA/Vulkan 8/8, r1252 parity,

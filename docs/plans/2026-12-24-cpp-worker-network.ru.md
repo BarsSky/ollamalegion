@@ -1166,6 +1166,14 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: предварительный native CPU smoke на узле 13.34 (SSH):
+  `ol_cppworker.exe` собран из 1f80edb7, запущен на порту 18271 с
+  `--n-gpu-layers 0` и уже имеющейся моделью
+  `C:\ollama\ollamalegion\models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf`;
+  `parity_smoke --native-only --with-tools` прошёл (tools+reasoning, streaming,
+  OpenAI, tokenize). Диска D на 13.34 нет; модели лежат на C. Временные файлы
+  на узле удалены. Это предварительная проверка, не финальный
+  D-model/CUDA/Vulkan-прогон.
 - 2026-12-27: сверка последних изменений Go-воркера (R1134–R1195 MTP/operator/
   RPC, R1124/R1126 protocol, R1123 usage, R1196–R1217 backend exclusion);
   добавлен §0.1, обновлены Stage 2b/4 и native handoff. Native-код в этой

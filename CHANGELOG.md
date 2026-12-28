@@ -301,6 +301,7 @@
 - `/api/chat` and `/v1/chat/completions` now accept explicit `reasoning_budget` (`-1` disabled, `0` close immediately); it overrides the env fallback and triggers MTP→normal fallback.
 - Native engine reasoning-budget tag detection is self-contained again (adapter parser no longer required by engine-only links); MSVC CPU/CUDA/Vulkan suites rebuilt and passed.
 - Native normal generation now implements the env `CPPWORKER_REASONING_TOKEN_BUDGET`/`CPPWORKER_REASONING_BUDGET` controller (forced close marker); with a budget active, MTP requests fall back to the normal path.
+- Preliminary native CPU smoke on node 13.34 (192.168.13.34) passed using the existing `C:\ollama\ollamalegion\models` Qwen3 model: native-only parity smoke (including tools and reasoning) PASSED; D: is absent on that node, so this was not the final D-model/CUDA/Vulkan validation.
 - Native engine now reads/writes Go-compatible `.name_history.json` alias history (container-style paths resolved against `models_dir`).
 - Operator-load advice now includes the 256 MiB VRAM and 256 MiB RAM MTP draft reserve (single sequence) in its fit estimate and capability reason.
 - With the MTP feature gate enabled, MTP-capable native models now auto-enable single-sequence MTP by default; `operatorLoad.mtp=false` opts out. Non-MTP models remain unaffected.

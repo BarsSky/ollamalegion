@@ -341,9 +341,13 @@ public:
     EngineGenerateResult generate(const EngineGenerateRequest& request);
     EngineGenerateResult generate(const EngineGenerateRequest& request,
                                   const EngineTokenCallback& on_token);
+    EngineGenerateResult last_generate_result() const;
     void shutdown() noexcept;
 
 private:
+    EngineGenerateResult generate_impl(
+        const EngineGenerateRequest& request,
+        const EngineTokenCallback& on_token);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Streaming last-prompt: EngineService stores its last generate result;
+  adapter stream dispatch records the snapshot after streaming completes;
+  async streaming test checks `/api/v1/cppworker/debug/last-prompt`.
 - [x] Final local sweep (round 151): MinGW 4/4, worker-runtime 11/11,
   MSVC engine/routes/async 3/3 ×3, CUDA 8/8, Vulkan 8/8, docs gates green;
   untracked/modified files from other sessions were left unstaged.

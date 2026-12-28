@@ -61,6 +61,7 @@
 - Model export responses now include `Last-Modified` (HTTP date from file
   mtime); async test checked.
 - Export auth/path tests now cover `401` and out-of-`models_dir` `403`.
+- `debug/last-prompt` now also records streaming inference results.
 - Final local test sweep green across MinGW/MSVC/CUDA/Vulkan/runtime/docs.
 - README export/HEAD wording synced with the implemented HEAD and Content-Length support.
 - GPU CTest revalidation: CUDA and Vulkan MSVC suites 8/8 each.

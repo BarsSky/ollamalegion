@@ -3288,6 +3288,10 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
                 return make_generate_response(request);
             },
             [this](const EngineGenerateRequest& request, StreamSink sink) {
+                const bool embedding =
+                    request.response_kind == EngineResponseKind::embedding_ollama ||
+                    request.response_kind == EngineResponseKind::embedding_legacy ||
+                    request.response_kind == EngineResponseKind::embedding_openai;
                 switch (request.response_kind) {
                     case EngineResponseKind::chat:
                         stream_chat_response(*engine_service_, request,
@@ -3309,6 +3313,28 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
                         stream_generate_response(*engine_service_, request,
                                                  std::move(sink));
                         break;
+                }
+                if (!embedding) {
+                    const char* endpoint = "/api/generate";
+                    switch (request.response_kind) {
+                        case EngineResponseKind::chat:
+                            endpoint = "/api/chat";
+                            break;
+                        case EngineResponseKind::openai_chat:
+                            endpoint = "/v1/chat/completions";
+                            break;
+                        case EngineResponseKind::openai_completions:
+                            endpoint = "/v1/completions";
+                            break;
+                        case EngineResponseKind::generate:
+                            endpoint = "/api/generate";
+                            break;
+                        default:
+                            break;
+                    }
+                    record_last_prompt(request,
+                                       engine_service_->last_generate_result(),
+                                       endpoint);
                 }
             },
             config_.engine.generation_queue_timeout_ms);

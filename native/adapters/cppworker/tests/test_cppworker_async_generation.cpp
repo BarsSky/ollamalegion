@@ -625,6 +625,15 @@ void test_streaming_generation(const std::string& model_path,
                              "streaming default model/options");
     check_stream_frames(default_frames, 2,
                         "streaming default model/options");
+    HttpResponse last_prompt_response = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    const json last_prompt =
+        expect_json(last_prompt_response, 200,
+                    "streaming last-prompt");
+    check(last_prompt.at("endpoint") == "/api/generate" &&
+              last_prompt.at("status") == "ok" &&
+              last_prompt.at("model") == "tiny",
+          "streaming generation must populate last-prompt");
 }
 
 void test_chat_streaming_response(const std::string& model_path,

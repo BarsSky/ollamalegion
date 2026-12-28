@@ -180,7 +180,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/rpc-devices` | public | truthful disabled RPC devices (`devices:[]`, `enabled:false`, `running:false`) |
 | `GET` | `/api/v1/cppworker/link-bench` | public | `200` usage/`maxMb:64`/note for the native link-bench contract |
 | `POST` | `/api/v1/cppworker/link-bench` | public | reads the body and returns `bytes`, `durationMs`, `mbps`; timing starts at request read on the serving thread (coarse; includes headers and any keepalive idle) |
-| `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest non-stream inference snapshot (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
+| `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest inference snapshot (stream and non-stream) (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
 | `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit note; `400` invalid JSON/fields; `503` engine unavailable |
 | `POST` | `/api/pull` | public | `501` — Ollama registry pull and HF downloading are not implemented in the native worker |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
@@ -1189,11 +1189,11 @@ Service semantics:
   `allow_last_known` or RPC exclusion classification; the response carries a
   note.
 - **Last-prompt diagnostics.** `/api/v1/cppworker/debug/last-prompt` records
-  the last non-stream generate/chat/OpenAI inference request. It reports
-  counts/model/endpoint/status only: `prompt_chars` is an estimate (prompt
-  length or sum of chat message contents), prompt text/head/tail and
-  tokenizer details are deliberately omitted. Streaming calls are not
-  recorded.
+  the last generate/chat/OpenAI inference request, including streaming calls
+  (recorded after the stream completes from the engine's last result). It
+  reports counts/model/endpoint/status only: `prompt_chars` is an estimate
+  (prompt length or sum of chat message contents), prompt text/head/tail and
+  tokenizer details are deliberately omitted.
 - **Link bench.** `/api/v1/cppworker/link-bench` reports received bytes,
   duration and MB/s using the worker-runtime request-read timestamp. The
   timestamp is thread-local and set when the next request read begins; it is

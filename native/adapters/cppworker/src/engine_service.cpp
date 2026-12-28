@@ -304,6 +304,8 @@ struct EngineService::Impl {
     std::uint64_t total_metrics_cancelled = 0;
     std::uint64_t models_loaded_total = 0;
     std::uint64_t models_unloaded_total = 0;
+    EngineGenerateResult last_generate;
+    bool has_last_generate = false;
 
     void record_metric(const std::string& model, bool error, bool cancelled,
                        std::uint64_t tokens, std::uint64_t duration_ms,
@@ -935,6 +937,12 @@ void EngineService::record_load_failure(const std::string& name,
 #endif
 }
 
+EngineGenerateResult EngineService::last_generate_result() const {
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    if (!impl_->has_last_generate) return {};
+    return impl_->last_generate;
+}
+
 EngineLoadProgress EngineService::load_progress() const {
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
@@ -1121,6 +1129,18 @@ EngineGenerateResult EngineService::generate(
 }
 
 EngineGenerateResult EngineService::generate(
+    const EngineGenerateRequest& request,
+    const EngineTokenCallback& on_token) {
+    EngineGenerateResult result = generate_impl(request, on_token);
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        impl_->last_generate = result;
+        impl_->has_last_generate = true;
+    }
+    return result;
+}
+
+EngineGenerateResult EngineService::generate_impl(
     const EngineGenerateRequest& request,
     const EngineTokenCallback& on_token) {
     EngineGenerateResult result;

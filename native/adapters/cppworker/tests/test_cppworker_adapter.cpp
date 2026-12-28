@@ -53,6 +53,8 @@ constexpr const char* kTestToken = "test-token-cppworker";
 // Representative of the Go bridge.Version() value, not a real engine claim.
 constexpr const char* kTestBridgeVersion = "0.2.0-test-backend";
 constexpr const char* kTestIdentityVersion = "r261224-test";
+constexpr const char* kTestIdentityDigest =
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 [[noreturn]] void fail(const std::string& why) {
     std::cerr << "FAIL: " << why << '\n';
@@ -119,6 +121,7 @@ CppWorkerBuildIdentity full_identity() {
     identity.llama_commit = "d5c9f2a";
     identity.llama_date = "2026-12-01";
     identity.rpc_proto = "6.0.0";
+    identity.identity_digest = kTestIdentityDigest;
     return identity;
 }
 
@@ -171,8 +174,10 @@ void check_identity_fields(const json& body,
     check(body.at("llama_commit") == identity.llama_commit, what + ": llama_commit");
     check(body.at("llama_date") == identity.llama_date, what + ": llama_date");
     check(body.at("rpc_proto") == identity.rpc_proto, what + ": rpc_proto");
-    check(body.size() == 13,
-          what + ": /api/version must contain version plus the 12 configured "
+    check(body.at("build_identity_digest") == identity.identity_digest,
+          what + ": build_identity_digest");
+    check(body.size() == 14,
+          what + ": /api/version must contain version plus the 13 configured "
                   "About.Fields() keys");
 }
 
@@ -345,6 +350,8 @@ void test_config_state_and_direct_routes() {
     check(info_body.at("loadedModels") == 0 && info_body.at("totalModels") == 0 &&
               info_body.at("cancel_supported") == false,
           "/api/info without an engine must report an empty engine state");
+    check(info_body.at("build_identity_digest") == kTestIdentityDigest,
+          "/api/info must publish the R1234 build identity digest");
 
     // The engine routes are always registered, but with the default disabled
     // engine config (and in the default LLAMA-OFF build) they must report 503.

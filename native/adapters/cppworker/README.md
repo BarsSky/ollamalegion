@@ -361,6 +361,7 @@ can without inventing build facts:
 | `llama_commit` | `llama_commit` | `About.LlamaCommit` |
 | `llama_date` | `llama_date` | `About.LlamaDate` |
 | `rpc_proto` | `rpc_proto` | `About.RPCProto` |
+| `identity_digest` | `build_identity_digest` | `About.IdentityDigest` (R1234) |
 
 `"build"` is the summary string from `pkg/version.About.String()`:
 `"<build_version> (commit <commit>, <build_date>)"`, omitting missing parts.
@@ -375,6 +376,7 @@ With every field configured, the response is:
   "build_commit_date": "2026-12-24T00:00:00Z",
   "build_commit_full": "abc1234def5678abc1234def5678abc1234def56",
   "build_date": "2026-12-24T01:00:00Z",
+  "build_identity_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "build_image_tag": "r261224-0100",
   "build_service": "cppworker",
   "build_version": "r261224-test",
@@ -405,6 +407,10 @@ Omission and cleaning rules (matching `About.Fields()` / `cleanStampR486`):
 There is no build-stamp/identity-file loader in this increment. Empty defaults
 mean "no build identity known", not "this binary is unstamped in production".
 A future composition root should fill `build_identity` from build metadata.
+R1234 adds the `identity_digest`/`build_identity_digest` plumbing: the digest is
+reported when the composition root supplies it, while reading
+`/app/identity.json` (or `IDENTITY_FILE`) and hashing its bytes remains a
+standalone-root/packaging task.
 
 ## Balancer self-registration
 
@@ -458,7 +464,8 @@ Payload (POST `/api/v1/backends`):
   "workerVersion": "r261225-identity",
   "workerCommit": "abc1234",
   "workerBuildDate": "2026-12-25T01:00:00Z",
-  "workerRpcProto": "6.0.0"
+  "workerRpcProto": "6.0.0",
+  "workerIdentityDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 }
 ```
 
@@ -474,11 +481,11 @@ Payload (POST `/api/v1/backends`):
   `X-API-Token`; it is not part of the JSON payload.
 - `buildInfo` is `registration.build_info`, falling back to
   `build_identity.llama_commit` (Go `llamaBuildInfoR101`).
-- `workerVersion` / `workerCommit` / `workerBuildDate` / `workerRpcProto` are
-  the registration overrides, falling back to the matching `build_identity`
-  fields (`version`, `commit`, `build_date`, `rpc_proto`). Empty,
-  whitespace-only and literal `"unknown"` values are omitted (`omitempty` /
-  `cleanStampR486` behavior).
+- `workerVersion` / `workerCommit` / `workerBuildDate` / `workerRpcProto` /
+  `workerIdentityDigest` are the registration overrides, falling back to the
+  matching `build_identity` fields (`version`, `commit`, `build_date`,
+  `rpc_proto`, `identity_digest`). Empty, whitespace-only and literal
+  `"unknown"` values are omitted (`omitempty` / `cleanStampR486` behavior).
 - Settings not listed in the payload schema above (`apiStyle`, extra metadata)
   are not sent.
 

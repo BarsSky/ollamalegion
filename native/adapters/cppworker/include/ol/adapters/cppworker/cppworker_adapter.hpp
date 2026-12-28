@@ -49,6 +49,7 @@ struct CppWorkerBuildIdentity {
     std::string llama_commit;  // llama_commit
     std::string llama_date;    // llama_date
     std::string rpc_proto;     // rpc_proto
+    std::string identity_digest;  // build_identity_digest (R1234)
 };
 
 // Outbound balancer self-registration, mirroring
@@ -92,6 +93,9 @@ struct CppWorkerRegistrationConfig {
     std::string worker_commit;
     std::string worker_build_date;
     std::string worker_rpc_proto;
+    // R1234: registration workerIdentityDigest; falls back to
+    // build_identity.identity_digest when empty.
+    std::string worker_identity_digest;
     // Worker API token advertised as cppWorkerApiToken for balancer admin
     // calls (Go apiTokenForCppWorker := resolveAPIToken()). Falls back to
     // CppWorkerConfig::api_token when empty. This is not the outbound balancer

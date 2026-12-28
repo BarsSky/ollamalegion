@@ -190,6 +190,10 @@ make_registration_session(const CppWorkerConfig& config) {
     put_optional_string(
         extra, "workerRpcProto",
         first_clean_stamp(reg.worker_rpc_proto, config.build_identity.rpc_proto));
+    put_optional_string(
+        extra, "workerIdentityDigest",
+        first_clean_stamp(reg.worker_identity_digest,
+                          config.build_identity.identity_digest));
     session.registration.extra = std::move(extra);
 
     session.schedule.retry_interval = reg.retry_interval;
@@ -260,6 +264,7 @@ json build_identity_fields(const CppWorkerBuildIdentity& identity) {
     put_identity_field(out, "llama_commit", identity.llama_commit);
     put_identity_field(out, "llama_date", identity.llama_date);
     put_identity_field(out, "rpc_proto", identity.rpc_proto);
+    put_identity_field(out, "build_identity_digest", identity.identity_digest);
     return out;
 }
 

@@ -29,7 +29,9 @@ CUDA/Vulkan 8/8, MSVC engine/routes/async 3/3, worker-runtime 11/11;
 `r1134` для `75;86;120` завершена (`cppworker:gpu-r1134`, `cppworker:r1134`,
 `balancer:r1134`, `webui:r1134`, `agent:r1134`); `.dockerignore` исключает
 `native/**/build*` (коммит `5d0d0c8d`). Parity smoke native vs Go `gpu-r1134`
-(with tools) PASSED.
+(with tools) PASSED. Актуальный проверенный baseline на 2026-12-28 —
+образы `r1252`: parity smoke native vs `cppworker:gpu-r1252` (with tools)
+также PASSED; см. §0.2.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в
@@ -110,6 +112,71 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
+
+
+## 0.2. Re-baseline R1218–R1252 (2026-12-28)
+
+Последние изменения проекта R1218–R1252 проверены против native-плана. Новый
+Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
+(with tools) против него PASSED. Влияние на нативный код/архитектуру:
+
+- **R1218 request identity/load state/operator gates.** Новые `code` в ошибках
+  operator-load (`operator_gate_disabled`), effective gates в flags snapshot,
+  `state="failed"` без ghost-loading строки, request/session identity — это
+  контракт балансера/Go-воркера. Native уже отдаёт loading/failed progress и
+  не должен скрывать ошибку; для полного паритета нужны стабильные error-code
+  в operatorLoad-ответах и flags/diagnostics snapshot (сейчас native их не
+  имеет).
+- **R1219 MTP draft depth.** `operatorLoad.mtpMaxDraft` (1..16) допустим
+  только при `mtp=true`; Go дефолт — 3. Native MTP пока не реализован
+  (`mtp=true` → 400), поэтому поле должно появиться только вместе с MTP:
+  валидация `mtpMaxDraft` и отображение draft-depth в advice — открытая
+  задача Stage 4.
+- **R1220 / AGENTS P-9 standard-surface fidelity.** Запрещено терять
+  стандартные поля (`reasoning_content`/`thinking`, `refusal`, `annotations`,
+  `content`, `tool_calls`) на buffered/direct/stream/non-stream путях;
+  клиент-специфичные обходы — только в явном адаптере. Native direct-пути
+  сейчас сохраняют reasoning, но нужна единая матрица одной фикстуры по всем
+  путям (OpenAI и Ollama), особенно tools+reasoning.
+- **R1221–R1235 model operations/progress/identity.** История завершённых
+  операций, `applyId`, progress/terminal progress, worker identity digest и
+  диагностика принадлежат balancer/WebUI, но native обязан отдавать
+  `build_identity_digest` в identity surfaces и `workerIdentityDigest` в
+  self-registration (R1234). Это добавлено в адаптер/registration и покрыто
+  MinGW adapter/registration тестами; загрузка `/app/identity.json` в
+  standalone composition root остаётся задачей упаковки.
+- **R1236/R1237/R1252.** Rename `cppbackend`-файлов, bridge parity test для
+  `mtp_helper`, разбиение GGUF-модулей R628 и structure guard — это Go/WebUI
+  refactor. Native llama.cpp/GGUF-парсер не меняется; native build trees
+  исключены из R628 guard и `.dockerignore`; parity после R1252 подтверждён.
+- **R1238 dirty build identity.** Build identity получил суффикс `-dirty` для
+  tracked-модификаций. Native composition root должен передавать этот признак
+  при упаковке (сейчас identity fields задаются только вызывающим кодом).
+- **R1239/R1240/R1241/R1250/R1251.** WebUI loading-row, LoadOperation/session
+  alias, batched telemetry, measurement pool и Monitor badge — balancer/WebUI
+  и Go-batched-scheduler. Native не имеет batched/slots; для Stage 3 нужно
+  повторить телеметрию и слоты, но немедленного изменения direct-engine нет.
+- **R1234 в native (сделано):** `CppWorkerBuildIdentity::identity_digest`
+  выводится как `build_identity_digest`; registration config
+  `worker_identity_digest` даёт `workerIdentityDigest` с fallback на identity.
+  MinGW CTest 4/4 (adapter/reasoning/cli/registration) прошёл.
+  Остаются: чтение identity-файла/SHA-256 в standalone root и полный
+  diagnostics bundle.
+
+### Native checklist по re-baseline
+
+- [x] R1234: native fields `build_identity_digest` / `workerIdentityDigest`
+  добавлены и покрыты adapter/registration тестами.
+- [x] R1252: parity smoke native vs `gpu-r1252` (with tools) PASSED.
+- [ ] R1218: стабильные `code` для operator-load ошибок и effective flags
+  snapshot; diagnostics parity.
+- [ ] R1219: `mtpMaxDraft` validation (только вместе с MTP) и operator advice.
+- [ ] R1220/P-9: единая surface-fidelity матрица direct/buffered/non-stream/
+  auto-stream для OpenAI и Ollama, включая tools+reasoning.
+- [ ] R1231/R1234/R1238: identity-file loader, SHA-256 digest, dirty marker и
+  debug bundle в composition root/упаковке.
+- [ ] R1221–R1235: operation history/applyId/progress parity там, где native
+  отдаёт model lifecycle; balancer-owned поля не дублировать в engine.
 
 ## 1. Цель
 

@@ -246,6 +246,10 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native R1118 re-baselined to R1218–R1252: R1234 identity digest is now
+  exposed as `build_identity_digest` in native version/info and
+  `workerIdentityDigest` in self-registration; parity smoke against
+  `cppworker:gpu-r1252` (with tools) passed.
 - `r1134` `75;86;120` images are built; parity smoke native vs
   `cppworker:gpu-r1134` (including tools/streaming) passed.
 - Native handoff now records Docker restoration and the running `r1134`

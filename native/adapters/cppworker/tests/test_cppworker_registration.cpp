@@ -52,12 +52,16 @@ constexpr const char* kIdentityCommit = "abc1234";
 constexpr const char* kIdentityBuildDate = "2026-12-25T01:00:00Z";
 constexpr const char* kIdentityRpcProto = "6.0.0";
 constexpr const char* kIdentityLlamaCommit = "d5c9f2a";
+constexpr const char* kIdentityDigest =
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 constexpr const char* kRegistrationBuildInfo = "llama-registration-explicit";
 constexpr const char* kRegistrationVersion = "worker-version-registration";
 constexpr const char* kRegistrationCommit = "worker-commit-registration";
 constexpr const char* kRegistrationBuildDate = "2026-12-25T02:00:00Z";
 constexpr const char* kRegistrationRpcProto = "6.1.0";
+constexpr const char* kRegistrationIdentityDigest =
+    "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
 [[noreturn]] void fail(const std::string& why) {
     std::cerr << "FAIL: " << why << '\n';
@@ -153,6 +157,7 @@ CppWorkerBuildIdentity full_identity() {
     identity.llama_commit = kIdentityLlamaCommit;
     identity.llama_date = "2026-12-01";
     identity.rpc_proto = kIdentityRpcProto;
+    identity.identity_digest = kIdentityDigest;
     return identity;
 }
 
@@ -410,6 +415,7 @@ CppWorkerConfig make_config(std::uint16_t balancer_port) {
     reg.worker_commit = kRegistrationCommit;
     reg.worker_build_date = kRegistrationBuildDate;
     reg.worker_rpc_proto = kRegistrationRpcProto;
+    reg.worker_identity_digest = kRegistrationIdentityDigest;
     reg.cppworker_api_token = kCppWorkerToken;
     reg.retry_interval = std::chrono::milliseconds{10};
     reg.heartbeat_interval = std::chrono::milliseconds{0};
@@ -449,7 +455,8 @@ void test_registration_defaults() {
           "registration buildInfo must default to undefined and fall back to "
           "build_identity.llama_commit");
     check(reg.worker_version.empty() && reg.worker_commit.empty() &&
-              reg.worker_build_date.empty() && reg.worker_rpc_proto.empty(),
+              reg.worker_build_date.empty() && reg.worker_rpc_proto.empty() &&
+              reg.worker_identity_digest.empty(),
           "registration worker identity overrides must default to empty and "
           "fall back to build_identity");
     check(reg.cppworker_api_token.empty(),
@@ -495,8 +502,8 @@ void test_registration_payload_retry_with_heartbeat_disabled() {
           "registration must send the outbound X-API-Token");
 
     const json payload = balancer.last_post_body();
-    check(payload.size() == 16,
-          "payload must contain exactly the 16 Go cppworker fields");
+    check(payload.size() == 17,
+          "payload must contain exactly the 17 Go cppworker fields");
     check(payload.at("id") == "cppworker-test", "payload id");
     check(payload.at("name") == "cppworker-test",
           "payload name must equal the backend id");
@@ -525,6 +532,8 @@ void test_registration_payload_retry_with_heartbeat_disabled() {
           "payload workerBuildDate must use the explicit registration value");
     check(payload.at("workerRpcProto") == kRegistrationRpcProto,
           "payload workerRpcProto must use the explicit registration value");
+    check(payload.at("workerIdentityDigest") == kRegistrationIdentityDigest,
+          "payload workerIdentityDigest must use the explicit registration value");
     check(!payload.contains("apiStyle"),
           "Go cppworker registration payload has no apiStyle field");
     // DELETE-on-stop is asserted by the heartbeat-synchronized tests below and
@@ -540,6 +549,7 @@ void test_registration_identity_fallbacks() {
     reg.worker_commit.clear();
     reg.worker_build_date.clear();
     reg.worker_rpc_proto.clear();
+    reg.worker_identity_digest.clear();
     reg.cppworker_api_token.clear();
     // Heartbeat is opt-in; waiting for its first GET proves the common session
     // marked the backend registered before the stop/DELETE assertion.
@@ -560,6 +570,8 @@ void test_registration_identity_fallbacks() {
           "workerBuildDate must fall back to build_identity.build_date");
     check(payload.at("workerRpcProto") == kIdentityRpcProto,
           "workerRpcProto must fall back to build_identity.rpc_proto");
+    check(payload.at("workerIdentityDigest") == kIdentityDigest,
+          "workerIdentityDigest must fall back to build_identity.identity_digest");
     check(payload.at("cppWorkerApiToken") == kInboundToken,
           "cppWorkerApiToken must fall back to the inbound API token, like "
           "Go's resolveAPIToken()");
@@ -579,6 +591,7 @@ void test_registration_omits_empty_optional_fields() {
     reg.worker_commit.clear();
     reg.worker_build_date.clear();
     reg.worker_rpc_proto.clear();
+    reg.worker_identity_digest.clear();
     reg.cppworker_api_token.clear();
     reg.heartbeat_interval = std::chrono::milliseconds{20};
 
@@ -591,7 +604,7 @@ void test_registration_omits_empty_optional_fields() {
           "unconfigured optional identity/token fields must be omitted");
     for (const char* key : {"cppWorkerApiToken", "buildInfo", "workerVersion",
                             "workerCommit", "workerBuildDate",
-                            "workerRpcProto"}) {
+                            "workerRpcProto", "workerIdentityDigest"}) {
         check(!payload.contains(key),
               std::string("payload must omit unconfigured field '") + key + "'");
     }

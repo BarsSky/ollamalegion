@@ -280,6 +280,101 @@ Response ok_json(const json& body) {
     return response;
 }
 
+void append_u16_le(std::string& out, std::uint16_t value) {
+    out.push_back(static_cast<char>(value & 0xFFu));
+    out.push_back(static_cast<char>((value >> 8) & 0xFFu));
+}
+
+void append_u32_le(std::string& out, std::uint32_t value) {
+    out.push_back(static_cast<char>(value & 0xFFu));
+    out.push_back(static_cast<char>((value >> 8) & 0xFFu));
+    out.push_back(static_cast<char>((value >> 16) & 0xFFu));
+    out.push_back(static_cast<char>((value >> 24) & 0xFFu));
+}
+
+std::uint32_t zip_crc32(std::string_view data) {
+    std::uint32_t crc = 0xFFFFFFFFu;
+    for (const unsigned char value : data) {
+        crc ^= value;
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = (crc >> 1) ^
+                  (0xEDB88320u * static_cast<std::uint32_t>(crc & 1u));
+        }
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+// R1218 native debug bundle: a small stored (uncompressed) ZIP containing
+// the native diagnostics subset. The Go worker also has logs/crash rings; the
+// native build deliberately advertises only the files it can produce.
+std::string build_store_zip(
+    const std::vector<std::pair<std::string, std::string>>& files) {
+    struct Entry {
+        const std::string* name;
+        const std::string* data;
+        std::uint32_t crc;
+        std::uint32_t size;
+        std::uint32_t local_offset;
+    };
+    constexpr std::uint16_t kDosDate = 0x0021;  // 1980-01-01
+    std::string out;
+    std::vector<Entry> entries;
+    entries.reserve(files.size());
+    for (const auto& file : files) {
+        Entry entry{&file.first, &file.second, 0,
+                    static_cast<std::uint32_t>(file.second.size()),
+                    static_cast<std::uint32_t>(out.size())};
+        entry.crc = zip_crc32(file.second);
+        append_u32_le(out, 0x04034B50u);
+        append_u16_le(out, 20);  // version needed
+        append_u16_le(out, 0);   // flags
+        append_u16_le(out, 0);   // stored
+        append_u16_le(out, 0);   // mod time
+        append_u16_le(out, kDosDate);
+        append_u32_le(out, entry.crc);
+        append_u32_le(out, entry.size);
+        append_u32_le(out, entry.size);
+        append_u16_le(out, static_cast<std::uint16_t>(file.first.size()));
+        append_u16_le(out, 0);
+        out.append(file.first);
+        out.append(file.second);
+        entries.push_back(entry);
+    }
+    const std::uint32_t central_offset =
+        static_cast<std::uint32_t>(out.size());
+    for (const auto& entry : entries) {
+        append_u32_le(out, 0x02014B50u);
+        append_u16_le(out, 20);  // version made by
+        append_u16_le(out, 20);  // version needed
+        append_u16_le(out, 0);   // flags
+        append_u16_le(out, 0);   // stored
+        append_u16_le(out, 0);   // mod time
+        append_u16_le(out, kDosDate);
+        append_u32_le(out, entry.crc);
+        append_u32_le(out, entry.size);
+        append_u32_le(out, entry.size);
+        append_u16_le(out, static_cast<std::uint16_t>(entry.name->size()));
+        append_u16_le(out, 0);  // extra
+        append_u16_le(out, 0);  // comment
+        append_u16_le(out, 0);  // disk
+        append_u16_le(out, 0);  // internal attrs
+        append_u32_le(out, 0);  // external attrs
+        append_u32_le(out, entry.local_offset);
+        out.append(*entry.name);
+    }
+    const std::uint32_t central_size =
+        static_cast<std::uint32_t>(out.size()) - central_offset;
+    append_u32_le(out, 0x06054B50u);
+    append_u16_le(out, 0);
+    append_u16_le(out, 0);
+    append_u16_le(out, static_cast<std::uint16_t>(entries.size()));
+    append_u16_le(out, static_cast<std::uint16_t>(entries.size()));
+    append_u32_le(out, central_size);
+    append_u32_le(out, central_offset);
+    append_u16_le(out, 0);
+    return out;
+}
+
 Response json_response(http::status status, const json& body) {
     Response response{status, 11};
     response.set(http::field::content_type, "application/json");
@@ -3667,6 +3762,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_last_prompt(request);
                }));
+    router.get("/api/v1/cppworker/debug/bundle",
+               auth.wrap([this](const Request& request) {
+                   return handle_debug_bundle(request);
+               }));
     router.get("/api/models/export/manifest",
                auth.wrap([this](const Request& request) {
                    return handle_export_manifest(request);
@@ -5117,6 +5216,43 @@ Response CppWorkerAdapter::handle_last_prompt(
         {"error", snapshot.error},
         {"note", "native snapshot omits prompt text/head/tail and uses estimated prompt_chars"},
     });
+}
+
+Response CppWorkerAdapter::handle_debug_bundle(
+    const Request& request) const {
+    const Response info = handle_info(request);
+    const Response flags = handle_flags(request);
+    const Response last_prompt = handle_last_prompt(request);
+    std::string env_body = "{}";
+    try {
+        const json flags_json = json::parse(flags.body());
+        if (flags_json.is_object() && flags_json.contains("env")) {
+            env_body = flags_json.at("env").dump();
+        }
+    } catch (...) {
+        env_body = "{}";
+    }
+    const std::string last_body =
+        last_prompt.result() == http::status::ok
+            ? last_prompt.body()
+            : json{{"available", false}}.dump();
+    std::vector<std::pair<std::string, std::string>> files{
+        {"README.txt",
+         "cppworker native debug bundle (R1218)\n"
+         "Files: info.json, flags.json, env.json, last-prompt.json.\n"
+         "env.json is filtered/redacted by /api/v1/cppworker/flags.\n"
+         "This native build has no log ring buffer or crash-evidence store.\n"},
+        {"info.json", info.body()},
+        {"flags.json", flags.body()},
+        {"env.json", env_body},
+        {"last-prompt.json", last_body},
+    };
+    Response response{http::status::ok, 11};
+    response.set(http::field::content_type, "application/zip");
+    response.set("Content-Disposition",
+                 "attachment; filename=\"cppworker-debug-bundle.zip\"");
+    response.body() = build_store_zip(files);
+    return response;
 }
 
 Response CppWorkerAdapter::handle_link_bench(

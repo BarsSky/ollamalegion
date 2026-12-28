@@ -243,6 +243,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_last_prompt(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_debug_bundle(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_export_manifest(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::StreamResponse handle_export_model(

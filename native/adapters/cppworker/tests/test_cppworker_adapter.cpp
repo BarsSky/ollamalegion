@@ -385,6 +385,21 @@ void test_config_state_and_direct_routes() {
 #else
     unsetenv("CPPWORKER_TEST_SECRET");
 #endif
+    const Response bundle = router.handle(authenticated_request(
+        http::verb::get, "/api/v1/cppworker/debug/bundle"));
+    check(bundle.result() == http::status::ok,
+          "GET debug/bundle must return 200");
+    check(std::string(bundle[http::field::content_type]) ==
+              "application/zip",
+          "debug/bundle must be application/zip");
+    check(bundle.body().rfind("PK\x03\x04", 0) == 0,
+          "debug/bundle must start with a ZIP local header");
+    check(bundle.body().find("README.txt") != std::string::npos &&
+              bundle.body().find("info.json") != std::string::npos &&
+              bundle.body().find("flags.json") != std::string::npos &&
+              bundle.body().find("env.json") != std::string::npos &&
+              bundle.body().find("last-prompt.json") != std::string::npos,
+          "debug/bundle must contain the native diagnostic files");
     const Response flags_unauth = router.handle(
         Request{http::verb::get, "/api/v1/cppworker/flags", 11});
     check(flags_unauth.result() == http::status::unauthorized,
@@ -722,7 +737,6 @@ void test_runtime_http() {
     // Remaining Go surfaces stay absent in this increment. All are exact-path
     // 404s (the engine routes above are the only added surfaces).
     const std::vector<std::string> absent_paths{
-        "/api/v1/cppworker/debug/bundle",
         "/api/v1/cppworker/health/",
         "/api/version/",
         "/health/",

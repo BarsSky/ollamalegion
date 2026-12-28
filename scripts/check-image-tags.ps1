@@ -253,7 +253,8 @@ if (-not $argsSectionSeen) {
 # «утверждение без доказательства»: тег записан, содержимое не зафиксировано.
 #
 # Контракты:
-#   C1. у каждого образа в манифесте есть commit (7-40 hex) — свой, не общий;
+#   C1. у каждого образа в манифесте есть commit (7-40 hex, optionally
+#       -dirty for a worktree build) — свой, не общий;
 #   C2. у каждого есть buildDate (ISO-8601) и imageId (sha256:…);
 #   C3. у cppworker дополнительно llamaCommit, llamaDate, rpcProto;
 #   C4. верхнеуровневый gitCommit есть и совпадает с commit записи балансера;
@@ -266,7 +267,7 @@ if (Test-Path $manifestPath) {
     foreach ($img in $mf.images) {
         $label = [string]$img.image
         $commit = [string]$img.commit
-        if ($commit -notmatch '^[0-9a-f]{7,40}$') {
+        if ($commit -notmatch '^[0-9a-f]{7,40}(-dirty)?$') {
             $manifestIssues.Add("C1: $label без per-image commit (нужен короткий или полный SHA сборки именно этого образа)")
         }
         if ([string]$img.buildDate -notmatch '^\d{4}-\d{2}-\d{2}T') {
@@ -290,7 +291,7 @@ if (Test-Path $manifestPath) {
             $balancerCommit = $commit
         }
     }
-    if ([string]$mf.gitCommit -notmatch '^[0-9a-f]{7,40}$') {
+    if ([string]$mf.gitCommit -notmatch '^[0-9a-f]{7,40}(-dirty)?$') {
         $manifestIssues.Add("C4: верхнеуровневый gitCommit отсутствует или не SHA")
     } else {
         # C4b — «какая сборка считается выпуском».
@@ -521,7 +522,7 @@ function Test-ShortShaMatch([string]$left, [string]$right) {
     $l = ([string]$left -replace '\s', '').ToLowerInvariant()
     $r = ([string]$right -replace '\s', '').ToLowerInvariant()
     if (-not $l -or -not $r) { return $false }
-    if ($l -notmatch '^[0-9a-f]{7,40}$' -or $r -notmatch '^[0-9a-f]{7,40}$') { return $false }
+    if ($l -notmatch '^[0-9a-f]{7,40}(-dirty)?$' -or $r -notmatch '^[0-9a-f]{7,40}(-dirty)?$') { return $false }
     if ($l -eq $r) { return $true }
     if ($l.Length -gt $r.Length) { return $l.StartsWith($r) }
     return $r.StartsWith($l)

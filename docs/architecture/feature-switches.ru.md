@@ -307,6 +307,10 @@ bootstrap/fallback-слоем.
 остаётся последним источником только для `go run` в dev. Вычислитель один —
 `scripts/build-identity.ps1`; если значение не посчиталось, он бросает исключение,
 а Dockerfile падает на страже до `go build`, а не печёт «unknown».
+R1238: при наличии отслеживаемых изменений в рабочем дереве короткий build-commit
+получает суффикс `-dirty` (`GitCommitFull` остаётся чистым полным хешем);
+`check-image-tags.ps1` принимает этот суффикс, поэтому образ не может молча
+выдавать себя за сборку чистого коммита.
 
 Пары `<СЕРВИС>_GIT_COMMIT` / `<СЕРВИС>_BUILD_DATE` (`BALANCER_GIT_COMMIT`,
 `BALANCER_BUILD_DATE`, `CPPWORKER_GIT_COMMIT`, `CPPWORKER_BUILD_DATE`,

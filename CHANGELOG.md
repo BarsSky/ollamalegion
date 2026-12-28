@@ -1,3 +1,11 @@
+## [Unreleased — R1238: dirty build marker, 2026-12-28]
+
+- `scripts/build-identity.ps1` appends `-dirty` to the short build commit when
+  tracked files are modified (`GitCommitFull` stays clean); untracked build
+  artifacts do not mark every image dirty. `check-image-tags.ps1` accepts and
+  validates the suffix, so images and release manifests cannot claim a clean
+  commit from a dirty worktree.
+
 ## [Unreleased — R1237: bridge test CMake parity for mtp_helper, 2026-12-28]
 
 - `c/bridge/tests/CMakeLists.txt` now compiles `csrc/mtp_helper.cpp` in the

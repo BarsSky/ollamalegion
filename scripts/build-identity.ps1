@@ -93,6 +93,15 @@ function Get-BuildIdentity {
 
     $commitShort = Get-GitValueR486 -RepoRoot $RepoRoot -GitArgs @('rev-parse', '--short', 'HEAD')
     if (-not $commitShort) { throw "R486: git rev-parse HEAD недоступен в $RepoRoot — штамп сборки вычислить нечем" }
+    # R1238: a build from a dirty worktree must not claim the clean commit as
+    # immutable identity. Keep CommitFull clean (OCI revision), suffix only the
+    # short build commit used in labels/identity/registration.
+    # Untracked build artifacts must not make every image permanently "dirty";
+    # tracked modifications do.
+    $dirtyStatus = Get-GitValueR486 -RepoRoot $RepoRoot -GitArgs @('status', '--porcelain', '--untracked-files=no')
+    $gitDirty = [bool]$dirtyStatus
+    $commitDisplay = $commitShort
+    if ($gitDirty) { $commitDisplay = "$commitShort-dirty" }
     $commitFull = Get-GitValueR486 -RepoRoot $RepoRoot -GitArgs @('rev-parse', 'HEAD')
     if (-not $commitFull) { throw "R486: git rev-parse HEAD (полный) недоступен" }
     $commitDate = Get-GitValueR486 -RepoRoot $RepoRoot -GitArgs @('log', '-1', '--format=%cI')
@@ -145,8 +154,9 @@ function Get-BuildIdentity {
         Service        = $Service
         Version        = $Version
         ImageTag       = $ImageTag
-        GitCommit      = $commitShort
+        GitCommit      = $commitDisplay
         GitCommitFull  = $commitFull
+        GitDirty       = $gitDirty
         GitCommitDate  = $commitDate
         BuildDate      = (ConvertTo-Rfc3339Utc (Get-Date))
         Author         = $Author

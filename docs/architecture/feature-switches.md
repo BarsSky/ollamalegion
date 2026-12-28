@@ -307,6 +307,9 @@ arguments — `SERVICE`, `VERSION`, `IMAGE_TAG`, `GIT_COMMIT`, `GIT_COMMIT_FULL`
 env remains the last source only for `go run` in dev. There is one calculator —
 `scripts/build-identity.ps1`; if a value is not computed, it throws an exception,
 and the Dockerfile fails at the guard before `go build` instead of baking "unknown".
+R1238: a worktree with tracked modifications produces a short build commit with a
+`-dirty` suffix (`GitCommitFull` stays the clean full hash); `check-image-tags.ps1`
+accepts that suffix, so the image cannot silently claim a clean commit.
 
 The pairs `<SERVICE>_GIT_COMMIT` / `<SERVICE>_BUILD_DATE` (`BALANCER_GIT_COMMIT`,
 `BALANCER_BUILD_DATE`, `CPPWORKER_GIT_COMMIT`, `CPPWORKER_BUILD_DATE`,

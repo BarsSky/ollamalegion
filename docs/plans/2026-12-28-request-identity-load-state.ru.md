@@ -258,7 +258,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 
 ### P6 — Versioning and docs
 
-- [ ] Immutable build ID/commit for balancer/cppworker/WebUI; WebUI
+- [x] Immutable build ID/commit for balancer/cppworker/WebUI; WebUI
       `/identity.json`; diagnostics digest. R1226: основной stack монтирует
       общий том `webui_identity`; webui entrypoint публикует
       `/identity/identity.json`, балансер читает его через
@@ -268,7 +268,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
       identity) добавлен для balancer и WebUI; R1234: воркеры публикуют
       `build_identity_digest` в `/api/info`, агент передаёт
       `workerIdentityDigest` в регистрации, диагностика показывает его у
-      cppworker/imageworker. Dirty marker остаётся открытым.
+      cppworker/imageworker. R1238: build identity короткого коммита получает
+      `-dirty` при отслеживаемых изменениях; `check-image-tags.ps1` принимает
+      суффикс.
 - [x] Update CHANGELOG, plan status, API and feature-switch docs.
       `docs/plans/README.ru.md` не трогал: файл содержит чужие
       незакоммиченные правки; план виден по имени файла и в CHANGELOG.
@@ -414,6 +416,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1235 active-calls monitor test: `node webui/js/monitor/usage-calls-r1235.test.js` и полный WebUI suite (285/285) — pass; phase/stream/slot class#seq/ctx зафиксированы.
 - R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles`, `TestR1144`/`TestR1175`/`TestR1174` и полный `internal/cppbackend` (52 с) — pass. R628 (native/WebUI giants) остаётся предсуществующим.
 - R1237 bridge parity: `TestR734_BridgeTestSourcesCoverBridgeSources`, `TestR734_BridgeIncludeDirsParity`, `TestR734_BridgeTestsCompileEveryCsrc` — pass; `mtp_helper.cpp` добавлен в compile-only цель тестов.
+- R1238 dirty marker: временный git-репозиторий дал clean `ba3e7fd` (`GitDirty=False`) и dirty `ba3e7fd-dirty` (`GitDirty=True`); `check-image-tags.ps1` parser syntax — pass; docs gates — pass. Полная проверка образа не запускалась.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы

@@ -548,6 +548,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Embedding aliases exclusion: async test also covers `/api/embeddings`
+  and `/v1/embeddings`; all three leave last-prompt at 404.
 - [x] Embedding exclusion test: `/api/embed` returns embeddings and does not
   populate debug/last-prompt (404 remains).
 - [x] Empty last-prompt test: before any inference the debug endpoint returns

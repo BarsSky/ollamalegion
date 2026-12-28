@@ -1617,6 +1617,18 @@ void test_embedding_does_not_populate_last_prompt(
     check(embedded.contains("embeddings") &&
               embedded.at("embeddings").is_array(),
           "embedding endpoints must return embeddings");
+    HttpResponse legacy = post_json(
+        port, "/api/embeddings",
+        json{{"model", "tiny"}, {"prompt", "a"}}, {}, 5000);
+    expect_json(legacy, 200, "POST /api/embeddings");
+    HttpResponse openai = post_json(
+        port, "/v1/embeddings",
+        json{{"model", "tiny"}, {"input", {"a", "b"}}}, {}, 5000);
+    const json openai_embeddings = expect_json(
+        openai, 200, "POST /v1/embeddings");
+    check(openai_embeddings.at("object") == "list" &&
+              openai_embeddings.at("data").size() == 2,
+          "/v1/embeddings must return two embeddings");
     HttpResponse last_prompt = get(
         port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
     check(last_prompt.status == 404,

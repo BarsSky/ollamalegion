@@ -31,7 +31,8 @@ CUDA/Vulkan 8/8, MSVC engine/routes/async 3/3, worker-runtime 11/11;
 `native/**/build*` (коммит `5d0d0c8d`). Parity smoke native vs Go `gpu-r1134`
 (with tools) PASSED. Актуальный проверенный baseline на 2026-12-28 —
 образы `r1252`: parity smoke native vs `cppworker:gpu-r1252` (with tools)
-также PASSED; см. §0.2.
+также PASSED; см. §0.2. После изменения reasoning-default (`include_reasoning=false`)
+parity smoke против `gpu-r1252` повторно прошёл; native CUDA target пересобран.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в

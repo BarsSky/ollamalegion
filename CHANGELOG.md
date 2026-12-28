@@ -266,6 +266,8 @@
   requests when the model memory supports partial removal.
 - Native `/api/generate` now returns a real token `context` and accepts it
   for follow-up continuation without duplicating BOS.
+- Native import tests now cover size-mismatch temp cleanup, SHA-256 mismatch
+  cleanup and overwrite replacement.
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
 - Native `/api/gpu` now reports ggml GPU/IGPU devices (name, type, free/total

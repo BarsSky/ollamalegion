@@ -127,8 +127,8 @@ Explicitly out of scope in this increment:
   `dry_allowed_length`/`dry_penalty_last_n`/`dry_sequence_breakers`
   (generation defaults to deterministic greedy); repeated prompts reuse a
   common resident KV prefix when the model's memory supports partial removal;
-- RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
-  model manager file operations beyond read-only `/api/models/files`/refresh;
+- RPC/other GPU backends, the cgo/C ABI bridge, Hugging Face downloads and the
+  model manager file operations beyond import/export/delete/alias/copy/files/refresh;
 - `authMiddleware` admin/debug/config-update/config-reload/thermal routes and
   other admin surfaces;
 - CORS/access-log/recover middleware and other admin/debug surfaces;

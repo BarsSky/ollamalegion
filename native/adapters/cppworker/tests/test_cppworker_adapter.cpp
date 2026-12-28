@@ -994,6 +994,32 @@ void test_model_import() {
               parse_json(response, "traversal import").at("code") ==
                   "invalid_filename",
           "path traversal import must be rejected");
+    response = router.handle(post(
+        "/api/models/import?filename=size.gguf&size=2", body));
+    check(response.result() == http::status::bad_request &&
+              parse_json(response, "size mismatch import").at("code") ==
+                  "size_mismatch" &&
+              !std::filesystem::exists(temp_dir / "size.gguf") &&
+              !std::filesystem::exists(temp_dir / "size.gguf.importing"),
+          "size mismatch import must remove the temp file");
+    response = router.handle(post(
+        "/api/models/import?filename=sha.gguf&sha256=deadbeef", body));
+    check(response.result() == http::status::bad_request &&
+              parse_json(response, "sha mismatch import").at("code") ==
+                  "sha256_mismatch" &&
+              !std::filesystem::exists(temp_dir / "sha.gguf") &&
+              !std::filesystem::exists(temp_dir / "sha.gguf.importing"),
+          "sha mismatch import must remove the temp file");
+    response = router.handle(post(
+        "/api/models/import?filename=bad.gguf&overwrite=1", "new"));
+    check(response.result() == http::status::ok,
+          "overwrite import must return 200");
+    std::ifstream replaced(temp_dir / "bad.gguf", std::ios::binary);
+    const std::string replaced_body(
+        (std::istreambuf_iterator<char>(replaced)),
+        std::istreambuf_iterator<char>());
+    check(replaced_body == "new",
+          "overwrite import must replace the existing file");
     std::filesystem::remove_all(temp_dir, cleanup_error);
 }
 

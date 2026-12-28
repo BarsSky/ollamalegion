@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -622,6 +623,16 @@ func synthesizeChatSSEWithSchemas(w http.ResponseWriter, raw []byte, model strin
 	contentSent := false
 	callsSent := false
 	if message != nil {
+		// R1220/P-9: the buffered path must not know which client consumes the
+		// response. Re-emit every per-message field the worker produced
+		// (reasoning_content / thinking / refusal / audio / annotations / …),
+		// not just content and tool_calls. A standard OpenAI client must see
+		// the same semantics here as on the direct SSE path. tool_calls is
+		// excluded because it needs schema normalization below; role/content
+		// are emitted in their canonical positions.
+		emitBufferedMessageFieldsR1220(message, func(delta map[string]interface{}) {
+			chunk(delta, nil)
+		})
 		if content, _ := message["content"].(string); content != "" {
 			chunk(map[string]interface{}{"content": content}, nil)
 			contentSent = true
@@ -675,6 +686,35 @@ func synthesizeChatSSEWithSchemas(w http.ResponseWriter, raw []byte, model strin
 	chunk(map[string]interface{}{}, finish)
 	_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 	Flush(w)
+}
+
+// emitBufferedMessageFieldsR1220 re-emits model-message fields that are not
+// content/tool_calls. The buffered OpenAI path is an implementation detail of
+// the image/UniMate tool loop; it must preserve the same protocol semantics as
+// the direct streaming path for every client, without client-specific branches.
+func emitBufferedMessageFieldsR1220(message map[string]interface{}, emit func(map[string]interface{})) {
+	if len(message) == 0 || emit == nil {
+		return
+	}
+	keys := make([]string, 0, len(message))
+	for key, value := range message {
+		if key == "role" || key == "content" || key == "tool_calls" || value == nil {
+			continue
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	// Reasoning is the conventional first delta; all other fields follow in a
+	// deterministic order so tests and logs are stable.
+	if value, ok := message["reasoning_content"]; ok && value != nil {
+		emit(map[string]interface{}{"reasoning_content": value})
+	}
+	for _, key := range keys {
+		if key == "reasoning_content" {
+			continue
+		}
+		emit(map[string]interface{}{key: message[key]})
+	}
 }
 
 func statusOf(resp *http.Response) int {

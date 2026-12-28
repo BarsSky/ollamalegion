@@ -1,3 +1,13 @@
+## [Unreleased — R1220: buffered OpenAI surface fidelity, 2026-12-28]
+
+- The buffered OpenAI SSE synthesizer (image/UniMate tool-loop) now re-emits
+  all model-message fields instead of only `content` and `tool_calls`;
+  `reasoning_content` is sent before content, and other fields such as
+  `refusal`/`annotations` are preserved. The same fixture is covered by
+  buffered OpenAI and Ollama tests. This follows the new AGENTS P-9 rule:
+  standard-surface fields are not hidden for a particular client.
+- Plan: `docs/plans/2026-12-28-standard-surface-fidelity.ru.md`.
+
 ## [Unreleased — R1218: request identity, MoE/MTP gates and terminal load failures, 2026-12-28]
 
 - Session identity is resolved once per request (`requestIdentityR1218`);

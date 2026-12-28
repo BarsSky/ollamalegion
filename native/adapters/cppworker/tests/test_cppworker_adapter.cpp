@@ -410,6 +410,7 @@ void test_config_state_and_direct_routes() {
               bundle.body().find("env.json") != std::string::npos &&
               bundle.body().find("gpu.json") != std::string::npos &&
               bundle.body().find("rpc-server-log.json") != std::string::npos &&
+              bundle.body().find("mtp.json") != std::string::npos &&
               bundle.body().find("config.json") != std::string::npos &&
               bundle.body().find("last-prompt.json") != std::string::npos &&
               bundle.body().find("logs.txt") != std::string::npos &&

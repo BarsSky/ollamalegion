@@ -34,9 +34,9 @@ the native port must eventually preserve:
 - operator-only `operatorLoad` (`moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`,
   `mtp`) with requested/planned/applied, capability gates and
   `/api/v1/cppworker/operator-load/advice`; never inference-body control;
-- MTP target/draft helper with per-sequence verify/rollback, parallel MTP
-  default-on for `nextn>0` with explicit opt-out, reasoning-budget fallback,
-  draft memory reserve and `mtp_stats`;
+- MTP target/draft helper: native currently supports single-sequence opt-in
+  `operatorLoad.mtp` (verify/rollback and `mtp_stats`); parallel MTP
+  default-on/opt-out, reasoning-budget fallback and draft memory reserve remain;
 - RPC build/proto gate, `rpc_servers`/`rpc_excluded` in capacity/plan, truthful
   role/donor/`rpc_server` reporting, no per-feature negotiation;
 - backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
@@ -45,7 +45,7 @@ the native port must eventually preserve:
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
 
-Major parity items (MTP/RPC/slots/import/HF) remain unimplemented; the current
+Major parity items (parallel MTP/RPC/slots/HF) remain unimplemented; the current
 Stage 2b+ adapter covers health/identity, the single-model engine with lazy
 auto-load, profiles/operatorLoad defaults, managed copy/delete/export, generate/
 chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, non-stream and
@@ -187,7 +187,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/link-bench` | public | `200` usage/`maxMb:64`/note for the native link-bench contract |
 | `POST` | `/api/v1/cppworker/link-bench` | public | reads the body and returns `bytes`, `durationMs`, `mbps`; timing starts at request read on the serving thread (coarse; includes headers and any keepalive idle) |
 | `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest inference snapshot (stream and non-stream) (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
-| `GET` | `/api/v1/cppworker/debug/bundle` | `auth.wrap` | `200` native diagnostics ZIP (`README.txt`, `info.json`, `identity.json`, `flags.json`, redacted `env.json`, `gpu.json`, `rpc-server-log.json`, `config.json`, `last-prompt.json`, `logs.txt`); no Go log/crash rings in the native bundle |
+| `GET` | `/api/v1/cppworker/debug/bundle` | `auth.wrap` | `200` native diagnostics ZIP (`README.txt`, `info.json`, `identity.json`, `flags.json`, redacted `env.json`, `gpu.json`, `mtp.json`, `rpc-server-log.json`, `config.json`, `last-prompt.json`, `logs.txt`); no Go log/crash rings in the native bundle |
 | `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit note; `400` invalid JSON/fields; `503` engine unavailable |
 | `POST` | `/api/pull` | public | `501` — Ollama registry pull and HF downloading are not implemented in the native worker |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
@@ -1167,13 +1167,14 @@ Service semantics:
   the selected source file.
 - **Operator-only MoE load policy.** `/api/models/load-with-params` and
   `/api/models/reload` accept `operatorLoad` with `nCpuMoe`,
-  `moeCacheMib`, `moeCacheCpuShare`, and `mtp=false`. `nCpuMoe` compiles to
+  `moeCacheMib`, `moeCacheCpuShare`, and `mtp` for MTP-capable models. `nCpuMoe` compiles to
   first-N-layer expert tensor buffer overrides (`CPU`); `moeCacheMib` /
   `moeCacheCpuShare` map to llama.cpp context MoE-cache parameters. MoE fields
   on a dense model, `nCpuMoe` above the layer count, or
   `moeCacheCpuShare` without a positive `moeCacheMib` are rejected with `400`;
-  `mtp=true` is rejected because native MTP is not implemented. Applied fields
-  are echoed in `applied.operatorLoad`; values are not auto-selected.
+  `mtp=true` on a non-MTP model is rejected with `operator_gate_disabled`.
+  Applied fields are echoed in `applied.operatorLoad`; values are not
+  auto-selected. Native MTP is single-sequence and opt-in.
 - **Runtime configuration (read-only).** `/api/v1/cppworker/config` exposes
   the native config subset, model names and uptime (no API token, no
   node/identity secrets); `/api/v1/cppworker/config/runtime` lists loaded
@@ -1189,8 +1190,8 @@ Service semantics:
   system RAM (Windows/Linux) and free GPU memory through llama.cpp's ggml
   devices; builds without a GPU or with unavailable probe data fall back to a
   descriptive/no-recommendation response. `operatorLoad` for MoE cache /
-  nCpuMoe is accepted by load/reload; MTP and full memfit equivalence remain
-  unimplemented.
+  nCpuMoe is accepted by load/reload; single-sequence MTP load is available
+  for MTP-capable models; full memfit equivalence remains open.
 - **Unsupported transfer surfaces.** `/api/pull` and `/api/push` return explicit
   `501`; no registry or Hugging Face downloader is fabricated. RPC devices are
   reported as disabled/empty via `/api/v1/cppworker/rpc-devices`.
@@ -1205,7 +1206,7 @@ Service semantics:
   note.
 - **Debug bundle.** `/api/v1/cppworker/debug/bundle` returns a stored
   (uncompressed) ZIP with `README.txt`, `info.json`, `identity.json`,
-  `flags.json`, redacted `env.json`, `gpu.json`, `rpc-server-log.json`,
+  `flags.json`, redacted `env.json`, `gpu.json`, `mtp.json`, `rpc-server-log.json`,
   `config.json`, `last-prompt.json` (or `{"available":false}`) and `logs.txt`
   with a bounded native startup/inference event ring. It is the native
   diagnostics subset; Go log buffers and crash-evidence are not present.

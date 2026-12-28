@@ -5500,11 +5500,20 @@ Response CppWorkerAdapter::handle_debug_bundle(
         last_prompt.result() == http::status::ok
             ? last_prompt.body()
             : json{{"available", false}}.dump();
+    const EngineMtpStats mtp = engine_service_->mtp_stats();
+    const std::string mtp_body = json{
+        {"active", mtp.active},
+        {"requests", mtp.requests},
+        {"drafted", mtp.drafted},
+        {"accepted", mtp.accepted},
+        {"generated", mtp.generated},
+    }.dump();
     std::vector<std::pair<std::string, std::string>> files{
         {"README.txt",
          "cppworker native debug bundle (R1218)\n"
          "Files: info.json, identity.json, flags.json, env.json, gpu.json, "
-         "rpc-server-log.json, config.json, last-prompt.json, logs.txt.\n"
+         "mtp.json, rpc-server-log.json, config.json, last-prompt.json, "
+         "logs.txt.\n"
          "env.json is filtered/redacted by /api/v1/cppworker/flags.\n"
          "logs.txt is a bounded inference/startup event ring, not the Go log "
          "buffer; crash-evidence is not stored.\n"},
@@ -5513,6 +5522,7 @@ Response CppWorkerAdapter::handle_debug_bundle(
         {"flags.json", flags.body()},
         {"env.json", env_body},
         {"gpu.json", gpu.body()},
+        {"mtp.json", mtp_body},
         {"rpc-server-log.json", rpc_log.body()},
         {"config.json", runtime_config.body()},
         {"last-prompt.json", last_body},

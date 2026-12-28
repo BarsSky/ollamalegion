@@ -592,6 +592,69 @@ LlamaEngineMetadata LlamaEngine::metadata() const {
 
 namespace {
 
+// Go cmd/cppworker thinking_lang.go: language-specific soft prompt for fallback
+// chat templates (models without an embedded Jinja template).
+std::string fallback_thinking_instruction(
+    const std::vector<LlamaChatMessage>& messages) {
+    int cyrillic = 0;
+    int latin = 0;
+    int scanned = 0;
+    for (auto it = messages.rbegin(); it != messages.rend() && scanned < 4;
+         ++it) {
+        if (it->role != "user" && it->role != "assistant") continue;
+        ++scanned;
+        const std::string& content = it->content;
+        for (std::size_t i = 0; i < content.size();) {
+            const unsigned char c = static_cast<unsigned char>(content[i]);
+            if (c < 0x80) {
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) ++latin;
+                ++i;
+                continue;
+            }
+            std::size_t width = 1;
+            if ((c & 0xE0) == 0xC0) width = 2;
+            else if ((c & 0xF0) == 0xE0) width = 3;
+            else if ((c & 0xF8) == 0xF0) width = 4;
+            if (width == 2 && (c == 0xD0 || c == 0xD1 || c == 0xD2 || c == 0xD3)) {
+                ++cyrillic;
+            }
+            i += std::min(width, content.size() - i);
+        }
+    }
+    const int total = cyrillic + latin;
+    if (total >= 10 && cyrillic > latin * 2) {
+        return R"CPPWORKER_THINK(Перед ответом подумай пошагово. Тщательно разбери задачу, рассмотри разные варианты, покажи ход рассуждения, затем дай чёткий финальный ответ. Финальный ответ должен содержать ТОЛЬКО ответ, без хода рассуждения. Отвечай на русском языке. ПРАВИЛА ДЛЯ КОДА: Весь многострочный код (HTML, CSS, JavaScript, Python и т.д.) ОБЯЗАТЕЛЬНО оборачивай в fenced code blocks с указанием языка: ```html
+[код]
+``` или ```css
+[код]
+```. ЗАПРЕЩЕНО использовать inline backticks (`code`) для многострочного кода. ЗАПРЕЩЕНО смешивать explanations с кодом внутри code block — explanations ВСЕГДА снаружи, code ВСЕГДА внутри ```.)CPPWORKER_THINK";
+    }
+    if (total < 10 || latin > 0) {
+        return R"CPPWORKER_THINK(Before answering, think step by step. Reason about the problem carefully, consider different angles, show your work, then provide a clear final answer. The final answer must contain ONLY the answer, not the step-by-step reasoning. CODE RULES: ALL multi-line code (HTML, CSS, JavaScript, Python, etc.) MUST be wrapped in fenced code blocks with the language specified: ```html
+[code]
+``` or ```css
+[code]
+```. NEVER use inline backticks (`code`) for multi-line code. NEVER mix explanations with code inside a code block — explanations ALWAYS outside, code ALWAYS inside ```.)CPPWORKER_THINK";
+    }
+    return R"CPPWORKER_THINK(Think step by step before answering; the final answer must contain only the answer, not the reasoning. CODE RULES: All multi-line code MUST be in fenced blocks (```lang
+code
+```). NEVER use inline backticks for multi-line code. Explanations outside, code inside. Respond in the same language as the user's question.)CPPWORKER_THINK";
+}
+
+void inject_fallback_thinking(std::vector<LlamaChatMessage>& messages) {
+    const std::string instruction = fallback_thinking_instruction(messages);
+    for (auto& message : messages) {
+        if (message.role == "system") {
+            message.content = instruction + "\n\n" + message.content;
+            return;
+        }
+    }
+    LlamaChatMessage system;
+    system.role = "system";
+    system.content = instruction;
+    messages.insert(messages.begin(), std::move(system));
+}
+
 void fill_common_chat_inputs(
     common_chat_templates_inputs& inputs,
     const std::vector<LlamaChatMessage>& messages, bool add_assistant,
@@ -715,6 +778,13 @@ LlamaChatPromptResult LlamaEngine::format_chat(
         } catch (...) {
         }
     }
+    std::vector<LlamaChatMessage> fallback_messages = messages;
+    // The Go soft prompt is large; do not risk overflowing small-context
+    // fallback fixtures. 1024 tokens leaves room for the instruction and the
+    // user message while remaining well below normal production contexts.
+    if (enable_thinking && llama_n_ctx(context_) >= 1024) {
+        inject_fallback_thinking(fallback_messages);
+    }
     if (!tools.empty()) {
         result.error =
             "tool calling requires an embedded model chat template";
@@ -739,13 +809,13 @@ LlamaChatPromptResult LlamaEngine::format_chat(
         metadata_.architecture.rfind("gemma", 0) == 0;
     if (tmpl != nullptr && tmpl[0] != '\0') {
         std::vector<llama_chat_message> chat;
-        chat.reserve(messages.size());
-        for (const auto& message : messages) {
+        chat.reserve(fallback_messages.size());
+        for (const auto& message : fallback_messages) {
             chat.push_back(llama_chat_message{message.role.c_str(),
                                               message.content.c_str()});
         }
         std::size_t total = 1;
-        for (const auto& message : messages) {
+        for (const auto& message : fallback_messages) {
             total += message.role.size() + message.content.size() + 2;
         }
         std::size_t capacity = total * 2 + 256;
@@ -799,7 +869,7 @@ LlamaChatPromptResult LlamaEngine::format_chat(
         return false;
     };
     std::string prompt;
-    for (const auto& message : messages) {
+    for (const auto& message : fallback_messages) {
         std::string prefix;
         std::string suffix;
         if (!role_prefix(message.role, prefix, suffix)) {

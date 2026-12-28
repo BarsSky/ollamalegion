@@ -477,6 +477,39 @@ void test_chat_template_override(const std::string& model_path) {
           "explicit chat template output must include role/content and prefix");
 }
 
+void test_fallback_thinking_soft_prompt(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.n_ctx = 1024;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "fallback-thinking fixture failed to load: " +
+                                  error);
+    LlamaChatMessage message;
+    message.role = "user";
+    message.content =
+        "Please explain the calculation carefully and show your work.";
+    LlamaChatPromptResult enabled = engine.format_chat(
+        {message}, true, true, {}, 0, "", false, "", "");
+    check(enabled.ok && !enabled.used_template &&
+              enabled.prompt.find("Before answering, think step by step.") !=
+                  std::string::npos,
+          "fallback enable_thinking must inject the Go soft-thinking prompt");
+    LlamaChatPromptResult disabled = engine.format_chat(
+        {message}, true, false, {}, 0, "", false, "", "");
+    check(disabled.ok &&
+              disabled.prompt.find("Before answering, think step by step.") ==
+                  std::string::npos,
+          "fallback without thinking must not inject the soft prompt");
+    message.content =
+        "Пожалуйста, подробно объясни задачу и покажи ход решения.";
+    LlamaChatPromptResult russian = engine.format_chat(
+        {message}, true, true, {}, 0, "", false, "", "");
+    check(russian.ok &&
+              russian.prompt.find("Перед ответом подумай пошагово.") !=
+                  std::string::npos,
+          "fallback soft prompt must follow the conversation language");
+}
+
 void test_load_cancelled(const std::string& model_path) {
     LlamaEngineConfig config = test_config(model_path);
     config.load_cancel = std::make_shared<std::atomic<bool>>(true);
@@ -511,6 +544,7 @@ int main(int argc, char** argv) {
     test_sampling_options(model_path);
     test_special_token_filter_in_generation(special_model_path);
     test_chat_template_override(model_path);
+    test_fallback_thinking_soft_prompt(model_path);
     test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";

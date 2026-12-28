@@ -117,8 +117,7 @@ Explicitly out of scope in this increment:
   unsupported semantic fields return `501`, invalid/unsupported operatorLoad
   values return `400`;
 - full Go cppworker parity, full R1124/R1126 structured chat parsing,
-  prompt-template `enable_thinking` for templates without embedded Jinja
-  support, OpenAI
+  OpenAI
   `echo`/logprobs,
   grammars;
 - context continuation and sampling controls beyond
@@ -1551,8 +1550,9 @@ Scheduling and validation:
   `enable_thinking` for prompt-side reasoning control (verified with Qwen3.8:
   think=false produced a visible answer and prompt_eval_count=32; think=true
   produced reasoning and prompt_eval_count=30). Models without an embedded
-  template keep the direct `llama_chat_apply_template`/manual fallback, where
-  prompt-side enable_thinking is unavailable and reasoning is only hidden.
+  template keep the direct `llama_chat_apply_template`/manual fallback and now
+  receive the Go language-aware soft thinking prompt when `enable_thinking` is
+  on and `n_ctx >= 1024`; smaller contexts skip it to avoid prompt overflow.
 - **Distribution filters.** Ollama options and OpenAI request fields accept
   `top_k`, `top_p`/`min_p`/`typical_p` in [0,1], `top_n_sigma` and XTC;
   filters are added to the sampler chain even when temperature is omitted, and

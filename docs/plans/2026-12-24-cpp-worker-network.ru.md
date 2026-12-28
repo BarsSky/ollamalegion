@@ -1049,8 +1049,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   smoke matched the Go frame shape (Go r1193 also emits an observation
   `: prefill_started_at` comment, not part of the JSON contract).
   Remaining: full prompt/parser parity and token-count/timing nuances.
-- [ ] Prompt-side `enable_thinking` для fallback-шаблонов и полный
-  conformance против Go-воркера.
+- [x] Prompt-side `enable_thinking` для fallback-шаблонов: Go-совместимый
+  language-aware soft instruction добавлен в manual/llama_chat_apply_template
+  fallback (при `n_ctx >= 1024`); engine test покрывает EN/RU/disabled. Полный
+  conformance против Go-воркера остаётся открытым.
 - [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
   metrics/диагностика; совместимость с балансером.
 - [ ] Profile/reasoning defaults и model-family data без model-specific env.

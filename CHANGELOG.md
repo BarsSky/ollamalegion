@@ -246,6 +246,9 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native fallback chat templates now receive the Go language-aware soft
+  thinking instruction when prompt-side `enable_thinking` is enabled and the
+  context is at least 1024 tokens.
 - Native identity loader preserves R1238 build `-dirty` stamps; flags tests
   cover redaction of secret-like environment variables.
 - Native `/api/v1/cppworker/flags` now exposes the R1218 diagnostics snapshot

@@ -268,6 +268,8 @@
   non-stream and SSE responses (raw prompt is prepended before generated text).
 - Native `/api/generate` now returns a real token `context` and accepts it
   for follow-up continuation without duplicating BOS.
+- Engine-route coverage now imports a tiny GGUF, loads it from the live
+  catalog, and generates with it.
 - Native import tests now cover size-mismatch temp cleanup, SHA-256 mismatch
   cleanup and overwrite replacement.
 - Native `/api/models/import` now accepts local GGUF uploads with filename,

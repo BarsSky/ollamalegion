@@ -2385,6 +2385,40 @@ void test_model_alias(const std::string& model_path) {
     std::filesystem::remove_all(temp_dir, error);
 }
 
+void test_imported_model_can_load(const std::string& model_path,
+                                  const std::string& eos_path) {
+    const auto temp_dir =
+        std::filesystem::temp_directory_path() / "ol-cppworker-import-load-test";
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(temp_dir, cleanup_error);
+    std::filesystem::create_directories(temp_dir);
+    std::ifstream input(model_path, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(input)),
+                            std::istreambuf_iterator<char>());
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.models_dir = temp_dir.string();
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    adapter.start();
+    Response response = call(
+        router, http::verb::post,
+        "/api/models/import?filename=imported.gguf", bytes,
+        bearer_headers());
+    expect_status(response, http::status::ok, "import tiny model");
+    response = post_json(router, "/api/models/load",
+                         json{{"name", "imported"}}, bearer_headers());
+    expect_status(response, http::status::ok, "load imported model");
+    response = post_json(
+        router, "/api/generate",
+        json{{"model", "imported"}, {"prompt", "a"}, {"stream", false},
+             {"options", json{{"num_predict", 1}}}},
+        bearer_headers());
+    expect_status(response, http::status::ok, "generate imported model");
+    adapter.stop();
+    std::filesystem::remove_all(temp_dir, cleanup_error);
+}
+
 void test_model_refresh_scan(const std::string& model_path,
                              const std::string& eos_path) {
     const auto temp_dir =
@@ -2488,6 +2522,7 @@ int main(int argc, char** argv) {
     test_profile_ignore_defaults(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);
     test_load_progress_failure(model_path, eos_path);
+    test_imported_model_can_load(model_path, eos_path);
     test_model_refresh_scan(model_path, eos_path);
     test_generate_context(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";

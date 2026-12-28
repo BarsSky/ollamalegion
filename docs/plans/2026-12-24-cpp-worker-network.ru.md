@@ -780,7 +780,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   export GET supports Range/conditional GET but remains chunked. Local
   `/api/models/import` is implemented with filename/path validation, `.importing`
   temp file, size/SHA-256 checks, atomic rename and live-catalog registration;
-  Hugging Face downloads remain out of scope.
+  Hugging Face downloads remain out of scope; an engine-route test imports a
+  tiny GGUF, loads it from the live catalog and generates with it.
 - [x] Split copy: `/api/copy` duplicates every part of a complete split model
   under the destination prefix, writes a sidecar pointing at part 1 and
   reports `split`/`filesCopied`; dummy split route test covers destination

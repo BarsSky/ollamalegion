@@ -181,8 +181,10 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
   + stable operator error codes; native diagnostics ZIP bundle now exposes
   info/flags/env/last-prompt. Go log/crash/RPC rings remain open.
 - [x] R1219: native parsing/validation `mtpMaxDraft` (1..16, requires
-  `mtp=true`); route tests cover requires/range/unsupported-MTP. Real MTP
-  execution and advice remain open.
+  `mtp=true`); route tests cover requires/range/unsupported-MTP. Native MTP
+  helper execution is now wired for MTP-capable models (single-sequence,
+  opt-in); Qwen4-35B-A3B manual smoke loaded with `mtp=true` and generated one
+  token. Parallel/default-on MTP and MTP advice remain open.
 - [ ] R1220/P-9: единая surface-fidelity матрица direct/buffered/non-stream/
   auto-stream для OpenAI и Ollama, включая tools+reasoning. Native parity smoke
   now checks `think=true` tools reasoning field presence across Ollama/OpenAI
@@ -1016,9 +1018,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Model card surface: `GET /api/model?name=` returns a loaded model card
   (same geometry as `/api/models`, GGUF `capabilities` and Go-shaped
   `loadCapabilities`); `/api/models` and `/api/models/files` also carry
-  `loadCapabilities`. Native reports `moe`/`mtpModel` facts but feature gates
-  `moeCache`/`nCpuMoe`/`mtpFeature`/`mtp` are false because operatorLoad/MTP
-  are not implemented. Route tests cover 200/400/404.
+  `loadCapabilities`. Native reports `moe`/`moeCache`/`nCpuMoe` and enables
+  `mtpFeature`/`mtp` for MTP-capable models; non-MTP models keep MTP false.
+  Route tests cover 200/400/404.
 - [x] Embeddings API: engine `embed()` uses the model context in embedding
   mode and returns the first `n_embd` vector per input; `/api/embed`
   (Ollama batch), `/api/embeddings` (legacy) and `/v1/embeddings` (OpenAI
@@ -1098,9 +1100,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   не fallback; role/donor/`rpc_server` отчетность.
 - [ ] MoE: `operatorLoad`/capability/gates, кэш/размещение экспертов,
   host-expert fit (R1144), advisor (R1141), `operator_load_*`/`mtp_stats`.
-- [ ] MTP: прямой native helper (target/draft + per-seq verify/rollback),
-  parallel MTP default-on с opt-out, reasoning-budget fallback, memory reserve
-  (R1155/R1166/R1195), capability fail-closed; сверка с R1115 Appendix A.
+- [ ] MTP: single-sequence native helper + opt-in load/generation через
+  `operatorLoad.mtp` реализованы (Qwen4 smoke); остаются parallel MTP
+  default-on/opt-out, per-seq verify/rollback, reasoning-budget fallback,
+  memory reserve (R1155/R1166/R1195), `mtp_stats` и сверка с R1115 Appendix A.
 - [ ] Backend exclusion — не локальный disabled-фильтр воркера: сохранять
   evidence для balancer-owned observed/eligible/reserved и drain; R1196–R1217.
 - [ ] Тесты смешанных/failed backend-составов и disabled/drain.

@@ -176,7 +176,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded with `applied` by default; `?wait=false` returns `202` immediately with `progressUrl`/`location`/`estimatedLoadTimeMs` and runs the load in background; accepts `plan_id` from capacity/plan; accepts the legacy name/path body plus the load-with-params option subset (`gpuLayers`, context/batch/parallel/nThreads, flashAttn/useMmap/kvCacheType, splitMode/tensorSplit, MoE operatorLoad); `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `GET` | `/api/models/load/progress` | public | `200` last/current load progress (`name`, `state`: loading/loaded/failed, `loadingProgressPct`, `loadingSizeBytes`, `elapsedMs`, timestamps, optional `error`); no model query returns `models`/`count`; loaded model returns state loaded/100; `404` unknown/unloaded without progress |
 | `GET` | `/api/models/load/progress/stream` | public | SSE `text/event-stream` load progress; single `model` closes on loaded/failed, no model emits `models`/`count` and stays open until close; keepalive comments every 15s; `404`-equivalent terminal state is an SSE `not_found` event |
-| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied` by default; `?wait=false` returns `202` + `progressUrl`; accepts `plan_id`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `numa`, `enableReasoning`, `kvCacheType`, `splitMode`, `tensorSplit`, and operator `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare`; `mtp=false`; R1219 `mtpMaxDraft` 1..16 only with `mtp=true`); `501` other load fields; `400` invalid/MoE-on-dense/MTP-enable/MoE-cache-share-without-cache with stable `code` (`operator_gate_disabled` for native MTP-enable, `operator_load_invalid` otherwise); `404`/`409`/`500`/`503` errors |
+| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied` by default; `?wait=false` returns `202` + `progressUrl`; accepts `plan_id`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `numa`, `enableReasoning`, `kvCacheType`, `splitMode`, `tensorSplit`, and operator `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare`; `mtp=true` for MTP-capable models; R1219 `mtpMaxDraft` 1..16 only with `mtp=true`; native MTP is single-sequence/opt-in); `501` other load fields; `400` invalid/MoE-on-dense/MTP-on-non-MTP/MoE-cache-share-without-cache with stable `code` (`operator_gate_disabled` for MTP unavailable, `operator_load_invalid` otherwise); `404`/`409`/`500`/`503` errors |
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
@@ -1250,10 +1250,13 @@ Service semantics:
   defaults and lazy generation auto-load, and `/api/models/effective` exposes
   the cached `profile`; there are no profile override/apply APIs or
   SWA/indexer-aware KV plan.
-- **MTP helper bootstrap.** The Go `c/bridge/csrc/mtp_helper.cpp` is now
-  compiled into the native engine target with a portable abort-flag read for
-  MSVC; MTP context creation/generation is not wired into the native request
-  path yet (operatorLoad MTP stays disabled).
+- **MTP.** The Go `c/bridge/csrc/mtp_helper.cpp` is compiled into the native
+  engine target. For MTP-capable models, `operatorLoad.mtp=true` creates the
+  draft/MTP context and generation uses the helper (sampling/grammar/stop
+  controls with fallback for unsupported sampler options); single sequence
+  only. Qwen4-35B-A3B manual smoke loaded with `mtp=true` and returned one
+  generated token. Parallel/default-on MTP, reasoning-budget fallback, memory
+  reserve and `mtp_stats` remain open.
 - **enableReasoning.** `enableReasoning` is accepted on load/reload/profile and
   stored/echoed in `applied`, the cached profile and runtime loaded-model view.
   For `/api/chat` and `/v1/chat/completions` it is the default reasoning mode
@@ -1305,8 +1308,9 @@ Service semantics:
   `loadCapabilities` (`moe`, `moeCache`, `nCpuMoe`, `mtpModel`, `mtpFeature`,
   `mtp`, `source`, `mode`, `reason`). For MoE models native now reports
   `moeCache`/`nCpuMoe` available and `mode="on"`; dense models keep them off.
-  MTP (`mtpModel` is a model fact) remains feature-disabled and
-  `operatorLoad.mtp=true` is rejected.
+  MTP-capable models now advertise `mtpFeature`/`mtp=true` and accept
+  `operatorLoad.mtp=true`; native helper wiring is single-sequence/opt-in,
+  while parallel/default-on MTP and `mtp_stats` remain open.
 - **GGUF capability cards.** With the engine enabled, file inventory entries
   include capabilities scraped from the GGUF header via the llama.cpp GGUF C
   API (`nLayers`, `architecture`, `reasoning`, `moe`/`mtpModel`,

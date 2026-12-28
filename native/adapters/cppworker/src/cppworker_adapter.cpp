@@ -2035,10 +2035,6 @@ bool read_operator_load_options(const json& body, EngineLoadOptions& options,
             return false;
         }
     }
-    if (parsed.mtp && *parsed.mtp) {
-        error = "operatorLoad.mtp is not supported by the native worker yet";
-        return false;
-    }
     options.operator_load = std::move(parsed);
     return true;
 }
@@ -3462,8 +3458,8 @@ bool validate_operator_load_caps(const EngineOperatorLoadOptions& options,
             return false;
         }
     }
-    if (options.mtp && *options.mtp) {
-        error = "operatorLoad.mtp is not supported by the native worker yet";
+    if (options.mtp && *options.mtp && caps.nextn_predict_layers == 0) {
+        error = "operatorLoad.mtp is not supported for this model";
         return false;
     }
     return true;
@@ -3497,14 +3493,13 @@ json gguf_load_capabilities_json(const GgufCapabilities& caps) {
         {"moeCache", has_moe},
         {"nCpuMoe", has_moe},
         {"mtpModel", caps.nextn_predict_layers > 0},
-        {"mtpFeature", false},
-        {"mtp", false},
+        {"mtpFeature", caps.nextn_predict_layers > 0},
+        {"mtp", caps.nextn_predict_layers > 0},
         {"source", "model+worker"},
         {"mode", has_moe ? "on" : "off"},
     };
     if (caps.nextn_predict_layers > 0) {
-        load["reason"] =
-            "mtp feature is disabled (native MTP is not implemented)";
+        load["reason"] = "operatorLoad.mtp can enable the native MTP helper";
     } else {
         load["reason"] = "model has no MTP layer";
     }
@@ -7648,7 +7643,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"rpc_servers", json::array()},
         {"enable_moe_cache", true},
         {"enable_n_cpu_moe", true},
-        {"enable_mtp", false},
+        {"enable_mtp", true},
         {"operator_load_shadow", false},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},

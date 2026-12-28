@@ -293,8 +293,9 @@
   before creating/renaming files (`invalid_gguf`).
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
-- The Go MTP helper source is now compiled into the native engine target with
-  an MSVC-compatible abort-flag read; MTP generation wiring is still pending.
+- Native MTP is wired for MTP-capable models via opt-in `operatorLoad.mtp`
+  (single sequence, sampling/grammar/stop controls); Qwen4-35B-A3B smoke
+  loaded MTP and generated one token.
 - Native `/api/gpu` now reports ggml GPU/IGPU devices (name, type, free/total
   VRAM) for the build's active backend; route count is 65.
 - Native `/api/v1/cppworker/debug/bundle` now returns a stored ZIP with

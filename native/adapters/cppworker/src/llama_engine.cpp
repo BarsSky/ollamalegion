@@ -7,11 +7,13 @@
 #include "ggml-cpu.h"
 #include "chat.h"
 #include "json-schema-to-grammar.h"
+#include "mtp_helper.h"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <exception>
 #include <limits>
@@ -202,6 +204,39 @@ bool token_logprob(const llama_vocab* vocab, const float* logits,
         }
     }
     return true;
+}
+
+struct MtpStreamContext {
+    const LlamaTokenCallback* on_token = nullptr;
+    const LlamaGenerationOptions* options = nullptr;
+    bool callback_failed = false;
+    std::string error;
+};
+
+int mtp_stream_callback(const char* text, int text_len, void* user_data) {
+    auto* context = static_cast<MtpStreamContext*>(user_data);
+    if (context == nullptr) return 0;
+    if (context->options->should_cancel &&
+        context->options->should_cancel()) {
+        return 0;
+    }
+    if (context->on_token != nullptr && *context->on_token && text_len > 0) {
+        try {
+            (*context->on_token)(
+                std::string_view(text, static_cast<std::size_t>(text_len)));
+        } catch (const std::exception& error) {
+            context->callback_failed = true;
+            context->error =
+                std::string("generated-token callback failed: ") +
+                error.what();
+            return 0;
+        } catch (...) {
+            context->callback_failed = true;
+            context->error = "generated-token callback failed";
+            return 0;
+        }
+    }
+    return 1;
 }
 
 // Uses explicit positions and the current llama_batch_ext API. Prompt tokens
@@ -439,6 +474,7 @@ bool LlamaEngine::load(std::string& error) {
     }
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = config_.n_gpu_layers;
+    model_params.load_mtp = config_.mtp_enabled;
     model_params.load_mode =
         static_cast<llama_load_mode>(config_.load_mode);
     if (config_.use_mmap.has_value()) {
@@ -494,6 +530,18 @@ bool LlamaEngine::load(std::string& error) {
     context_params.n_batch = config_.n_batch;
     context_params.n_ubatch = config_.n_ubatch;
     context_params.n_seq_max = config_.n_seq_max;
+    if (config_.mtp_enabled) {
+        const std::int32_t draft =
+            config_.mtp_max_draft > 0 ? config_.mtp_max_draft : 3;
+        context_params.n_outputs_max =
+            std::max(context_params.n_outputs_max, context_params.n_batch);
+        context_params.n_outputs_max_per_seq =
+            std::max(context_params.n_outputs_max_per_seq,
+                     static_cast<std::uint32_t>(draft + 1));
+        context_params.n_rs_seq =
+            std::max(context_params.n_rs_seq,
+                     static_cast<std::uint32_t>(draft));
+    }
     context_params.moe_cache_size = config_.moe_cache_size_bytes;
     context_params.moe_cache_cpu_share = config_.moe_cache_cpu_share;
     if (config_.n_threads > 0) {
@@ -604,6 +652,22 @@ bool LlamaEngine::load(std::string& error) {
         metadata.model_description = description;
     }
 
+    if (config_.mtp_enabled) {
+        const std::int32_t draft =
+            config_.mtp_max_draft > 0 ? config_.mtp_max_draft : 3;
+        char* mtp_error = nullptr;
+        mtp_ = bridge_mtp_create_nseq(model, context, draft, 1, &mtp_error);
+        if (mtp_ == nullptr) {
+            error = mtp_error != nullptr
+                        ? mtp_error
+                        : "MTP helper initialization failed";
+            std::free(mtp_error);
+            llama_free(context);
+            llama_model_free(model);
+            return false;
+        }
+        std::free(mtp_error);
+    }
     model_ = model;
     context_ = context;
     vocab_ = vocab;
@@ -619,6 +683,10 @@ bool LlamaEngine::load(std::string& error) {
 }
 
 void LlamaEngine::unload() noexcept {
+    if (mtp_ != nullptr) {
+        bridge_mtp_destroy(mtp_);
+        mtp_ = nullptr;
+    }
     if (context_ != nullptr) {
         llama_free(context_);
         context_ = nullptr;
@@ -1100,6 +1168,151 @@ LlamaGenerationResult LlamaEngine::generate(
     if (!is_loaded()) {
         result.error = "engine is not loaded";
         return result;
+    }
+
+    const bool mtp_eligible =
+        mtp_ != nullptr && options.prompt_prefix_tokens.empty() &&
+        options.logprobs_top == 0 && options.add_special &&
+        options.parse_special && options.max_tokens > 0 &&
+        !options.top_n_sigma.has_value() && !options.min_keep.has_value() &&
+        !options.xtc_probability.has_value() &&
+        !options.xtc_threshold.has_value() &&
+        !options.dry_multiplier.has_value() && !options.dry_base.has_value() &&
+        !options.dry_allowed_length.has_value() &&
+        !options.dry_penalty_last_n.has_value() &&
+        !options.dry_sequence_breakers.has_value();
+    if (mtp_eligible) {
+        const std::string prompt_text(prompt);
+        std::vector<std::int32_t> prompt_tokens;
+        std::string mtp_tokenize_error;
+        if (tokenize(prompt, prompt_tokens, mtp_tokenize_error,
+                     LlamaTokenizeOptions{options.add_special,
+                                          options.parse_special}) &&
+            prompt_tokens.size() >= 2) {
+            GenerationParams params{};
+            params.n_predict = static_cast<int>(
+                std::min<std::uint32_t>(
+                    options.max_tokens,
+                    static_cast<std::uint32_t>(
+                        std::numeric_limits<int>::max())));
+            params.n_keep = 0;
+            params.n_draft = config_.mtp_max_draft;
+            params.n_batch = static_cast<int>(metadata_.n_batch);
+            params.temperature =
+                options.temperature ? static_cast<float>(*options.temperature)
+                                    : 0.0f;
+            params.top_p =
+                options.top_p ? static_cast<float>(*options.top_p) : 1.0f;
+            params.top_k = options.top_k;
+            params.min_p =
+                options.min_p ? static_cast<float>(*options.min_p) : 0.0f;
+            params.typical_p = options.typical_p
+                                   ? static_cast<float>(*options.typical_p)
+                                   : 1.0f;
+            params.repeat_last_n = options.repeat_last_n.value_or(0);
+            params.mirostat = options.mirostat.value_or(0);
+            params.mirostat_tau =
+                options.mirostat_tau ? static_cast<float>(*options.mirostat_tau)
+                                     : 5.0f;
+            params.mirostat_eta =
+                options.mirostat_eta ? static_cast<float>(*options.mirostat_eta)
+                                     : 0.1f;
+            params.repeat_penalty =
+                options.repeat_penalty
+                    ? static_cast<float>(*options.repeat_penalty)
+                    : 1.0f;
+            params.frequency_penalty =
+                options.frequency_penalty
+                    ? static_cast<float>(*options.frequency_penalty)
+                    : 0.0f;
+            params.presence_penalty =
+                options.presence_penalty
+                    ? static_cast<float>(*options.presence_penalty)
+                    : 0.0f;
+            params.seed = options.seed
+                              ? static_cast<int>(*options.seed)
+                              : -1;
+            params.token_timings = 0;
+            params.grammar =
+                options.grammar.empty() ? nullptr : options.grammar.c_str();
+            params.n_ctx_override = 0;
+            params.n_ctx_slot_cap = 0;
+            params.seq_id = 0;
+            params.reasoning_budget = -1;
+            params.reasoning_starts_inside = 0;
+            params.reasoning_start_text = nullptr;
+            params.reasoning_end_text = nullptr;
+            params.reasoning_force_text = nullptr;
+            std::vector<const char*> antiprompts;
+            antiprompts.reserve(options.stop_strings.size());
+            for (const auto& stop : options.stop_strings) {
+                antiprompts.push_back(stop.c_str());
+            }
+            params.antiprompts =
+                antiprompts.empty() ? nullptr : antiprompts.data();
+            params.n_antiprompts = static_cast<int>(antiprompts.size());
+            std::vector<std::int32_t> bias_tokens;
+            std::vector<float> bias_values;
+            bias_tokens.reserve(options.logit_bias.size());
+            bias_values.reserve(options.logit_bias.size());
+            for (const auto& [token, bias] : options.logit_bias) {
+                bias_tokens.push_back(token);
+                bias_values.push_back(static_cast<float>(bias));
+            }
+            params.logit_bias_tokens =
+                bias_tokens.empty() ? nullptr : bias_tokens.data();
+            params.logit_bias_values =
+                bias_values.empty() ? nullptr : bias_values.data();
+            params.n_logit_bias = static_cast<int>(bias_tokens.size());
+            MtpStreamContext context;
+            context.on_token = &on_token;
+            context.options = &options;
+            char* output = nullptr;
+            char* mtp_error = nullptr;
+            int n_generated = 0;
+            const int rc = bridge_mtp_generate(
+                mtp_, prompt_text.c_str(), &params, mtp_stream_callback,
+                &context, nullptr, &output, nullptr, &n_generated, &mtp_error);
+            LlamaGenerationResult mtp_result;
+            mtp_result.prompt_tokens = std::move(prompt_tokens);
+            mtp_result.prompt_token_count =
+                static_cast<std::uint32_t>(mtp_result.prompt_tokens.size());
+            if (output != nullptr) {
+                mtp_result.text = output;
+                std::free(output);
+            }
+            const std::string mtp_error_text =
+                mtp_error != nullptr ? mtp_error : "";
+            std::free(mtp_error);
+            if (context.callback_failed) {
+                mtp_result.error = context.error;
+                return mtp_result;
+            }
+            if (rc == BRIDGE_ERR_ABORTED &&
+                options.should_cancel && options.should_cancel()) {
+                mtp_result.ok = true;
+                mtp_result.stop_reason = LlamaStopReason::cancelled;
+            } else if (rc != BRIDGE_OK) {
+                mtp_result.error = !mtp_error_text.empty()
+                                       ? mtp_error_text
+                                       : "MTP generation failed";
+                return mtp_result;
+            } else {
+                mtp_result.ok = true;
+                mtp_result.stop_reason =
+                    (n_generated >= options.max_tokens)
+                        ? LlamaStopReason::max_tokens
+                        : LlamaStopReason::eos;
+            }
+            mtp_result.generated_token_count =
+                static_cast<std::uint32_t>(std::max(0, n_generated));
+            std::string output_tokenize_error;
+            tokenize(mtp_result.text, mtp_result.generated_tokens,
+                     output_tokenize_error,
+                     LlamaTokenizeOptions{false, true});
+            cached_tokens_.clear();
+            return mtp_result;
+        }
     }
 
     std::string tokenize_error;

@@ -12,6 +12,7 @@
 struct llama_context;
 struct llama_model;
 struct llama_vocab;
+struct bridge_mtp_handle;
 
 namespace ol::adapters::cppworker {
 
@@ -53,6 +54,8 @@ struct LlamaEngineConfig {
     std::shared_ptr<std::atomic<int>> load_progress_pct;
     std::vector<float> tensor_split;
     std::int32_t split_mode = -1;
+    bool mtp_enabled = false;
+    std::int32_t mtp_max_draft = 3;
 
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round the effective context/batch values; metadata()
@@ -318,6 +321,7 @@ private:
     llama_model* model_ = nullptr;
     llama_context* context_ = nullptr;
     const llama_vocab* vocab_ = nullptr;
+    bridge_mtp_handle* mtp_ = nullptr;
     LlamaEngineMetadata metadata_;
     // R1124/R1126: active template text and reserved special-token texts not
     // referenced by it (the template/stop-string policy is applied per request).

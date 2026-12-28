@@ -949,6 +949,17 @@ EngineOperationResult EngineService::load(
             engine_config.moe_cache_cpu_share = static_cast<float>(
                 *operator_load.moe_cache_cpu_share);
         }
+        if (operator_load.mtp && *operator_load.mtp) {
+            engine_config.mtp_enabled = true;
+            engine_config.mtp_max_draft =
+                operator_load.mtp_max_draft.value_or(3);
+        }
+    }
+
+    if (engine_config.mtp_enabled && engine_config.n_seq_max > 1) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "operatorLoad.mtp currently requires parallel=1";
+        return result;
     }
 
     auto engine = std::make_unique<LlamaEngine>(std::move(engine_config));

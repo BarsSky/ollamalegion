@@ -9,9 +9,9 @@
 #include "json-schema-to-grammar.h"
 #include "mtp_helper.h"
 #include "reasoning_budget.h"
-#include "reasoning_parser.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -205,6 +205,78 @@ bool token_logprob(const llama_vocab* vocab, const float* logits,
                     log_norm);
         }
     }
+    return true;
+}
+
+struct EngineReasoningTagPair {
+    std::string_view open;
+    std::string_view close;
+};
+
+const std::array<EngineReasoningTagPair, 14>& engine_reasoning_tag_pairs() {
+    static const std::array<EngineReasoningTagPair, 14> pairs = {{
+        {"<think>", "</think>"},
+        {"<thought>", "</thought>"},
+        {"<|begin_of_thought|>", "<|end_of_thought|>"},
+        {"<|thought|>", "<|/thought|>"},
+        {"<thinking>", "</thinking>"},
+        {"<reasoning>", "</reasoning>"},
+        {"<analysis>", "</analysis>"},
+        {"<|channel>thought\n", "\n<channel|>"},
+        {"<|channel>thought", "<channel|>"},
+        {"<|channel>analysis\n", "\n<channel|>"},
+        {"<|channel>analysis", "<channel|>"},
+        {"<|think>", "<think|>"},
+        {"<|channel>", "<channel|>"},
+        {"<|content_thinking|>\n", "<|end_message|>"},
+    }};
+    return pairs;
+}
+
+bool engine_prompt_opens_reasoning(std::string_view prompt) {
+    if (prompt.empty()) return false;
+    std::size_t last_open_end = 0;
+    std::size_t last_close_end = 0;
+    for (const auto& pair : engine_reasoning_tag_pairs()) {
+        const std::size_t open_pos = prompt.rfind(pair.open);
+        if (open_pos != std::string_view::npos) {
+            last_open_end = std::max(last_open_end,
+                                     open_pos + pair.open.size());
+        }
+        const std::size_t close_pos = prompt.rfind(pair.close);
+        if (close_pos != std::string_view::npos) {
+            last_close_end = std::max(last_close_end,
+                                      close_pos + pair.close.size());
+        }
+    }
+    return last_open_end > last_close_end;
+}
+
+bool engine_reasoning_open_pair(std::string_view text, std::string& open,
+                                std::string& close) {
+    if (text.empty()) return false;
+    std::size_t best_open = std::string_view::npos;
+    std::size_t best_open_end = 0;
+    std::size_t best_close_end = 0;
+    const EngineReasoningTagPair* best = nullptr;
+    for (const auto& pair : engine_reasoning_tag_pairs()) {
+        const std::size_t open_pos = text.rfind(pair.open);
+        if (open_pos == std::string_view::npos) continue;
+        const std::size_t open_end = open_pos + pair.open.size();
+        if (best == nullptr || open_pos > best_open) {
+            best_open = open_pos;
+            best_open_end = open_end;
+            best_close_end = 0;
+            const std::size_t close_pos = text.rfind(pair.close);
+            if (close_pos != std::string_view::npos) {
+                best_close_end = close_pos + pair.close.size();
+            }
+            best = &pair;
+        }
+    }
+    if (best == nullptr || best_close_end > best_open_end) return false;
+    open = std::string(best->open);
+    close = std::string(best->close);
     return true;
 }
 
@@ -1413,8 +1485,8 @@ LlamaGenerationResult LlamaEngine::generate(
     if (options.reasoning_budget >= 0) {
         std::string open = "<think>";
         std::string close = "</think>";
-        reasoning_open_pair(prompt, open, close);
-        const bool starts_inside = prompt_opens_reasoning(prompt);
+        engine_reasoning_open_pair(prompt, open, close);
+        const bool starts_inside = engine_prompt_opens_reasoning(prompt);
         const std::string force =
             engine_reasoning_budget_message() + close + "\n\n";
         std::vector<std::int32_t> start_tokens;

@@ -16,7 +16,7 @@ reasoning, active cancel, usage, non-stream и buffered streaming tool calls
 теперь тоже есть; дополнительно реализованы cancel_load, pull-профили,
 operatorLoad/enableReasoning defaults, alias/copy/delete, managed delete,
 export manifest и chunked export с HEAD/Range/conditional GET, last-prompt.
-Slots/slotPlan, RPC, MoE/MTP, HF-загрузка и полный R1124/R1126 ещё не
+Slots/slotPlan, RPC, MoE/parallel MTP, HF cleanup и полный R1124/R1126 ещё не
 реализованы; локальный `/api/models/import` добавлен. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
@@ -679,7 +679,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   says debug/last-prompt covers streaming and non-streaming inference.
 - [x] README summary sync: top-level "current Stage 2b+" paragraph now lists
   profiles/lifecycle/export, last-prompt and buffered streaming tools and names
-  the still-missing MTP/RPC/slots/import/HF.
+  the still-missing parallel MTP/RPC/slots/import/HF cleanup.
 - [x] Final embedding/last-prompt sweep: MinGW 4/4, runtime 11/11, MSVC 3/3 ×3,
   CUDA/Vulkan 8/8 each, docs gates green; temp logs cleaned.
 - [x] Post-last-prompt-tests sweep: MinGW 4/4, runtime 11/11, MSVC 3/3 ×3,
@@ -698,8 +698,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW 4/4 also remained green.
 - [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
   updated from the outdated "no full lifecycle/profiles" wording to the current
-  68-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
-  remaining MTP/RPC/slots/import/HF and blocked Docker conformance).
+  72-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  remaining parallel MTP/RPC/slots/import/HF cleanup and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).
 - [x] HEAD date If-Range: HEAD tests cover matching Last-Modified preserving

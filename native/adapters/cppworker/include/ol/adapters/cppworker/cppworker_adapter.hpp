@@ -23,6 +23,7 @@ namespace ol::adapters::cppworker {
 
 class EngineService;
 class GenerationScheduler;
+class HfDownloadManager;
 struct EngineGenerateRequest;
 struct EngineGenerateResult;
 struct EngineLoadOptions;
@@ -238,6 +239,14 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_hf_files(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_hf_download(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_hf_progress(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_hf_downloads(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_hf_cancel(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_unsupported_pull(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_unsupported_push(
@@ -361,6 +370,7 @@ private:
     std::unique_ptr<ol::worker_runtime::RegistrationSession> registration_;
     std::unique_ptr<EngineService> engine_service_;
     std::shared_ptr<GenerationScheduler> generation_scheduler_;
+    std::unique_ptr<HfDownloadManager> hf_downloads_;
     struct ModelProfile {
         int context_length = 0;
         int batch_size = 0;

@@ -293,6 +293,9 @@
   before creating/renaming files (`invalid_gguf`).
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
+- Native `/api/hf/download`, `/api/hf/progress`, `/api/hf/downloads`, and
+  `/api/hf/cancel` now download HF weights asynchronously with progress,
+  cancellation, Range resume, and orphan `.download` listing.
 - HF tree listing now follows `Link` cursors (up to 10 pages) and search uses a quantization-priority recommendation.
 - Native `/api/hf/search` and `/api/hf/files` now use the Windows WinHTTP
   client for read-only Hugging Face discovery; download remains unavailable.

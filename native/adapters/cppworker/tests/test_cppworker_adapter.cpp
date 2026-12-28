@@ -682,6 +682,22 @@ void test_runtime_http() {
         client_request(port, http::verb::get, "/api/hf/files", {});
     check(hf_files_missing.result() == http::status::bad_request,
           "HF files without modelId must return 400");
+    const Response hf_download_missing =
+        client_request(port, http::verb::post, "/api/hf/download");
+    check(hf_download_missing.result() == http::status::bad_request,
+          "HF download without modelId must return 400");
+    const Response hf_progress_missing =
+        client_request(port, http::verb::get, "/api/hf/progress", {});
+    check(hf_progress_missing.result() == http::status::bad_request,
+          "HF progress without modelId must return 400");
+    const Response hf_cancel_missing =
+        client_request(port, http::verb::post, "/api/hf/cancel");
+    check(hf_cancel_missing.result() == http::status::bad_request,
+          "HF cancel without modelId must return 400");
+    const Response hf_downloads =
+        client_request(port, http::verb::get, "/api/hf/downloads", {});
+    check(hf_downloads.result() == http::status::ok,
+          "HF downloads list must return 200");
 
     // /api/version is public too, and carries the complete identity plus the
     // bridge version. Query strings are ignored for matching.

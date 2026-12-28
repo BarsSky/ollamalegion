@@ -4,6 +4,7 @@
 
 #include "engine_service.hpp"
 #include "hf_client.hpp"
+#include "hf_download.hpp"
 #include "tool_call_parser.hpp"
 #include "generation_scheduler.hpp"
 #include "reasoning_parser.hpp"
@@ -2333,6 +2334,37 @@ bool hf_fetch_files(const std::string& model_id, const std::string& revision,
     return true;
 }
 
+json hf_progress_json(const HfDownloadProgress& progress) {
+    json out{{"modelId", progress.model_id},
+             {"filename", progress.filename},
+             {"totalBytes", progress.total_bytes},
+             {"downloaded", progress.downloaded},
+             {"progressPct", progress.progress_pct},
+             {"speedBps", progress.speed_bps},
+             {"status", progress.status},
+             {"startedAt", progress.started_at},
+             {"resumable", progress.resumable}};
+    if (!progress.error_message.empty()) {
+        out["errorMessage"] = progress.error_message;
+    }
+    if (!progress.completed_at.empty()) {
+        out["completedAt"] = progress.completed_at;
+    }
+    if (!progress.temp_path.empty()) out["tempPath"] = progress.temp_path;
+    if (!progress.final_path.empty()) out["finalPath"] = progress.final_path;
+    if (progress.resumed_from > 0) {
+        out["resumedFrom"] = progress.resumed_from;
+    }
+    return out;
+}
+
+json hf_orphan_json(const HfOrphanFile& orphan) {
+    return json{{"path", orphan.path},
+                {"filename", orphan.filename},
+                {"size", orphan.size},
+                {"modified", orphan.modified}};
+}
+
 // Mirrors cmd/cppworker's thinkEnabledFromRaw: null/absent/invalid means
 // "client did not specify"; string modes low/medium/high enable reasoning.
 bool think_enabled_from_value(const json& value, bool& enabled) {
@@ -3793,6 +3825,8 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
       state_(std::move(state)),
       started_at_(std::chrono::steady_clock::now()) {
     engine_service_ = std::make_unique<EngineService>(config_.engine);
+    hf_downloads_ =
+        std::make_unique<HfDownloadManager>(config_.engine.models_dir);
     if (engine_service_->health().available) {
         generation_scheduler_ = std::make_shared<GenerationScheduler>(
             config_.engine.generation_queue_limit,
@@ -4082,6 +4116,18 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     });
     router.get("/api/hf/files", [this](const Request& request) {
         return handle_hf_files(request);
+    });
+    router.post("/api/hf/download", [this](const Request& request) {
+        return handle_hf_download(request);
+    });
+    router.get("/api/hf/progress", [this](const Request& request) {
+        return handle_hf_progress(request);
+    });
+    router.get("/api/hf/downloads", [this](const Request& request) {
+        return handle_hf_downloads(request);
+    });
+    router.post("/api/hf/cancel", [this](const Request& request) {
+        return handle_hf_cancel(request);
     });
     router.get("/api/v1/cppworker/config",
                [this](const Request& request) {
@@ -5881,6 +5927,170 @@ Response CppWorkerAdapter::handle_hf_files(
                         {"count", files.size()},
                         {"modelId", model_id},
                         {"revision", revision}});
+}
+
+Response CppWorkerAdapter::handle_hf_download(
+    const Request& request) const {
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!body.contains("modelId") || !body.at("modelId").is_string() ||
+        body.at("modelId").get<std::string>().empty()) {
+        return error_response(http::status::bad_request,
+                              "modelId is required");
+    }
+    HfDownloadRequest download;
+    download.model_id = body.at("modelId").get<std::string>();
+    if (body.contains("filename") && !body.at("filename").is_string()) {
+        return error_response(http::status::bad_request,
+                              "filename must be a string");
+    }
+    if (body.contains("filename")) {
+        download.filename = body.at("filename").get<std::string>();
+    }
+    if (body.contains("revision") && !body.at("revision").is_string()) {
+        return error_response(http::status::bad_request,
+                              "revision must be a string");
+    }
+    if (body.contains("revision")) {
+        download.revision = body.at("revision").get<std::string>();
+    }
+    std::string quantization;
+    if (body.contains("quantization") &&
+        !body.at("quantization").is_string()) {
+        return error_response(http::status::bad_request,
+                              "quantization must be a string");
+    }
+    if (body.contains("quantization")) {
+        quantization = body.at("quantization").get<std::string>();
+    }
+    if (body.contains("sizeBytes") && body.at("sizeBytes").is_number()) {
+        try {
+            download.expected_size =
+                std::max<std::int64_t>(0, body.at("sizeBytes").get<std::int64_t>());
+        } catch (...) {
+            download.expected_size = 0;
+        }
+    }
+    const std::string token = hf_bearer_token(request);
+    download.token = token;
+    if (download.filename.empty()) {
+        json files;
+        std::uint64_t total_size = 0;
+        bool has_gguf = false;
+        std::string files_error;
+        if (!hf_fetch_files(download.model_id, download.revision, token, files,
+                            total_size, has_gguf, files_error)) {
+            return error_response(
+                http::status::internal_server_error,
+                "download failed: list files: " + files_error);
+        }
+        if (!files.is_array() || files.empty()) {
+            return error_response(
+                http::status::internal_server_error,
+                "download failed: no model weight files found in " +
+                    download.model_id);
+        }
+        if (!quantization.empty()) {
+            json filtered = json::array();
+            const std::string needle = lower_trim(quantization);
+            for (const auto& file : files) {
+                const std::string quant =
+                    lower_trim(file.value("quantization", std::string{}));
+                if (quant.find(needle) != std::string::npos) {
+                    filtered.push_back(file);
+                }
+            }
+            if (!filtered.empty()) files = std::move(filtered);
+        }
+        download.filename = hf_choose_recommended(files);
+        if (download.filename.empty()) {
+            return error_response(http::status::internal_server_error,
+                                  "download failed: no file selected");
+        }
+        for (const auto& file : files) {
+            if (file.value("path", std::string{}) == download.filename) {
+                download.expected_size =
+                    file.value("sizeBytes", std::int64_t{0});
+                break;
+            }
+        }
+    }
+    HfDownloadProgress progress;
+    if (!hf_downloads_->start(download, progress, error)) {
+        return error_response(http::status::internal_server_error,
+                              "download failed: " + error);
+    }
+    Response response = ok_json(
+        json{{"status", "started"},
+             {"progress", hf_progress_json(progress)}});
+    response.result(http::status::accepted);
+    return response;
+}
+
+Response CppWorkerAdapter::handle_hf_progress(
+    const Request& request) const {
+    std::string model_id;
+    if (!query_parameter(request, "modelId", model_id) || model_id.empty()) {
+        return error_response(http::status::bad_request,
+                              "modelId is required");
+    }
+    std::string filename;
+    query_parameter(request, "filename", filename);
+    const auto progress = hf_downloads_->lookup(model_id, filename);
+    if (!progress) {
+        return error_response(http::status::not_found,
+                              "no download found for " + model_id);
+    }
+    return ok_json(hf_progress_json(*progress));
+}
+
+Response CppWorkerAdapter::handle_hf_downloads(
+    const Request&) const {
+    json active = json::array();
+    json history = json::array();
+    json orphans = json::array();
+    for (const auto& progress : hf_downloads_->active()) {
+        active.push_back(hf_progress_json(progress));
+    }
+    for (const auto& progress : hf_downloads_->history()) {
+        history.push_back(hf_progress_json(progress));
+    }
+    for (const auto& orphan : hf_downloads_->orphans()) {
+        orphans.push_back(hf_orphan_json(orphan));
+    }
+    return ok_json(json{{"active", active},
+                        {"history", history},
+                        {"orphans", orphans}});
+}
+
+Response CppWorkerAdapter::handle_hf_cancel(
+    const Request& request) const {
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!body.contains("modelId") || !body.at("modelId").is_string() ||
+        body.at("modelId").get<std::string>().empty()) {
+        return error_response(http::status::bad_request,
+                              "modelId is required");
+    }
+    const std::string model_id = body.at("modelId").get<std::string>();
+    std::string filename;
+    if (body.contains("filename")) {
+        if (!body.at("filename").is_string()) {
+            return error_response(http::status::bad_request,
+                                  "filename must be a string");
+        }
+        filename = body.at("filename").get<std::string>();
+    }
+    if (!hf_downloads_->cancel(model_id, filename, error)) {
+        return error_response(http::status::not_found, error);
+    }
+    return ok_json(json{{"status", "cancelled"}});
 }
 
 Response CppWorkerAdapter::handle_rpc_devices(

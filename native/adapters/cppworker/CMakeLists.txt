@@ -72,6 +72,7 @@ add_library(ol_cppworker_adapter STATIC
     src/generation_scheduler.cpp
     src/reasoning_parser.cpp
     src/hf_client.cpp
+    src/hf_download.cpp
     src/sha256/sha256.cpp
 )
 target_include_directories(ol_cppworker_adapter PUBLIC

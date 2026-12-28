@@ -45,7 +45,7 @@ the native port must eventually preserve:
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
 
-Major parity items (parallel MTP/RPC/slots/HF download) remain unimplemented; the current
+Major parity items (parallel MTP/RPC/slots/HF cleanup) remain unimplemented; the current
 Stage 2b+ adapter covers health/identity, the single-model engine with lazy
 auto-load, profiles/operatorLoad defaults, managed copy/delete/export, generate/
 chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, non-stream and
@@ -189,10 +189,14 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/debug/last-prompt` | `auth.wrap` | `200` latest inference snapshot (stream and non-stream) (`model`, `endpoint`, estimated `prompt_chars`, `prompt_tokens`, `generated_tokens`, `n_ctx_loaded`, `has_tools`, `status`, `timestamp`, `error`, note); `404` none recorded |
 | `GET` | `/api/v1/cppworker/debug/bundle` | `auth.wrap` | `200` native diagnostics ZIP (`README.txt`, `info.json`, `identity.json`, `flags.json`, redacted `env.json`, `gpu.json`, `mtp.json`, `rpc-server-log.json`, `config.json`, `last-prompt.json`, `logs.txt`); no Go log/crash rings in the native bundle |
 | `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and `expires_at`; with `lease` (default true) the token is one-time and consumed by load/reload `plan_id`; explicit non-memfit note; `400` invalid JSON/fields; `503` engine unavailable |
-| `POST` | `/api/pull` | public | `501` — Ollama registry pull and HF downloading are not implemented in the native worker |
+| `POST` | `/api/pull` | public | `501` — Ollama registry pull is not supported; use the `/api/hf/*` downloader |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
 | `GET` | `/api/hf/search` | public | `200` Hugging Face search over GGUF repos (`results`, `count`, `query`), enriching each repo with weight files (`files`, `totalSize`, `hasGguf`, `recommended`); supports `limit` 1..100, optional `task`, `X-HF-Token`/Bearer; `400` missing query; `500` upstream failure; follows tree `Link` cursors up to 10 pages; Windows WinHTTP only |
 | `GET` | `/api/hf/files` | public | `200` Hugging Face model weight tree (`files`, `count`, `modelId`, `revision`), sorted by size with `path`/`sizeBytes`/`format`/`isGGUF`/`quantization`; `revision` defaults to `main`; `400` missing `modelId`; `500` upstream failure; follows tree `Link` cursors up to 10 pages; Windows WinHTTP only |
+| `POST` | `/api/hf/download` | public | `202` starts an asynchronous download to `models_dir` (`modelId`, optional `filename`/`revision`/`quantization`/`sizeBytes`; auto-selects a weight file when filename is omitted), returns `status:started` + progress; supports resume via `.download` Range, `400` invalid request, `500` start failure; Windows WinHTTP only |
+| `GET` | `/api/hf/progress` | public | `200` current/historical download progress for `modelId` + `filename` (`downloaded`, `totalBytes`, `progressPct`, `speedBps`, `status`, paths, `resumable`/`resumedFrom`); `404` unknown; Windows WinHTTP only |
+| `GET` | `/api/hf/downloads` | public | `200` `active`, `history`, and `orphans` (`.download` files not attached to active tasks); Windows WinHTTP only |
+| `POST` | `/api/hf/cancel` | public | `200` cancels an active download by `modelId` + `filename` and waits for its thread to stop; `404` no active download; Windows WinHTTP only |
 | `GET` | `/api/v1/cppworker/rpc-server/log` | `auth.wrap` | truthful disabled RPC server log (`enabled:false`, `state:"disabled"`, empty `lines`) |
 | `GET` | `/api/v1/cppworker/operator-load/advice` | public | `200` MoE/MTP facts, context, optional `freeVramMb`/`freeRamMb`; with a budget for a MoE model returns `estimated=true`, `recommendedOperatorLoad`, `estimatedFit`/`rpcRecommended`, budget and warnings; dense returns `estimated=true` + not-MoE reason; no budget stays descriptive; `400` missing/invalid model, `404` no metadata |
 | `POST` | `/api/v1/cppworker/operator-load/advice` | public | same as GET with optional JSON `model`/`name`, `contextSize`, `gpuLayers`, `kvCacheType`, `freeVramMb`, `freeRamMb` overrides |
@@ -213,7 +217,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `context` token-id array for continuation, `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; returns per-response `context` (prompt prefix + generated tokens); `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These sixty-eight method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These seventy-two method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1194,11 +1198,11 @@ Service semantics:
   descriptive/no-recommendation response. `operatorLoad` for MoE cache /
   nCpuMoe is accepted by load/reload; single-sequence MTP load is available
   for MTP-capable models; full memfit equivalence remains open.
-- **Transfer surfaces.** `/api/pull` and `/api/push` return explicit `501`;
-  read-only Hugging Face search/files are available via `/api/hf/search` and
-  `/api/hf/files` (Windows WinHTTP), while download/progress/cancel remain
-  unavailable. RPC devices are reported as disabled/empty via
-  `/api/v1/cppworker/rpc-devices`.
+- **Transfer surfaces.** `/api/pull` and `/api/push` return explicit `501`.
+  Hugging Face search/files/download/progress/downloads/cancel are available
+  under `/api/hf/*` (Windows WinHTTP), including `.download` resume and orphan
+  listing; cleanup/bundle-specific HF flows remain unavailable. RPC devices
+  are reported as disabled/empty via `/api/v1/cppworker/rpc-devices`.
 - **Capacity plan subset.** `/api/v1/cppworker/capacity/plan` serves a fresh
   flat native probe: model states/active query counts, free/total RAM/VRAM,
   empty disabled RPC maps and `rpc_ready:false`. `lease:true` issues a one-time
@@ -1986,7 +1990,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the sixty-eight method/path routes above exist; the Go middleware stack
+- only the seventy-two method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/load` and the other Go handlers
   are absent;

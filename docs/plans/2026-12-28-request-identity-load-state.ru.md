@@ -433,6 +433,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1240 plan reconciliation: checklist LoadOperation закрыт по R1221–R1239 (terminal/error/progress/requested/applied/applyId); canonical/alias закрыт решением — SessionManager memory-only, R1223 канонизирует входящие ID, заданных legacy-строк для миграции нет. Live-пункты и benchmark остаются открытыми.
 - R1241 batched telemetry transport: targeted `TestR1241`, полный `internal/balancer` (382 с) и `internal/api` targeted — pass; `loadedModels[].batchedSessions` доступны в балансере/кластере; R1251 добавил compact badge/tooltip в Monitor.
 - R1252 R628 closure: generated `native/adapters/*/build-*` исключены из R628-стража и structure_report; RPC-панель вынесена из settings в `gguf-detail-rpc.js` (settings 1498), layout-хелперы — из models в `gguf-model-layout-helpers.js` (models 1229); baseline не менялся. `go test -tags llama_stub ./tests -run 'TestR628|TestR506|TestR734'`, WebUI 287/287, structure_report (giant=3) — pass. Полный `./...`: `tests` pass; `artifacts` (C++ probe без Go-пакета) и флак sdworker остаются вне R628.
+- R1252 images: clean worktree `d1b50f91`, tag `r1252`; собраны balancer/webui/agent/cppworker:gpu (CUDA_ARCH=75;86;120, CUDA 12.8.0); identity-метки проверены, новые файлы/endpoint присутствуют; transfer package `dist/second-stand-r1252/`.
 - Полный `go test -tags llama_stub ./...`: пакет `tests` теперь зелёный
   (R1252); R506/R734 закрыты ранее. В полном `./...` остаются несвязанные
   `artifacts` (C++ probe без Go-пакета) и флак

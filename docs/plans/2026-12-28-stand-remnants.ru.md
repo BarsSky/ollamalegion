@@ -159,8 +159,12 @@ acceptance-шаг; агент стенд не трогает.
 - WebUI — 287/287; R628/R506/R734 targeted — pass; structure_report: giant=3
   и старый долг по длине функций.
 - Docs/IIFE/assets/i18n gates — pass.
-- Образы с R1250–R1252 ещё не пересобирались; это отдельный шаг после
-  локальной сверки.
+- Образы собраны: `balancer:r1252`, `webui:r1252`, `cppworker:gpu-r1252`,
+  `agent:r1252`; clean worktree на `d1b50f91`, CUDA_ARCH=75;86;120,
+  CUDA 12.8.0. Identity-метки проверены (commit `d1b50f91`, version `r1252`,
+  без `-dirty`); webui содержит `measurements-pool.js`/`gguf-detail-rpc.js`,
+  balancer — `/api/v1/tests/results`. Пакет для переноса:
+  `dist/second-stand-r1252/`; экспорт tar — за пользователем.
 
 - `go test -tags llama_stub ./...` после R628: `tests` должен стать зелёным;
   зафиксировать вывод.

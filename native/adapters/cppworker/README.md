@@ -45,7 +45,8 @@ the native port must eventually preserve:
   (`CPPWORKER_RPC_REQUIRE_VERSION`, `CPPWORKER_RPC_EXPECT_BUILD`,
   `CPPWORKER_RPC_NODE_HTTP_PORT`); `/api/v1/cppworker/config`, `/api/info`
   and `/api/models` expose explicit client role / configured servers /
-  disabled local `rpc-server`; remote VRAM/memfit accounting remains;
+  disabled local `rpc-server`; capacity/plan reads remote VRAM/RAM from the
+  donor device manifest, while full memfit accounting remains;
 - backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
   R1196–R1217): the worker reports evidence and does not own disabled filtering;
 - R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
@@ -1221,7 +1222,8 @@ Service semantics:
   flat native probe: model states/active query counts, free/total RAM/VRAM,
   RPC `rpc_ready`/`rpc_servers`/`rpc_excluded` populated from bounded TCP
   probes and the same donor build/proto gate used at model load (version/proto
-  rejects land in `rpc_excluded`; no remote VRAM accounting). `lease:true` issues a one-time
+  rejects land in `rpc_excluded`); admitted donors contribute remote VRAM/RAM
+  from `/api/v1/cppworker/rpc-devices` and reported device memory. `lease:true` issues a one-time
   60s `plan_id` (with `expires_at`) that load/load-with-params/reload consume
   via the `plan_id` request field; reuse/expiry/model mismatch returns `409`;
   `lease:false` issues a non-stored precheck token. It does not implement Go
@@ -1269,7 +1271,8 @@ Service semantics:
   capacity/plan `rpc_excluded`; `/api/v1/cppworker/config` reports
   `llamaBuild`/`rpcProto`/`rpcRole`/`rpcServer`, `/api/info` exposes the RPC
   client role, and `/api/models` exposes `rpc_enabled`/`rpc_servers_active`/
-  `rpc_ready`; remote VRAM/memfit accounting remains open.
+  `rpc_ready`; capacity/plan reports remote VRAM/RAM from the donor manifest;
+  full memfit accounting remains open.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
   for link/throughput probes. It does not by itself create an RPC backend; RPC
   client registration happens when a model load is configured with endpoints.

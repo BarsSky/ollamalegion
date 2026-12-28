@@ -155,6 +155,98 @@ bool probe_rpc_endpoint(const std::string&, int, int& latency_ms,
 }
 #endif
 
+struct RpcMemoryInfo {
+    std::uint64_t vram_free = 0;
+    std::uint64_t vram_total = 0;
+    std::uint64_t ram_free = 0;
+    std::uint64_t ram_total = 0;
+    int vram_devices = 0;
+    int ram_devices = 0;
+    bool known = false;
+};
+
+std::string rpc_http_host(const std::string& endpoint) {
+    const std::size_t colon = endpoint.rfind(':');
+    if (colon == std::string::npos || colon == 0) return {};
+    std::string host = endpoint.substr(0, colon);
+    if (host.size() >= 2 && host.front() == '[' && host.back() == ']') {
+        host = host.substr(1, host.size() - 2);
+    }
+    return host;
+}
+
+std::string rpc_http_port() {
+    const char* env = std::getenv("CPPWORKER_RPC_NODE_HTTP_PORT");
+    if (env == nullptr || env[0] == '\0') return "18092";
+    return env;
+}
+
+bool fetch_rpc_device_manifest(const std::string& endpoint,
+                               std::vector<std::string>& devices) {
+    const std::string host = rpc_http_host(endpoint);
+    if (host.empty()) return false;
+    ol::worker_runtime::HttpRequest request;
+    request.url = "http://" + host + ":" + rpc_http_port() +
+                  "/api/v1/cppworker/rpc-devices";
+    request.timeout = std::chrono::milliseconds(1500);
+    const ol::worker_runtime::HttpResponse response =
+        ol::worker_runtime::HttpClient::send(request);
+    if (!response.ok || response.status != 200) return false;
+    const json payload = json::parse(response.body, nullptr, false);
+    if (!payload.is_object() || !payload.contains("devices") ||
+        !payload.at("devices").is_array()) {
+        return false;
+    }
+    for (const auto& item : payload.at("devices")) {
+        if (item.is_string()) devices.push_back(item.get<std::string>());
+    }
+    return !devices.empty();
+}
+
+bool query_remote_rpc_memory(const std::string& endpoint,
+                             RpcMemoryInfo& info) {
+    std::vector<std::string> manifest;
+    if (!fetch_rpc_device_manifest(endpoint, manifest)) return false;
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    ggml_backend_load_all();
+    ggml_backend_reg_t rpc_reg = ggml_backend_reg_by_name("RPC");
+    if (rpc_reg == nullptr) return false;
+    typedef ggml_backend_reg_t (*rpc_add_server_fn)(const char*);
+    auto add_server = reinterpret_cast<rpc_add_server_fn>(
+        ggml_backend_reg_get_proc_address(rpc_reg,
+                                          "ggml_backend_rpc_add_server"));
+    if (add_server == nullptr) return false;
+    ggml_backend_reg_t server_reg = add_server(endpoint.c_str());
+    if (server_reg == nullptr) return false;
+    const std::size_t count = ggml_backend_reg_dev_count(server_reg);
+    for (std::size_t index = 0; index < count; ++index) {
+        ggml_backend_dev_t device =
+            ggml_backend_reg_dev_get(server_reg, index);
+        if (device == nullptr) continue;
+        std::size_t free_bytes = 0;
+        std::size_t total_bytes = 0;
+        ggml_backend_dev_memory(device, &free_bytes, &total_bytes);
+        const std::string kind =
+            index < manifest.size() ? manifest[index] : std::string{};
+        if (kind == "CPU") {
+            info.ram_free += free_bytes;
+            info.ram_total += total_bytes;
+            ++info.ram_devices;
+        } else if (!kind.empty()) {
+            info.vram_free += free_bytes;
+            info.vram_total += total_bytes;
+            ++info.vram_devices;
+        }
+    }
+    info.known = info.vram_devices + info.ram_devices > 0;
+    return info.known;
+#else
+    (void)endpoint;
+    (void)info;
+    return false;
+#endif
+}
+
 std::string request_header_value(const Request& request, const char* name);
 
 // Go's pkg/version.cleanStampR486 trims and treats "unknown" (any case) as
@@ -4905,6 +4997,14 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
     json rpc_excluded = json::object();
     json rpc_active = json::array();
     bool rpc_ready = false;
+    std::uint64_t remote_vram_free = 0;
+    std::uint64_t remote_vram_total = 0;
+    std::uint64_t remote_ram_free = 0;
+    std::uint64_t remote_ram_total = 0;
+    int remote_vram_nodes = 0;
+    int remote_ram_nodes = 0;
+    int remote_device_count = 0;
+    bool remote_memory_known = false;
     if (config_.engine.rpc_enabled) {
         for (const auto& endpoint : config_.engine.rpc_servers) {
             int latency_ms = 0;
@@ -4918,10 +5018,27 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
                     rpc_excluded[endpoint] = gate_reason;
                     continue;
                 }
-                rpc_servers[endpoint] = json{
+                json server_info = json{
                     {"reachable", true},
                     {"latencyMs", latency_ms},
                 };
+                RpcMemoryInfo memory;
+                if (query_remote_rpc_memory(endpoint, memory)) {
+                    remote_memory_known = true;
+                    remote_vram_free += memory.vram_free;
+                    remote_vram_total += memory.vram_total;
+                    remote_ram_free += memory.ram_free;
+                    remote_ram_total += memory.ram_total;
+                    remote_vram_nodes += memory.vram_devices;
+                    remote_ram_nodes += memory.ram_devices;
+                    remote_device_count += memory.vram_devices + memory.ram_devices;
+                    server_info["vramFreeMB"] = memory.vram_free / kMiB;
+                    server_info["vramTotalMB"] = memory.vram_total / kMiB;
+                    server_info["ramFreeMB"] = memory.ram_free / kMiB;
+                    server_info["ramTotalMB"] = memory.ram_total / kMiB;
+                    server_info["devices"] = memory.vram_devices + memory.ram_devices;
+                }
+                rpc_servers[endpoint] = std::move(server_info);
                 rpc_active.push_back(endpoint);
                 rpc_ready = true;
             } else {
@@ -4938,9 +5055,13 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         {"snapshot_seq", 0},
         {"capacity_epoch", 0},
         {"rpc_registry_stale", false},
-        {"rpc_registry_expected_devices", 0},
-        {"rpc_registry_actual_devices", 0},
-        {"device_classification", json::object()},
+        {"rpc_registry_expected_devices", remote_device_count},
+        {"rpc_registry_actual_devices", remote_device_count},
+        {"device_classification", json{
+            {"vramDevices", remote_vram_nodes},
+            {"ramDevices", remote_ram_nodes},
+            {"source", remote_memory_known ? "rpc-manifest" : "unavailable"},
+        }},
         {"rpc_ready", rpc_ready},
         {"rpc_servers", rpc_servers},
         {"rpc_excluded", rpc_excluded},
@@ -4953,18 +5074,18 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         {"ram_local_avail_mb", ram_free / kMiB},
         {"total_ram_mb", ram_total / kMiB},
         {"ram_local_total_mb", ram_total / kMiB},
-        {"vram_layout_free_mb", vram_free / kMiB},
-        {"vram_layout_total_mb", vram_total / kMiB},
+        {"vram_layout_free_mb", (vram_free + remote_vram_free) / kMiB},
+        {"vram_layout_total_mb", (vram_total + remote_vram_total) / kMiB},
         {"vram_local_free_mb", vram_free / kMiB},
         {"vram_local_total_mb", vram_total / kMiB},
-        {"vram_remote_free_mb", 0},
-        {"vram_remote_total_mb", 0},
-        {"vram_remote_nodes", 0},
-        {"ram_remote_free_mb", 0},
-        {"ram_remote_total_mb", 0},
-        {"ram_remote_nodes", 0},
-        {"ram_remote_known", false},
-        {"vram_remote_source", "disabled"},
+        {"vram_remote_free_mb", remote_vram_free / kMiB},
+        {"vram_remote_total_mb", remote_vram_total / kMiB},
+        {"vram_remote_nodes", remote_vram_nodes},
+        {"ram_remote_free_mb", remote_ram_free / kMiB},
+        {"ram_remote_total_mb", remote_ram_total / kMiB},
+        {"ram_remote_nodes", remote_ram_nodes},
+        {"ram_remote_known", remote_memory_known},
+        {"vram_remote_source", remote_memory_known ? "rpc-manifest" : "disabled"},
         {"vram_known", vram_total > 0},
         {"ram_effective_avail_mb", ram_free / kMiB},
         {"ram_usable_mb", ram_free / kMiB},
@@ -4975,7 +5096,7 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         {"ram_swap_total_mb", 0},
         {"ram_swap_free_mb", 0},
         {"ram_swap_known", false},
-        {"note", "native flat capacity probe; RPC fields are TCP reachability only, no remote VRAM/memfit accounting; lease is a one-time 60s plan token"},
+        {"note", "native flat capacity probe; RPC remote VRAM/RAM comes from the donor manifest and reported device memory, without full memfit accounting; lease is a one-time 60s plan token"},
     };
     if (lease) {
         response["expires_at"] =

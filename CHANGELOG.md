@@ -295,6 +295,7 @@
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now supports `--native-only` for standalone native checks (including the planned 13.34 run).
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Native capacity/plan now accounts remote RPC VRAM/RAM from donor `/api/v1/cppworker/rpc-devices` manifests and reported device memory, with remote node counts and layout totals (full memfit remains open).
 - Native `/api/v1/cppworker/config` now reports `llamaBuild`, `rpcProto`, `rpcRole:"client"` and `rpcServer` (disabled child); `/api/info` exposes the RPC role, and `/api/models` exposes `rpc_enabled`/`rpc_servers_active`/`rpc_ready`.
 - Native capacity/plan now applies the same donor build/proto gate as model load, so version/proto rejects appear in `rpc_excluded` and `rpc_ready` reflects admitted endpoints.
 - Native model load now checks donor `/api/v1/cppworker/config` for RPC build/proto compatibility before registering RPC servers: mismatches are excluded with `version_mismatch`/`rpc_proto_mismatch`, with `CPPWORKER_RPC_REQUIRE_VERSION`/`CPPWORKER_RPC_EXPECT_BUILD`/`CPPWORKER_RPC_NODE_HTTP_PORT` controls. Verified against the 13.34 donor (mismatch rejected, matching identity loaded).

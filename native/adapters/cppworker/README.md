@@ -138,8 +138,9 @@ Explicitly out of scope in this increment:
 - a local RPC `rpc-server` child and its log; full RPC proto negotiation/unknown-donor
   rejection and RPC `rpc_excluded` classification beyond the current gate/TCP evidence;
   CUDA/Vulkan are opt-in backends; the cgo/C ABI bridge is not used;
-- `authMiddleware` admin/debug/config-update/config-reload/thermal routes and
-  other admin surfaces;
+- `config/update` is a small subset (MTP gate + reasoning budget/message) that
+  mutates process environment for future loads/generations; `config/reload` and
+  the remaining admin/debug/thermal surfaces are absent;
 - access-log/error-response middleware and other admin/debug surfaces (CORS,
   OPTIONS preflight and handler-exception recovery are implemented in the
   common worker runtime);
@@ -163,7 +164,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/version` | public | `200` bridge version + build identity JSON |
 | `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
 | `GET` | `/api/gpu` | public | `200` `gpuCount` + `devices` from ggml GPU/IGPU backends (`index`, `name`, `description`, `type`, `vramTotalMB`, `vramFreeMB`); CPU build returns `gpuCount:0`; this is backend device telemetry, not NVML |
-| `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets, no update/reload |
+| `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets |
+| `PUT` | `/api/v1/cppworker/config/update` | `auth.wrap` | `200` native config-update subset: `enableMTP`, `reasoningTokenBudget`, `reasoningBudgetMessage`; unsupported keys returned in `validation_errors`; no reload |
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
 | `GET` | `/api/v1/cppworker/flags` | `auth.wrap` | `200` R1218 diagnostics snapshot: filtered/redacted `env` + `env_count`, `version`/`build_identity_digest`, `effective` native config + operator gates + `env_effective`, and per-model runtime facts; authMiddleware-like token required |
 | `GET` | `/api/tags` | public | `200` catalog models with `name`/`model`/`loaded`/`state`/`default`/`size`/`digest`/`modified_at` and GGUF `details` (`format`, `family`/`families` when known, `parameter_size`, `quantization_level`); `digest` is SHA-256 over path+name+size (not model bytes) |
@@ -231,7 +233,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `context` token-id array for continuation, `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; returns per-response `context` (prompt prefix + generated tokens); `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These seventy-seven method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These seventy-eight method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -2041,7 +2043,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the seventy-seven method/path routes above exist; the Go middleware stack
+- only the seventy-eight method/path routes above exist; the Go middleware stack
   (access logging, error-response wrapping) remains incomplete; CORS, request
   IDs and handler-exception recovery are implemented in the common runtime,
   `/load` and the other Go handlers

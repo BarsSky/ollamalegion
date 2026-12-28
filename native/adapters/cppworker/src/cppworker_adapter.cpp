@@ -2400,6 +2400,14 @@ void merge_operator_load_options(EngineOperatorLoadOptions& target,
     if (override.mtp_max_draft) target.mtp_max_draft = override.mtp_max_draft;
 }
 
+bool set_process_env_value(const char* name, const std::string& value) {
+#if defined(_WIN32)
+    return _putenv_s(name, value.c_str()) == 0;
+#else
+    return setenv(name, value.c_str(), 1) == 0;
+#endif
+}
+
 std::string request_header_value(const Request& request, const char* name) {
     const auto it = request.find(name);
     if (it == request.end()) return {};
@@ -4471,6 +4479,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                [this](const Request& request) {
                    return handle_runtime_config_loaded(request);
                });
+    router.add(http::verb::put, "/api/v1/cppworker/config/update",
+               auth.wrap([this](const Request& request) {
+                   return handle_runtime_config_update(request);
+               }));
     router.get("/api/v1/cppworker/flags",
                auth.wrap([this](const Request& request) {
                    return handle_flags(request);
@@ -8592,6 +8604,77 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
     });
 }
 
+Response CppWorkerAdapter::handle_runtime_config_update(
+    const Request& request) const {
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    json applied = json::array();
+    json validation_errors = json::array();
+    for (auto it = body.begin(); it != body.end(); ++it) {
+        const std::string key = it.key();
+        const json& value = it.value();
+        if (key == "enableMTP") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back("enableMTP: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_ENABLE_MTP",
+                                       value.get<bool>() ? "1" : "0")) {
+                validation_errors.push_back("enableMTP: cannot update environment");
+                continue;
+            }
+            applied.push_back("enableMTP");
+        } else if (key == "reasoningTokenBudget") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 0 ||
+                value.get<std::int64_t>() > 2147483647LL) {
+                validation_errors.push_back(
+                    "reasoningTokenBudget: expected non-negative 32-bit integer");
+                continue;
+            }
+            if (!set_process_env_value(
+                    "CPPWORKER_REASONING_TOKEN_BUDGET",
+                    std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back(
+                    "reasoningTokenBudget: cannot update environment");
+                continue;
+            }
+            applied.push_back("reasoningTokenBudget");
+        } else if (key == "reasoningBudgetMessage") {
+            if (value.is_null()) continue;
+            if (!value.is_string()) {
+                validation_errors.push_back(
+                    "reasoningBudgetMessage: expected string");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_REASONING_BUDGET_MESSAGE",
+                                       value.get<std::string>())) {
+                validation_errors.push_back(
+                    "reasoningBudgetMessage: cannot update environment");
+                continue;
+            }
+            applied.push_back("reasoningBudgetMessage");
+        } else {
+            validation_errors.push_back(
+                key + ": not supported by the native config update subset");
+        }
+    }
+    json response = {
+        {"status", "updated"},
+        {"applied", applied},
+        {"reload_started", json::array()},
+        {"reload_failed", json::array()},
+    };
+    if (!validation_errors.empty()) {
+        response["validation_errors"] = validation_errors;
+    }
+    return ok_json(response);
+}
+
 Response CppWorkerAdapter::handle_runtime_config_loaded(
     const Request&) const {
     Response unavailable;
@@ -8922,6 +9005,9 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_ENABLE_MOE_CACHE",
                             "CPPWORKER_ENABLE_N_CPU_MOE",
                             "CPPWORKER_ENABLE_MTP",
+                            "CPPWORKER_REASONING_TOKEN_BUDGET",
+                            "CPPWORKER_REASONING_BUDGET",
+                            "CPPWORKER_REASONING_BUDGET_MESSAGE",
                             "CPPWORKER_HF_ENDPOINT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;

@@ -699,7 +699,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW 4/4 also remained green.
 - [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
   updated from the outdated "no full lifecycle/profiles" wording to the current
-  77-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  78-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
   remaining parallel MTP/RPC/slots/import/HF bundle/advanced and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).
@@ -1168,6 +1168,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: `PUT /api/v1/cppworker/config/update` subset: `enableMTP`,
+  `reasoningTokenBudget`, `reasoningBudgetMessage`; 200 applied/validation_errors,
+  env mutation for future loads/generation; остальные ключи отклоняются в
+  validation_errors; config/reload остаётся отсутствующим.
 - 2026-12-29: latest Vulkan повторно проверен на 13.34 после RPC cache/MTP
   guard: Vulkan0 RTX 5060, `parity_smoke --native-only --with-tools` PASSED,
   временные файлы удалены.

@@ -1,5 +1,7 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- `r1134` `75;86;120` images are built; parity smoke native vs
+  `cppworker:gpu-r1134` (including tools/streaming) passed.
 - Native handoff now records Docker restoration and the running `r1134`
   `75;86;120` build instead of claiming the build is blocked.
 - Docker build context now excludes `native/**/build/` and `native/**/build-*`

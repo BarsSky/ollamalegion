@@ -2441,6 +2441,20 @@ bool native_mtp_feature_enabled() {
     return value == "1" || value == "true";
 }
 
+bool native_tools_thinking_echo(bool client_echo) {
+    const char* raw = std::getenv("CPPWORKER_TOOLS_THINKING");
+    if (raw == nullptr) return client_echo;
+    const std::string mode = lower_trim(raw);
+    if (mode.empty() || mode == "auto") return client_echo;
+    if (mode == "on" || mode == "1" || mode == "true" || mode == "yes") {
+        return true;
+    }
+    if (mode == "off" || mode == "0" || mode == "false" || mode == "no") {
+        return false;
+    }
+    return client_echo;
+}
+
 bool native_env_flag_default_true(const char* name) {
     const char* env = std::getenv(name);
     if (env == nullptr) return true;
@@ -8693,6 +8707,24 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("enableNCPUMoe");
+        } else if (key == "toolsThinking") {
+            if (value.is_null()) continue;
+            if (!value.is_string()) {
+                validation_errors.push_back("toolsThinking: expected string");
+                continue;
+            }
+            const std::string mode = lower_trim(value.get<std::string>());
+            if (mode != "auto" && mode != "on" && mode != "off") {
+                validation_errors.push_back(
+                    "toolsThinking: expected auto, on or off");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_TOOLS_THINKING", mode)) {
+                validation_errors.push_back(
+                    "toolsThinking: cannot update environment");
+                continue;
+            }
+            applied.push_back("toolsThinking");
         } else if (key == "reasoningBudgetMessage") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -11100,6 +11132,9 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
             include_reasoning = *loaded.enable_reasoning;
         }
     }
+    if (!tools.empty()) {
+        include_reasoning = native_tools_thinking_echo(include_reasoning);
+    }
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
@@ -11338,6 +11373,9 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
                 include_reasoning = *loaded.enable_reasoning;
             }
         }
+    }
+    if (!tools.empty()) {
+        include_reasoning = native_tools_thinking_echo(include_reasoning);
     }
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =

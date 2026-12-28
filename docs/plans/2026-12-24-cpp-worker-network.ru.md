@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Final local sweep (round 151): MinGW 4/4, worker-runtime 11/11,
+  MSVC engine/routes/async 3/3 ×3, CUDA 8/8, Vulkan 8/8, docs gates green;
+  untracked/modified files from other sessions were left unstaged.
 - [x] README export/HEAD sync: model-export bullet and routing note no longer
   claim HEAD/Content-Length are absent; HEAD is documented only for export and
   export-manifest routes.

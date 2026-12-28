@@ -658,6 +658,7 @@ void test_config_reload() {
         std::ofstream output(env_file, std::ios::binary | std::ios::trunc);
         output << "\xEF\xBB\xBF" "CPPWORKER_MAX_N_CTX=128\n";
         output << "CPPWORKER_TOOLS_THINKING=off\n";
+        output << "CPPWORKER_RPC_REQUIRE_VERSION=1\n";
     }
     CppWorkerConfig config;
     config.api_token = kTestToken;
@@ -671,22 +672,26 @@ void test_config_reload() {
     check(response.result() == http::status::ok,
           "POST config/reload must return 200");
     const json body = parse_json(response, "POST config/reload");
-    check(body.at("applied").size() == 2,
-          "config/reload must apply both supported env keys (BOM-safe)");
+    check(body.at("applied").size() == 3,
+          "config/reload must apply all supported env keys (BOM-safe)");
     const json flags = parse_json(
         router.handle(authenticated_request(http::verb::get,
                                             "/api/v1/cppworker/flags")),
         "flags after config/reload");
     check(flags.at("effective").at("max_n_ctx") == 128 &&
               flags.at("effective").at("env_effective").at(
-                  "CPPWORKER_TOOLS_THINKING") == "off",
-          "config/reload must update effective runtime gates");
+                  "CPPWORKER_TOOLS_THINKING") == "off" &&
+              flags.at("effective").at("env_effective").at(
+                  "CPPWORKER_RPC_REQUIRE_VERSION") == "1",
+          "config/reload must update effective runtime/RPC gates");
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_MAX_N_CTX", "");
     _putenv_s("CPPWORKER_TOOLS_THINKING", "");
+    _putenv_s("CPPWORKER_RPC_REQUIRE_VERSION", "");
 #else
     unsetenv("CPPWORKER_MAX_N_CTX");
     unsetenv("CPPWORKER_TOOLS_THINKING");
+    unsetenv("CPPWORKER_RPC_REQUIRE_VERSION");
 #endif
     std::error_code remove_error;
     std::filesystem::remove(env_file, remove_error);

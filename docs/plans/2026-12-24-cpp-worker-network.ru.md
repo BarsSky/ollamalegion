@@ -1185,6 +1185,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: config/reload также REASONING_BUDGET и HF_ENDPOINT — live applied.
 - 2026-12-29: config/reload RPC gate keys REQUIRE_VERSION/EXPECT_BUILD/
   NODE_HTTP_PORT; live applied/env_effective подтверждены.
+- 2026-12-29: adapter-тест config/reload расширен RPC_REQUIRE_VERSION — passed.
 - 2026-12-29: adapter-тест config/reload (BOM env-file, MAX_N_CTX/toolsThinking) — passed.
 - 2026-12-29: handoff-снимок в native README: CPU/CUDA/Vulkan 8/8, r1252 parity,
   13.34 CPU/Vulkan smoke, RPC D-drive layout, slotPlan/MTP/HF/config subset;

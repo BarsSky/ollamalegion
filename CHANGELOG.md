@@ -1,3 +1,10 @@
+## [Unreleased — R1239: failed load removes local loading row, 2026-12-28]
+
+- `markLoadFailed` now removes the model's local `loadingModels` entry instead
+  of keeping a terminal `state=error` row. The failure remains in the toast,
+  log, and server-side operation history; the loaded pane can no longer look
+  stuck after a rejected load.
+
 ## [Unreleased — R1238: dirty build marker, 2026-12-28]
 
 - `scripts/build-identity.ps1` appends `-dirty` to the short build commit when

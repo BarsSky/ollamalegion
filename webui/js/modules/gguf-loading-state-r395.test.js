@@ -127,16 +127,16 @@ async function main() {
     assert.ok(M.state._loadWatchR395 && Object.keys(M.state._loadWatchR395).length > 0,
         'после 202 обязано быть включено наблюдение за завершением загрузки');
 
-    // --- 6. Настоящая ошибка остаётся ошибкой ----------------------------
+    // --- 6. Настоящая ошибка снимает loading-строку ----------------------
+    // R1239: ошибка уходит в toast/log и серверную историю операций, но не
+    // остаётся в loadingModels — иначе loaded-панель выглядит зависшей.
     global.GgufApi.manageModel = function () {
         return Promise.resolve({ success: false, error: 'auto-load failed: no such file' });
     };
     M.loadOnSelectedBackend({ name: 'BrokenModel.gguf' });
     await tick();
     const broken = records().filter(function (r) { return r.name === 'BrokenModel.gguf'; });
-    assert.strictEqual(broken.length, 1, 'запись об ошибке нужна оператору');
-    assert.strictEqual(broken[0].state, 'error', 'настоящая ошибка обязана остаться error');
-    assert.ok(broken[0].finishedAt, 'момент ошибки должен быть зафиксирован');
+    assert.strictEqual(broken.length, 0, 'ошибка не должна оставаться строкой загрузки');
     assert.strictEqual(lastToast().kind, 'error', 'ошибка обязана быть error-тостом');
 
     // --- 6b. R1222: ошибка снимает фоновый watcher 202-загрузки -----------
@@ -156,11 +156,11 @@ async function main() {
     M.pruneLoadingModels(BACKEND, [{ name: 'SlowModel' }]);
     const slowLeft = records().filter(function (r) { return r.name === 'SlowModel.gguf'; });
     assert.strictEqual(slowLeft.length, 0, 'запись догруженной модели должна быть снята серверным фактом');
-    // R1218: a terminal failed entry is also removed on a server refresh; it is
-    // not allowed to live forever in the loaded pane.
+    // R1239: failed load was already removed; the server refresh still must
+    // not recreate a local loading row for it.
     const brokenLeft = records().filter(function (r) { return r.name === 'BrokenModel.gguf'; });
     assert.strictEqual(brokenLeft.length, 0,
-        'терминальная ошибка должна удаляться при серверном refresh: ' + JSON.stringify(brokenLeft));
+        'ошибка не должна возвращаться после серверного refresh: ' + JSON.stringify(brokenLeft));
     const watchKeys = Object.keys(M.state._loadWatchR395 || {});
     assert.strictEqual(watchKeys.length, 1, 'ожидался один активный наблюдатель');
     const pendingTimer = M.state._loadWatchR395[watchKeys[0]];

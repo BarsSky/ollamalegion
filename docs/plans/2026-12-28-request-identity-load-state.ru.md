@@ -221,11 +221,12 @@ reasoning-сессии. Включение MTP без изменения reasoni
       (state + статусы backends), а живой progress по-прежнему доступен по
       `applyId` через apply/progress endpoint; live-замеры остаются
       открытыми.
-- [ ] `markLoadFailed` больше не оставляет запись в `loadingModels`;
+- [x] `markLoadFailed` больше не оставляет запись в `loadingModels`;
       ошибка идёт в LoadOperation/лог/тост; `refreshBackends` не создаёт
       естественную «вечную загрузку». R1222: watcher 202-загрузки снимается
-      сразу при ошибке, а terminal error больше не считается pending; сама
-      error-строка остаётся до серверного refresh.
+      сразу при ошибке. R1239: `markLoadFailed` удаляет и саму локальную
+      loading-строку; ошибка остаётся в toast/log и серверной истории
+      операций, а не в loaded-панели.
 - [x] WebUI: cppworker `state="failed"` нормализуется в terminal error;
       ошибка не рисуется спиннером и удаляется на серверном refresh
       (тест `gguf-load-progress-failed-r1218` + R395 prune).
@@ -417,6 +418,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles`, `TestR1144`/`TestR1175`/`TestR1174` и полный `internal/cppbackend` (52 с) — pass. R628 (native/WebUI giants) остаётся предсуществующим.
 - R1237 bridge parity: `TestR734_BridgeTestSourcesCoverBridgeSources`, `TestR734_BridgeIncludeDirsParity`, `TestR734_BridgeTestsCompileEveryCsrc` — pass; `mtp_helper.cpp` добавлен в compile-only цель тестов.
 - R1238 dirty marker: временный git-репозиторий дал clean `ba3e7fd` (`GitDirty=False`) и dirty `ba3e7fd-dirty` (`GitDirty=True`); `check-image-tags.ps1` parser syntax — pass; docs gates — pass. Полная проверка образа не запускалась.
+- R1239 load-failure cleanup: `gguf-loading-state-r395.test.js` и полный WebUI suite (285/285) — pass; `markLoadFailed` удаляет локальную loading-строку, watcher снят, ошибка остаётся в toast/log/серверной истории.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы

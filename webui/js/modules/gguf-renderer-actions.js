@@ -528,18 +528,18 @@
     M.markLoadFailed = function(backendId, name, errMsg) {
         const state = M.state;
         if (state.loadingModels && state.loadingModels[backendId]) {
-            // R395: сравнение каноническое (без пути/расширения/регистра) — иначе
-            // запись, созданная по имени файла, не находилась по имени без .gguf,
-            // и строка «Загрузка… Ns» продолжала тикать уже после ошибки.
+            // R1239: a failed load is not a pending load. Remove the local
+            // loading row immediately; the error goes to toast/log and the
+            // server-side operation history (R1221/R1230/R1233). Keeping an
+            // error row in loadingModels made the loaded pane look stuck.
             const want = normModelNameL395(name);
-            const item = state.loadingModels[backendId].find(function (lm) {
+            const arr = state.loadingModels[backendId];
+            const idx = arr.findIndex(function (lm) {
                 return normModelNameL395(lm && lm.name) === want;
             });
-            if (item) {
-                item.state = 'error';
-                // R395: фиксируем момент неудачи — по нему рендер больше не
-                // показывает растущий счётчик «прошло N s» у ошибки.
-                item.finishedAt = new Date().toISOString();
+            if (idx >= 0) {
+                arr.splice(idx, 1);
+                if (arr.length === 0) delete state.loadingModels[backendId];
             }
         }
         // R1222: cancel the 202-completion watcher for this model. Without this

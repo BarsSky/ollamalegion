@@ -262,6 +262,8 @@ reasoning-сессии. Включение MTP без изменения reasoni
       prefill/decode before changing slotPlan.
 - [ ] Benchmark: two independent 80k Cline, one 12k OpenWebUI; latency/
       tokens/s; verify no cross-response and correct slot assignment.
+      Owner: пользователь — второй стенд недоступен со стороны агента;
+      прогон выполняется пользователем отдельно.
 
 ### P6 — Versioning and docs
 
@@ -282,7 +284,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
       `docs/plans/README.ru.md` не трогал: файл содержит чужие
       незакоммиченные правки; план виден по имени файла и в CHANGELOG.
 - [ ] Full suite + docs gates + live check; record archive references
-      and log lines.
+      and log lines. Live/benchmark на втором стенде — owner: пользователь
+      (стенд недоступен агенту); локальные unit/structural/docs-ворота
+      остаются на агенте.
 
 ## 4. Verification gates
 
@@ -443,6 +447,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
 
 ## 8. Assumptions / constraints
 
+- Live-проверка и benchmark на втором стенде выполняются пользователем:
+  со стороны агента стенд недоступен. Это внешний acceptance-шаг, а не
+  блокер для локальной реализации; результаты/логи добавляются после прогона.
 - Ядро не определяет клиента по тексту/имени проекта (AGENTS P-1/P-2).
   Уникальный `X-Client-ID` должен приходить от адаптера/клиента или
   локального прокси; без него conversation fallback остаётся best-effort.

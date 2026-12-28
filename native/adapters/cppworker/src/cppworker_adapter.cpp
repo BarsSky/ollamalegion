@@ -3741,7 +3741,7 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     });
     router.post("/api/models/refresh", [this](const Request& request) {
         if (engine_service_) {
-            engine_service_->refresh_aliases();
+            engine_service_->refresh_models_from_dir();
         }
         return handle_models_files(request);
     });

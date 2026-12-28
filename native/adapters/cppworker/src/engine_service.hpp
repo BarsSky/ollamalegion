@@ -309,6 +309,9 @@ public:
     // Rescan sidecar aliases and append newly discovered ones. Returns the
     // number of aliases added; existing entries and the loaded model are kept.
     std::size_t refresh_aliases();
+    // Rescan models_dir for new single/split GGUF files and add them to the
+    // live catalog without removing or reloading existing models.
+    std::size_t refresh_models_from_dir();
     // R1118 local import: register/update one imported model file in the live
     // catalog without disturbing the loaded model. No disk scan is implied.
     bool add_model_file(const std::string& name, const std::string& path);

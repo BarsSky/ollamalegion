@@ -195,7 +195,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/metrics` | public | `200` Prometheus text exposition: totals, active counts, model labels, request count/tokens/cancelled, duration quantiles/sum/count |
 | `GET` | `/api/v1/cppworker/metrics` | public | same documented native identity/engine subset as `/api/info` |
 | `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
-| `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files` (no static catalog mutation) |
+| `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files`; discovers new single/split GGUFs into the live catalog and prunes/refreshes alias sidecars |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); with `cancel_load:true`, `model`, and no cancelled generation returns `by:"load"` plus `status:"cancel_requested|no_active_load"`; `404` unknown `request_id`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied` by default; `?wait=false` returns `202` + `progressUrl`; accepts `plan_id`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`numa`/`enableReasoning`/`kvCacheType`/`splitMode`/`tensorSplit`); `force=true` cancels the model's generations, waits up to 5s for the admin gate, then unloads/loads and returns `force`/`cancelled`; `501` other fields; `400`/`404`/`409`/`503` errors |
@@ -1301,7 +1301,8 @@ Service semantics:
   `models_dir` and returns sorted `.gguf` entries (`name`, `size`, `sizeBytes`,
   `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;
   entries include GGUF metadata and split grouping. `POST /api/models/refresh`
-  additionally rescans alias sidecars. Local GGUF import is implemented via
+  rescans `models_dir` for new single/split GGUF models and alias sidecars
+  without removing or reloading existing entries. Local GGUF import is implemented via
   `POST /api/models/import`; Hugging Face downloads remain unimplemented;
   export is implemented (`/api/models/export/manifest`, `/api/models/export`);
   configured GGUF deletion covers unloaded managed single-file

@@ -258,6 +258,8 @@
   event ring in addition to the JSON artifacts.
 - Native debug bundle now also carries `identity.json`, `gpu.json`,
   `rpc-server-log.json` and `config.json` alongside the existing files.
+- Native `POST /api/models/refresh` now scans `models_dir` for new single/split
+  GGUF files and adds them to the live catalog; route test covers a copied model.
 - Native `/api/generate` now returns a real token `context` and accepts it
   for follow-up continuation without duplicating BOS.
 - Native `/api/models/import` now accepts local GGUF uploads with filename,

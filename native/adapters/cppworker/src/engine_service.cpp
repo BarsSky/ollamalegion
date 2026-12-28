@@ -32,6 +32,40 @@ struct ScopeGuard {
     }
 };
 
+bool parse_split_gguf_filename(const std::string& filename,
+                               std::string& base, int& part, int& total) {
+    std::string lower = filename;
+    for (char& c : lower) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (lower.size() < 5 || lower.substr(lower.size() - 5) != ".gguf") {
+        return false;
+    }
+    const std::string stem = filename.substr(0, filename.size() - 5);
+    const std::string marker = "-of-";
+    const std::size_t pos = stem.rfind(marker);
+    if (pos == std::string::npos || pos < 6 ||
+        stem.size() != pos + marker.size() + 5 || stem[pos - 6] != '-') {
+        return false;
+    }
+    const std::string part_text = stem.substr(pos - 5, 5);
+    const std::string total_text = stem.substr(pos + marker.size(), 5);
+    for (const char c : part_text) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+    }
+    for (const char c : total_text) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+    }
+    part = std::stoi(part_text);
+    total = std::stoi(total_text);
+    if (part < 1 || total < 2 || part > total) return false;
+    base = stem.substr(0, pos - 6);
+    if (base.size() < 5 || base.substr(base.size() - 5) != ".gguf") {
+        base += ".gguf";
+    }
+    return true;
+}
+
 bool has_model_deletion_marker(const std::string& models_dir,
                                const std::string& name) {
     if (models_dir.empty() || name.empty()) return false;
@@ -389,6 +423,57 @@ EngineService::EngineService(CppWorkerEngineConfig config)
     impl_->available = true;
     impl_->version = llama_engine_version();
 #endif
+}
+
+std::size_t EngineService::refresh_models_from_dir() {
+    if (impl_->config.models_dir.empty()) return 0;
+    std::error_code error;
+    std::filesystem::directory_iterator iterator(impl_->config.models_dir,
+                                                 error);
+    if (error) return 0;
+    std::map<std::string, std::string> found;
+    for (const auto& entry : iterator) {
+        std::error_code entry_error;
+        if (!entry.is_regular_file(entry_error) || entry_error) continue;
+        const std::string filename = entry.path().filename().string();
+        std::string base;
+        int part = 0;
+        int total = 0;
+        std::string model_name;
+        if (parse_split_gguf_filename(filename, base, part, total)) {
+            if (part != 1) continue;
+            model_name = base;
+        } else {
+            model_name = filename;
+        }
+        if (model_name.size() >= 5 &&
+            model_name.substr(model_name.size() - 5) == ".gguf") {
+            model_name.resize(model_name.size() - 5);
+        }
+        if (model_name.empty() ||
+            has_model_deletion_marker(impl_->config.models_dir, model_name)) {
+            continue;
+        }
+        found.emplace(model_name, entry.path().string());
+    }
+    std::size_t added = 0;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        for (const auto& [name, path] : found) {
+            bool present = false;
+            for (const auto& model : impl_->models) {
+                if (model.name == name || model.path == path) {
+                    present = true;
+                    break;
+                }
+            }
+            if (present) continue;
+            impl_->models.push_back(CppWorkerModelSpec{name, path});
+            ++added;
+        }
+    }
+    refresh_aliases();
+    return added;
 }
 
 bool EngineService::add_model_file(const std::string& name,

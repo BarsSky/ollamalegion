@@ -2373,6 +2373,40 @@ void test_model_alias(const std::string& model_path) {
     std::filesystem::remove_all(temp_dir, error);
 }
 
+void test_model_refresh_scan(const std::string& model_path,
+                             const std::string& eos_path) {
+    const auto temp_dir =
+        std::filesystem::temp_directory_path() / "ol-cppworker-refresh-test";
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(temp_dir, cleanup_error);
+    std::filesystem::create_directories(temp_dir);
+    std::filesystem::copy_file(model_path, temp_dir / "extra.gguf",
+                               std::filesystem::copy_options::overwrite_existing,
+                               cleanup_error);
+    check(!cleanup_error, "refresh test must copy the tiny model");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.models_dir = temp_dir.string();
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    adapter.start();
+    Response response = call(router, http::verb::post, "/api/models/refresh");
+    expect_status(response, http::status::ok, "POST /api/models/refresh");
+    response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "GET /api/tags after refresh");
+    const json tags = parse_json(response, "GET /api/tags after refresh");
+    bool found_extra = false;
+    for (const auto& model : tags.at("models")) {
+        if (model.at("name") == "extra" && model.at("loaded") == false) {
+            found_extra = true;
+        }
+    }
+    check(found_extra,
+          "models_dir refresh must add a new GGUF to the live catalog");
+    adapter.stop();
+    std::filesystem::remove_all(temp_dir, cleanup_error);
+}
+
 void test_generate_context(const std::string& model_path,
                            const std::string& eos_path) {
     const CppWorkerConfig config = engine_config(model_path, eos_path);
@@ -2442,6 +2476,7 @@ int main(int argc, char** argv) {
     test_profile_ignore_defaults(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);
     test_load_progress_failure(model_path, eos_path);
+    test_model_refresh_scan(model_path, eos_path);
     test_generate_context(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;

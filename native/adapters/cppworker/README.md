@@ -26,6 +26,25 @@ model catalog (`--model`/`--models-dir`), default model and engine options; no
 implicit host/GPU/model defaults. The default build exposes health/version and
 503 engine routes; an engine-enabled build exposes Stage 2b `/api/generate`.
 
+## Verified native snapshot (2026-12-29)
+
+- MSVC builds: CPU/CUDA/Vulkan each **8/8** CTest; MinGW **4/4**.
+- Native-vs-Go contract smoke against temporary `cppworker:gpu-r1252` with Qwen3-4B and
+  `--with-tools` (tools+reasoning, non-stream and streaming): **PASSED**.
+- Native GPU smoke on node 13.34: CPU and Vulkan builds ran against the node's existing
+  Qwen3 model (`Vulkan0` RTX 5060); full native-only smoke (tools+reasoning/streaming):
+  **PASSED**. Temporary files were removed.
+- RPC client layout: current-host D-drive Qwen3 + donor `192.168.13.34:50052`;
+  `RPC0/RPC1` recorded in the layout; CPU and CUDA/Vulkan generations ran. Build/proto
+  gate, capacity `rpc_excluded`, remote VRAM/RAM from the donor manifest, role
+  reporting and link-speed benchmark are implemented.
+- Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
+  runtime config update/reload subset are implemented.
+
+Still open before the Go worker can be retired: multi-slot scheduler/classes and
+parallel MTP/per-seq rollback, a native local `rpc-server` child/log, full memfit,
+P-9 buffered/auto-stream and full R1124/R1126 parser parity, and the final canary.
+
 ## Latest Go-worker parity baseline (2026-12-27)
 
 The Go worker remains the reference and fallback. The latest parity review is

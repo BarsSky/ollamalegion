@@ -233,6 +233,8 @@ struct EngineGenerateRequest {
     // `/api/generate` system/raw controls; raw bypasses template and system.
     std::string generate_system;
     bool generate_raw = false;
+    // OpenAI `/v1/completions` echo: include the raw prompt in the text.
+    bool echo = false;
     // Optional Ollama context continuation tokens from a previous generate
     // response. The prefix is evaluated before the newly tokenized prompt.
     std::vector<std::int32_t> context_tokens;

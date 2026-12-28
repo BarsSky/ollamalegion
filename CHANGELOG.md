@@ -264,6 +264,8 @@
   GGUF files and adds them to the live catalog; route test covers a copied model.
 - Native generation now reuses a common resident KV prompt prefix across
   requests when the model memory supports partial removal.
+- Native OpenAI `/v1/completions` now supports the `echo` request flag in
+  non-stream and SSE responses (raw prompt is prepended before generated text).
 - Native `/api/generate` now returns a real token `context` and accepts it
   for follow-up continuation without duplicating BOS.
 - Native import tests now cover size-mismatch temp cleanup, SHA-256 mismatch

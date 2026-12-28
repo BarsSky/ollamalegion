@@ -1278,9 +1278,21 @@ void test_available_engine(const std::string& model_path,
     response = post_json(router, "/v1/completions",
                          json{{"model", "tiny"},
                               {"prompt", "a"},
-                              {"echo", true}});
-    expect_status(response, http::status::not_implemented,
-                  "POST /v1/completions echo must be explicit");
+                              {"echo", true},
+                              {"max_tokens", 2}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/completions echo");
+    const std::string echoed =
+        parse_json(response, "POST /v1/completions echo")
+            .at("choices").at(0).at("text").get<std::string>();
+    check(echoed.size() > 1 && echoed.front() == 'a',
+          "/v1/completions echo must prepend the prompt to generated text");
+    response = post_json(router, "/v1/completions",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"echo", "yes"}});
+    expect_status(response, http::status::bad_request,
+                  "POST /v1/completions invalid echo");
 
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},

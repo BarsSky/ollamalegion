@@ -3075,6 +3075,9 @@ void stream_openai_completions_response(EngineService& engine_service,
         });
     };
     try {
+        if (request.echo && !request.prompt.empty()) {
+            emit("", request.prompt);
+        }
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
                 if (sink.closed()) {
@@ -9822,13 +9825,21 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("echo") || unsupported("logprobs") ||
-        unsupported("best_of") || unsupported("suffix")) {
+    if (unsupported("logprobs") || unsupported("best_of") ||
+        unsupported("suffix")) {
         return openai_error_response(
             http::status::not_implemented,
-            "echo/logprobs/best_of/suffix are not implemented by the "
+            "logprobs/best_of/suffix are not implemented by the "
             "native OpenAI completions surface yet",
             "not_implemented");
+    }
+    bool echo = false;
+    if (body.contains("echo") && !body.at("echo").is_null()) {
+        if (!body.at("echo").is_boolean()) {
+            return openai_error_response(
+                http::status::bad_request, "'echo' must be a boolean");
+        }
+        echo = body.at("echo").get<bool>();
     }
     std::string response_schema;
     if (!read_openai_response_schema(body, response_schema, error)) {
@@ -9946,6 +9957,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.dry_penalty_last_n = penalties.dry_penalty_last_n;
     engine_request.dry_sequence_breakers = penalties.dry_sequence_breakers;
     engine_request.response_kind = EngineResponseKind::openai_completions;
+    engine_request.echo = echo;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -10032,7 +10044,8 @@ Response CppWorkerAdapter::make_openai_completions_response(
         {"created", unix_seconds_now()},
         {"model", result.model},
         {"choices", json::array({json{
-            {"text", parsed.content},
+            {"text", request.echo ? request.prompt + parsed.content
+                                   : parsed.content},
             {"index", 0},
             {"finish_reason", openai_finish_reason(result.done_reason)}}})},
         {"usage", json{{"prompt_tokens", prompt_tokens},

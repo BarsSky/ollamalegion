@@ -1087,6 +1087,26 @@ void test_export_endpoints(const std::string& model_path,
                      "", head_ims_headers, 5000));
     check(head_ims.status == 304 && head_ims.body.empty(),
           "HEAD export If-Modified-Since must return 304");
+    Headers head_range_headers = bearer_headers();
+    head_range_headers.emplace_back("Range", "bytes=0-3");
+    HttpResponse head_range = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_range_headers, 5000));
+    check(head_range.status == 206 && head_range.body.empty() &&
+              header_value(head_range, "Content-Length") == "4" &&
+              header_value(head_range, "Content-Range") ==
+                  "bytes 0-3/" + std::to_string(expected.size()),
+          "HEAD Range must return 206 headers without a body");
+    Headers head_bad_range_headers = bearer_headers();
+    head_bad_range_headers.emplace_back(
+        "Range", "bytes=" + std::to_string(expected.size()) + "-");
+    HttpResponse head_bad_range = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_bad_range_headers, 5000));
+    check(head_bad_range.status == 416 && head_bad_range.body.empty() &&
+              header_value(head_bad_range, "Content-Range") ==
+                  "bytes */" + std::to_string(expected.size()),
+          "HEAD unsatisfiable Range must return 416 headers without a body");
     HttpResponse head_unauthorized = HttpClient::send(
         make_request(http::verb::head, port,
                      "/api/models/export?name=tiny", "", {}, 5000));

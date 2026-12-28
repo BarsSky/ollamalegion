@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] HEAD Range: `HEAD /api/models/export` supports single Range (206 with
+  Content-Range/Content-Length, 416 with bytes */size), honors If-Range, and
+  ignores If-Modified-Since when Range is present; async test covers 206/416.
 - [x] HEAD conditionals: `HEAD /api/models/export` evaluates If-None-Match
   (weak/list/`*`) and If-Modified-Since as `304`; async test covers both.
   Range is still ignored on HEAD.

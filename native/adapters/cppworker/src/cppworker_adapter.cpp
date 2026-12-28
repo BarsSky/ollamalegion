@@ -4810,8 +4810,9 @@ Response CppWorkerAdapter::handle_export_head(
                      true)) {
         return not_modified();
     }
+    const auto range_header = request["Range"];
     const auto if_modified = request["If-Modified-Since"];
-    if (if_none_match.empty() && !if_modified.empty()) {
+    if (if_none_match.empty() && range_header.empty() && !if_modified.empty()) {
         std::time_t since = 0;
         if (parse_http_date_value(
                 std::string(if_modified.begin(), if_modified.end()), since) &&
@@ -4819,7 +4820,91 @@ Response CppWorkerAdapter::handle_export_head(
             return not_modified();
         }
     }
-    response.content_length(selected.size);
+    std::uintmax_t range_start = 0;
+    std::uintmax_t range_end = selected.size == 0 ? 0 : selected.size - 1;
+    bool partial = false;
+    if (!range_header.empty()) {
+        bool honor_range = true;
+        const auto if_range = request["If-Range"];
+        if (!if_range.empty()) {
+            bool matches = false;
+            const std::string if_range_text(if_range.begin(), if_range.end());
+            if (if_range_text.rfind("\"", 0) == 0 ||
+                if_range_text.rfind("W/", 0) == 0) {
+                matches = etag_matches(if_range_text, false);
+            } else {
+                std::time_t if_range_time = 0;
+                matches = parse_http_date_value(if_range_text, if_range_time) &&
+                          modified_at != 0 &&
+                          modified_at <= if_range_time;
+            }
+            if (!matches) honor_range = false;
+        }
+        if (honor_range) {
+            const auto invalid_range = [&]() {
+                response.result(http::status::range_not_satisfiable);
+                response.set("Content-Range",
+                             "bytes */" + std::to_string(selected.size));
+                response.content_length(0);
+                response.body().clear();
+                return response;
+            };
+            const auto parse_uint = [](const std::string& text,
+                                       std::uintmax_t& value) {
+                if (text.empty()) return false;
+                try {
+                    std::size_t consumed = 0;
+                    value = std::stoull(text, &consumed, 10);
+                    return consumed == text.size();
+                } catch (...) {
+                    return false;
+                }
+            };
+            const std::string range(range_header.begin(), range_header.end());
+            if (range.rfind("bytes=", 0) != 0 ||
+                range.find(',') != std::string::npos) {
+                return invalid_range();
+            }
+            const std::string spec = range.substr(6);
+            const std::size_t dash = spec.find('-');
+            if (dash == std::string::npos) return invalid_range();
+            const std::string left = spec.substr(0, dash);
+            const std::string right = spec.substr(dash + 1);
+            if (left.empty()) {
+                std::uintmax_t suffix = 0;
+                if (!parse_uint(right, suffix) || suffix == 0 ||
+                    selected.size == 0) {
+                    return invalid_range();
+                }
+                range_start =
+                    suffix >= selected.size ? 0 : selected.size - suffix;
+                range_end = selected.size - 1;
+            } else {
+                if (!parse_uint(left, range_start)) return invalid_range();
+                if (!right.empty() && !parse_uint(right, range_end)) {
+                    return invalid_range();
+                }
+                if (range_start >= selected.size ||
+                    range_end < range_start) {
+                    return invalid_range();
+                }
+                if (range_end >= selected.size) {
+                    range_end = selected.size - 1;
+                }
+            }
+            partial = true;
+        }
+    }
+    if (partial) {
+        response.result(http::status::partial_content);
+        response.set("Content-Range",
+                     "bytes " + std::to_string(range_start) + "-" +
+                         std::to_string(range_end) + "/" +
+                         std::to_string(selected.size));
+        response.content_length(range_end - range_start + 1);
+    } else {
+        response.content_length(selected.size);
+    }
     response.body().clear();
     return response;
 }

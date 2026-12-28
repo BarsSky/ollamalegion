@@ -61,6 +61,7 @@
 - Model export responses now include `Last-Modified` (HTTP date from file
   mtime); async test checked.
 - Export auth/path tests now cover `401` and out-of-`models_dir` `403`.
+- HEAD export now supports single Range headers (206/416) and If-Range.
 - HEAD export now honors If-None-Match and If-Modified-Since with bodyless 304.
 - HEAD export tests now cover 401/404/403 bodyless error responses.
 - Async split-export tests now cover HEAD part headers and HEAD 409 without part.

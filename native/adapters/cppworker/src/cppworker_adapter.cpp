@@ -4912,6 +4912,12 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
             const bool reachable =
                 probe_rpc_endpoint(endpoint, 1500, latency_ms, error);
             if (reachable) {
+                std::string gate_reason;
+                if (!engine_service_->rpc_server_admitted(endpoint,
+                                                          gate_reason)) {
+                    rpc_excluded[endpoint] = gate_reason;
+                    continue;
+                }
                 rpc_servers[endpoint] = json{
                     {"reachable", true},
                     {"latencyMs", latency_ms},

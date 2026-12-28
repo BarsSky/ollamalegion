@@ -359,6 +359,9 @@ public:
     // empty when no model is loaded.
     EngineLoadOptions loaded_load_options() const;
     EngineMtpStats mtp_stats() const;
+    // Applies the same RPC build/proto gate used before model load.
+    bool rpc_server_admitted(const std::string& endpoint,
+                             std::string& reason) const;
     EngineOperationResult unload(const std::string& requested_name);
     // Requests cooperative cancellation of the currently running model load.
     // Returns false when no load is active.

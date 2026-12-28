@@ -893,6 +893,12 @@ EngineLoadOptions EngineService::loaded_load_options() const {
     return result;
 }
 
+bool EngineService::rpc_server_admitted(const std::string& endpoint,
+                                        std::string& reason) const {
+    return rpc_version_gate_admit(endpoint, impl_->config.rpc_llama_build,
+                                  impl_->config.rpc_proto, reason);
+}
+
 EngineMtpStats EngineService::mtp_stats() const {
     EngineMtpStats result;
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)

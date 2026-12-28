@@ -1177,8 +1177,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   с той же D-моделью и донором 13.34:50052 загружены и сгенерированы. RPC proto
   gate (build/proto donor gate реализован и проверен на 13.34: mismatch
   отклонён, matching identity загружен); capacity/plan отдаёт rpc_ready/
-  rpc_servers/rpc_excluded по TCP-пробам; remote VRAM/memfit accounting,
-  role/donor reporting и RPC-логи остаются открытыми.
+  rpc_servers/rpc_excluded с учётом TCP и того же build/proto gate; remote
+  VRAM/memfit accounting, role/donor reporting и RPC-логи остаются открытыми.
 - 2026-12-29: предварительный native CPU smoke на узле 13.34 (SSH):
   `ol_cppworker.exe` собран из 1f80edb7, запущен на порту 18271 с
   `--n-gpu-layers 0` и уже имеющейся моделью

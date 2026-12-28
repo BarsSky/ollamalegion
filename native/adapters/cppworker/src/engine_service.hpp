@@ -359,6 +359,9 @@ public:
     // empty when no model is loaded.
     EngineLoadOptions loaded_load_options() const;
     EngineMtpStats mtp_stats() const;
+    // Updates the RPC client configuration for future model loads (existing
+    // loaded model is unchanged).
+    void set_rpc_config(bool enabled, std::vector<std::string> servers);
     // Applies the same RPC build/proto gate used before model load.
     bool rpc_server_admitted(const std::string& endpoint,
                              std::string& reason) const;

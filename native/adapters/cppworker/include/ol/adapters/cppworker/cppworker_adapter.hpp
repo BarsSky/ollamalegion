@@ -331,7 +331,7 @@ private:
     ol::worker_runtime::Response handle_runtime_config(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_runtime_config_update(
-        const ol::worker_runtime::Request& request) const;
+        const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_runtime_config_reload(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_flags(

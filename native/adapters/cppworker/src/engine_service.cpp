@@ -598,6 +598,7 @@ struct EngineService::Impl {
     }
 
     mutable std::mutex state_mutex;
+    mutable std::mutex rpc_config_mutex;
     bool loaded = false;
     bool loaded_has_chat_template = false;
     std::string loaded_name;
@@ -956,6 +957,13 @@ EngineLoadOptions EngineService::loaded_load_options() const {
     return result;
 }
 
+void EngineService::set_rpc_config(bool enabled,
+                                   std::vector<std::string> servers) {
+    std::lock_guard<std::mutex> lock(impl_->rpc_config_mutex);
+    impl_->config.rpc_enabled = enabled;
+    impl_->config.rpc_servers = std::move(servers);
+}
+
 bool EngineService::rpc_server_admitted(const std::string& endpoint,
                                         std::string& reason) const {
     return rpc_version_gate_admit(endpoint, impl_->config.rpc_llama_build,
@@ -1215,9 +1223,16 @@ EngineOperationResult EngineService::load(
     }
     engine_config.n_seq_max =
         options.n_seq_max.value_or(impl_->config.n_seq_max);
-    if (impl_->config.rpc_enabled && !impl_->config.rpc_servers.empty()) {
+    bool rpc_enabled = false;
+    std::vector<std::string> rpc_servers;
+    {
+        std::lock_guard<std::mutex> lock(impl_->rpc_config_mutex);
+        rpc_enabled = impl_->config.rpc_enabled;
+        rpc_servers = impl_->config.rpc_servers;
+    }
+    if (rpc_enabled && !rpc_servers.empty()) {
         std::vector<std::string> admitted;
-        for (const auto& endpoint : impl_->config.rpc_servers) {
+        for (const auto& endpoint : rpc_servers) {
             std::string reason;
             if (rpc_version_gate_admit(endpoint, impl_->config.rpc_llama_build,
                                        impl_->config.rpc_proto, reason)) {

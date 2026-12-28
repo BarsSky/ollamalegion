@@ -300,6 +300,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after the `maxNPredict`/config changes passed CTest 8/8 each.
 - Latest Vulkan build after config-reload/env-file re-ran full native-only parity smoke on 13.34 (Vulkan0 RTX 5060, C Qwen3): PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after the config-reload/env-file change passed CTest 8/8 each.
+- `config/update` now accepts `rpcEnabled`/`rpcServers`; the change updates future RPC model loads without touching a loaded model; capacity/plan reflects the new config.
 - Added `--env-file`/`CPPWORKER_ENV_FILE` and `POST /api/v1/cppworker/config/reload` for supported runtime gates (BOM-safe parser; 404 when no file); route count is now 80.
 - Added `CPPWORKER_MAX_N_PREDICT` / `config/update.maxNPredict` output-budget cap (default 16384, clamped for generate/chat/OpenAI); live tiny request 10 capped to eval_count=1.
 - Added `CPPWORKER_MAX_N_CTX` / `config/update.maxNCtx` runtime load-window cap (per-sequence cap × parallel); live tiny load with request 512 was capped to 128.

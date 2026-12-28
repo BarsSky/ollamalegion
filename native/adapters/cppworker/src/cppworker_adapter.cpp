@@ -8743,7 +8743,7 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
 }
 
 Response CppWorkerAdapter::handle_runtime_config_update(
-    const Request& request) const {
+    const Request& request) {
     json body;
     std::string error;
     if (!parse_json_object(request.body(), body, error)) {
@@ -8808,6 +8808,38 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("enableNCPUMoe");
+        } else if (key == "rpcEnabled") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back("rpcEnabled: expected boolean");
+                continue;
+            }
+            config_.engine.rpc_enabled = value.get<bool>();
+            engine_service_->set_rpc_config(config_.engine.rpc_enabled,
+                                            config_.engine.rpc_servers);
+            applied.push_back("rpcEnabled");
+        } else if (key == "rpcServers") {
+            if (value.is_null()) continue;
+            if (!value.is_array()) {
+                validation_errors.push_back("rpcServers: expected array");
+                continue;
+            }
+            std::vector<std::string> servers;
+            bool valid = true;
+            for (const auto& item : value) {
+                if (!item.is_string() || item.get<std::string>().empty()) {
+                    validation_errors.push_back(
+                        "rpcServers: expected non-empty strings");
+                    valid = false;
+                    break;
+                }
+                servers.push_back(item.get<std::string>());
+            }
+            if (!valid) continue;
+            config_.engine.rpc_servers = std::move(servers);
+            engine_service_->set_rpc_config(config_.engine.rpc_enabled,
+                                            config_.engine.rpc_servers);
+            applied.push_back("rpcServers");
         } else if (key == "maxNCtx") {
             if (value.is_null()) continue;
             if (!value.is_number_integer() || value.get<std::int64_t>() < 0 ||

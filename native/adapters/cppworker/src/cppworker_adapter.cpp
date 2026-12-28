@@ -3103,80 +3103,44 @@ void stream_openai_completions_response(EngineService& engine_service,
         if (request.echo && !request.prompt.empty()) {
             emit("", request.prompt);
         }
+        EngineGenerateResult result;
         if (request.logprobs_top > 0) {
-            const EngineGenerateResult result = engine_service.generate(request);
-            if (result.status != EngineServiceStatus::ok) {
-                write_frame(json{
-                    {"error", json{{"message",
-                                    result.error.empty() ? std::string("completion failed")
-                                                         : result.error},
-                                   {"type", "server_error"}}},
-                });
-                write_done();
-                sink.finish();
-                return;
-            }
+            EngineGenerateRequest logprob_request = request;
             std::size_t offset = 0;
-            for (const auto& entry : result.logprobs) {
-                json choice = {{"text", entry.text},
-                               {"index", 0},
-                               {"finish_reason", nullptr},
-                               {"logprobs", completion_logprobs_json(
-                                                 entry, offset,
-                                                 request.logprobs_top)}};
-                write_frame(json{
-                    {"id", id},
-                    {"object", "text_completion"},
-                    {"created", created},
-                    {"model", result.model.empty() ? model : result.model},
-                    {"choices", json::array({std::move(choice)})},
-                });
-                offset += entry.text.size();
-            }
-            const auto duration =
-                std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::steady_clock::now() - started)
-                    .count();
-            write_frame(json{
-                {"id", id},
-                {"object", "text_completion"},
-                {"created", created},
-                {"model", result.model.empty() ? model : result.model},
-                {"choices", json::array({json{
-                    {"text", ""},
-                    {"index", 0},
-                    {"finish_reason",
-                     openai_finish_reason(result.done_reason)}}})},
-                {"duration_ms", duration},
-            });
-            if (request.include_usage) {
-                write_frame(json{
-                    {"id", id},
-                    {"object", "text_completion"},
-                    {"created", created},
-                    {"model", result.model.empty() ? model : result.model},
-                    {"choices", json::array()},
-                    {"usage",
-                     json{{"prompt_tokens", result.prompt_token_count},
-                          {"completion_tokens", result.generated_token_count},
-                          {"total_tokens", result.prompt_token_count +
-                                               result.generated_token_count}}},
-                });
-            }
-            write_done();
-            sink.finish();
-            return;
-        }
-        const EngineGenerateResult result = engine_service.generate(
-            request, [&](std::string_view piece) {
+            logprob_request.logprob_callback = [&](const EngineTokenLogprob& entry) {
                 if (sink.closed()) {
                     cancel_if_stream_disconnected(request, sink);
                     return;
                 }
-                if (implied()) parser.set_implied_open(true);
-                auto [reasoning, text] = parser.feed(piece);
-                emit(reasoning, text);
-            });
+                json choice = {
+                    {"text", entry.text},
+                    {"index", 0},
+                    {"finish_reason", nullptr},
+                    {"logprobs", completion_logprobs_json(
+                                     entry, offset, request.logprobs_top)},
+                };
+                write_frame(json{
+                    {"id", id},
+                    {"object", "text_completion"},
+                    {"created", created},
+                    {"model", model},
+                    {"choices", json::array({std::move(choice)})},
+                });
+                offset += entry.text.size();
+            };
+            result = engine_service.generate(logprob_request);
+        } else {
+            result = engine_service.generate(
+                request, [&](std::string_view piece) {
+                    if (sink.closed()) {
+                        cancel_if_stream_disconnected(request, sink);
+                        return;
+                    }
+                    if (implied()) parser.set_implied_open(true);
+                    auto [reasoning, text] = parser.feed(piece);
+                    emit(reasoning, text);
+                });
+        }
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
                 {"error", json{{"message",

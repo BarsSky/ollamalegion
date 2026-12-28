@@ -273,7 +273,7 @@
 - Native OpenAI `/v1/completions` now supports the `echo` request flag in
   non-stream and SSE responses (raw prompt is prepended before generated text).
 - Native OpenAI `/v1/completions` now supports `logprobs` 0..5 in non-stream
-  and buffered SSE responses (token_logprobs/top_logprobs/text_offset).
+  and incremental per-token SSE responses (token_logprobs/top_logprobs/text_offset).
 - Native `/api/generate` now returns a real token `context` and accepts it
   for follow-up continuation without duplicating BOS.
 - Engine-route coverage now imports a tiny GGUF, loads it from the live

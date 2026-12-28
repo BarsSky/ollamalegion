@@ -246,6 +246,8 @@ struct EngineGenerateRequest {
     bool echo = false;
     // OpenAI legacy completions logprobs: number of top alternatives per token.
     int logprobs_top = 0;
+    // Optional streaming callback for per-token logprob entries.
+    std::function<void(const EngineTokenLogprob&)> logprob_callback;
     // Optional Ollama context continuation tokens from a previous generate
     // response. The prefix is evaluated before the newly tokenized prompt.
     std::vector<std::int32_t> context_tokens;

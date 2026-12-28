@@ -1460,6 +1460,19 @@ LlamaGenerationResult LlamaEngine::generate(
                 break;
             }
             entry.text = piece;
+            if (options.logprob_callback) {
+                try {
+                    options.logprob_callback(entry);
+                } catch (const std::exception& callback_error) {
+                    result.error =
+                        std::string("logprob callback failed: ") +
+                        callback_error.what();
+                    break;
+                } catch (...) {
+                    result.error = "logprob callback failed";
+                    break;
+                }
+            }
             token_logprobs.push_back(std::move(entry));
         }
         result.text += special_filter.feed(piece);

@@ -151,6 +151,8 @@ struct LlamaGenerationOptions {
     bool parse_special = false;
     // Optional number of top logprobs to record per generated token.
     int logprobs_top = 0;
+    // Optional callback invoked for each generated token's logprob entry.
+    std::function<void(const LlamaTokenLogprob&)> logprob_callback;
     // Optional prefix token ids (Ollama context continuation) evaluated before
     // the newly tokenized prompt.
     std::vector<std::int32_t> prompt_prefix_tokens;

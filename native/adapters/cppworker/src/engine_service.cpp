@@ -1474,6 +1474,13 @@ EngineGenerateResult EngineService::generate_impl(
     options.parse_special = true;
     options.prompt_prefix_tokens = request.context_tokens;
     options.logprobs_top = request.logprobs_top;
+    if (request.logprob_callback) {
+        options.logprob_callback = [callback = request.logprob_callback](
+                                       const LlamaTokenLogprob& entry) {
+            callback(EngineTokenLogprob{entry.token, entry.text, entry.logprob,
+                                        entry.top_logprobs});
+        };
+    }
     options.stop_strings = std::move(stop_strings);
     options.temperature = request.temperature;
     options.top_k = request.top_k;

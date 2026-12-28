@@ -10,7 +10,8 @@
 #   .\scripts\build-containers.ps1 -CppWorker          # только cppworker
 #   .\scripts\build-containers.ps1 -CppWorker -CudaArch "86"   # только cppworker:gpu с тегом :gpu-86
 #   .\scripts\build-containers.ps1 -CudaArch "all"    # все поддерживаемые архитектуры (тэг :gpu-arch_all)
-#   .\scripts\build-containers.ps1 -Tag r83-submodule-v23      # собрать с РЕЛИЗНЫМ тегом (не latest)
+#   .\scripts\build-containers.ps1                    # без -Tag: тег из `git describe --tags --always`
+#   .\scripts\build-containers.ps1 -Tag r83-submodule-v23      # собрать с явным релизным тегом
 #
 # R83 (2026-09-28): ЛОКАЛЬНЫЙ РЕПОЗИТОРИЙ.
 # Префикс берётся из `IMAGE_REGISTRY` в deployments/.env (или из окружения):
@@ -35,7 +36,9 @@ param(
     # Реестр базового образа CUDA. Умолчание Dockerfile (timeweb) отдаёт
     # devel-слой ~110 КБ/с; mirror.gcr.io/nvidia/cuda тянет его за секунды.
     [string]$CudaBase = $env:CUDA_BASE,
-    # Релизный тег. Пусто = `latest` (поведение по умолчанию).
+    # Тег образа. Пусто = версия из `git describe --tags --always`
+    # (тот же Version, что вычисляет Get-BuildIdentity); явный -Tag имеет
+    # приоритет и нужен, например, release-all.ps1.
     [string]$Tag = "",
     # R154 (2026-10-16): откуда брать дистрибутив Go для стадии go-builder.
     # ЗАЧЕМ. Живой случай: сборка дважды падала на шаге
@@ -95,7 +98,19 @@ if (-not $NoRegistryPrefix) {
     $registryPrefix = Get-ImageRegistryPrefix -EnvDir (Join-Path $PSScriptRoot '..\deployments')
 }
 
-$imageTag = if ([string]::IsNullOrWhiteSpace($Tag)) { 'latest' } else { $Tag.Trim() }
+if ([string]::IsNullOrWhiteSpace($Tag)) {
+    # R1252: no manual -Tag: derive the image tag from the git version, the
+    # same default Get-BuildIdentity uses for About.Version. Do not silently
+    # fall back to "latest" (that hid which source commit an image contained).
+    $tagIdentity = Get-BuildIdentity -Service 'balancer' -Version '' -ImageTag ''
+    $imageTag = $tagIdentity.Version.Trim()
+    if ([string]::IsNullOrWhiteSpace($imageTag)) {
+        throw "build-containers: git version is empty; cannot derive image tag"
+    }
+    Write-Host "=== Авто-тег из git: $imageTag ===" -ForegroundColor Gray
+} else {
+    $imageTag = $Tag.Trim()
+}
 
 # R508: базовые образы передаём только если заданы явно — иначе действуют
 # умолчания Dockerfile (зеркало timeweb) и поведение прежнее.

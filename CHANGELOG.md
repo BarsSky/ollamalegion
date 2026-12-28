@@ -246,6 +246,9 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- `build-containers.ps1` now derives the image tag from
+  `git describe --tags --always` when `-Tag` is omitted instead of silently
+  using `latest`; `-Tag` remains for explicit release pins.
 - Native standalone root now loads `--identity-file`/`IDENTITY_FILE`/
   `/app/identity.json` and computes the R1234 SHA-256 identity digest.
 - Native R1118 re-baselined to R1218–R1252: R1234 identity digest is now

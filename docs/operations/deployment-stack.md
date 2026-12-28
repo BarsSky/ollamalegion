@@ -928,8 +928,9 @@ scripts/release-all.ps1 -Tag r261110-dryrun -Services balancer,cppworker -DryRun
 ```
 
 For a local build of specific components the same way (the guard passes,
-identity.json is baked): `scripts/build-containers.ps1 -Tag <tag> -Balancer`
-(or `-WebUI`, `-Agent`, `-CppWorker`).
+identity.json is baked): `scripts/build-containers.ps1 -Balancer` (or
+`-WebUI`, `-Agent`, `-CppWorker`). Without `-Tag` the image tag is derived from
+`git describe --tags --always`; `-Tag <tag>` remains for explicit release pins.
 
 ---
 

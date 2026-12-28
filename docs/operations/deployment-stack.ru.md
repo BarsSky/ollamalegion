@@ -903,8 +903,10 @@ scripts/release-all.ps1 -Tag r261110-dryrun -Services balancer,cppworker -DryRun
 ```
 
 Для локальной сборки конкретных компонентов тем же способом (guard проходит,
-identity.json печётся): `scripts/build-containers.ps1 -Tag <tag> -Balancer`
-(или `-WebUI`, `-Agent`, `-CppWorker`).
+identity.json печётся): `scripts/build-containers.ps1 -Balancer` (или
+`-WebUI`, `-Agent`, `-CppWorker`). Без `-Tag` тег образа вычисляется из
+`git describe --tags --always`; `-Tag <tag>` остаётся для явных релизных
+пинов.
 
 ---
 

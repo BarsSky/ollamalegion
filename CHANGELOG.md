@@ -266,6 +266,9 @@
   active ggml devices instead of reporting zero.
 - Metrics now expose KV-prefix reuse totals and per-model
   `prompt_tokens_reused` (JSON and Prometheus).
+- Native inference requests now generate `X-Request-Id`-style identities
+  (`gen-`/`chat-`/`oai-`/`oai-cmpl-`) when the client omits the header and
+  expose it in last-prompt/debug events.
 - Last-prompt diagnostics now report `prompt_tokens_reused` from KV-prefix
   reuse.
 - Native generation now reuses a common resident KV prompt prefix across

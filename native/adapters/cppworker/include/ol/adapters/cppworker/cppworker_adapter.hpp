@@ -396,6 +396,7 @@ private:
         std::uint32_t generated_tokens = 0;
         std::uint32_t prompt_tokens_reused = 0;
         std::uint32_t n_ctx_loaded = 0;
+        std::string request_id;
         bool has_tools = false;
         std::string status;
         std::string error;

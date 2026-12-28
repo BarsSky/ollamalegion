@@ -65,6 +65,8 @@ using ol::worker_runtime::StreamResponse;
 using ol::worker_runtime::StreamWriter;
 namespace http = boost::beast::http;
 
+std::string request_header_value(const Request& request, const char* name);
+
 // Go's pkg/version.cleanStampR486 trims and treats "unknown" (any case) as
 // absent, so a placeholder never reaches the response as a build fact.
 bool is_ascii_space(unsigned char value) {
@@ -296,6 +298,15 @@ std::string debug_log_line(std::string value) {
         if (ch == '\n' || ch == '\r') ch = ' ';
     }
     return value;
+}
+
+std::string request_id_for(const Request& request, const char* prefix) {
+    std::string value = request_header_value(request, "X-Request-Id");
+    if (!value.empty()) return value;
+    const auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::system_clock::now().time_since_epoch())
+                           .count();
+    return std::string(prefix) + "-" + std::to_string(stamp);
 }
 
 void append_u16_le(std::string& out, std::uint16_t value) {
@@ -4043,6 +4054,7 @@ void CppWorkerAdapter::record_last_prompt(
     snapshot.prompt_tokens = result.prompt_token_count;
     snapshot.generated_tokens = result.generated_token_count;
     snapshot.prompt_tokens_reused = result.prompt_tokens_reused;
+    snapshot.request_id = request.request_id;
     snapshot.has_tools = !request.tools.empty();
     snapshot.status =
         result.status == EngineServiceStatus::ok ? "ok" : "failed";
@@ -4061,7 +4073,8 @@ void CppWorkerAdapter::record_last_prompt(
              << " status=" << snapshot.status
              << " prompt_tokens=" << snapshot.prompt_tokens
              << " generated_tokens=" << snapshot.generated_tokens
-             << " prompt_tokens_reused=" << snapshot.prompt_tokens_reused;
+             << " prompt_tokens_reused=" << snapshot.prompt_tokens_reused
+             << " request_id=" << snapshot.request_id;
         if (!snapshot.error.empty()) {
             line << " error=" << debug_log_line(snapshot.error);
         }
@@ -5448,6 +5461,7 @@ Response CppWorkerAdapter::handle_last_prompt(
     return ok_json(json{
         {"model", snapshot.model},
         {"endpoint", snapshot.endpoint},
+        {"request_id", snapshot.request_id},
         {"prompt_chars", snapshot.prompt_chars},
         {"prompt_tokens", snapshot.prompt_tokens},
         {"generated_tokens", snapshot.generated_tokens},
@@ -9363,7 +9377,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
-    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.request_id = request_id_for(request, "gen");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.generate_system = generate_system;
@@ -9582,7 +9596,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
-    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.request_id = request_id_for(request, "chat");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
     engine_request.chat_template = chat_template;
@@ -9815,7 +9829,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
-    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.request_id = request_id_for(request, "oai");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
@@ -10044,7 +10058,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
     engine_request.model = model;
-    engine_request.request_id = request_header_value(request, "X-Request-Id");
+    engine_request.request_id = request_id_for(request, "oai-cmpl");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;

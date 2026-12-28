@@ -2505,10 +2505,13 @@ void test_generate_context(const std::string& model_path,
         router, http::verb::get, "/api/v1/cppworker/debug/last-prompt", {},
         bearer_headers());
     expect_status(last_prompt, http::status::ok, "last prompt after context");
-    check(parse_json(last_prompt, "last prompt after context")
-                  .at("prompt_tokens_reused")
-                  .get<std::size_t>() > 0,
+    const json last_prompt_json =
+        parse_json(last_prompt, "last prompt after context");
+    check(last_prompt_json.at("prompt_tokens_reused").get<std::size_t>() > 0,
           "last-prompt must expose reused prefix tokens");
+    check(last_prompt_json.at("request_id").get<std::string>().rfind("gen-", 0) ==
+              0,
+          "last-prompt must expose the generated request id");
     const Response metrics = call(router, http::verb::get,
                                   "/api/infer/metrics");
     expect_status(metrics, http::status::ok, "metrics after context");

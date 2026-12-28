@@ -1214,8 +1214,10 @@ Service semantics:
 - **Last-prompt diagnostics.** `/api/v1/cppworker/debug/last-prompt` records
   the last generate/chat/OpenAI inference request, including streaming calls
   (recorded after the stream completes from the engine's last result). It
-  reports counts/model/endpoint/status only (`prompt_tokens_reused` exposes
-  KV-prefix reuse): `prompt_chars` is an estimate
+  reports counts/model/endpoint/status (`request_id` is generated as
+  `gen-<nanos>`/`chat-<nanos>`/`oai-<nanos>`/`oai-cmpl-<nanos>` when the
+  client sends no `X-Request-Id`; `prompt_tokens_reused` exposes KV-prefix
+  reuse): `prompt_chars` is an estimate
   (prompt length or sum of chat message contents), prompt text/head/tail and
   tokenizer details are deliberately omitted. Embedding routes (`/api/embed`,
   `/api/embeddings`, `/v1/embeddings`) are not recorded and do not overwrite

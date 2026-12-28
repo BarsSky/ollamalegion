@@ -303,6 +303,7 @@
 - Latest Vulkan build after runtime RPC config/env-file reload re-ran full native-only parity smoke on 13.34 (Vulkan0 RTX 5060, C Qwen3): PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after RPC env-file reload and runtime RPC config changes passed CTest 8/8 each.
 - Latest MSVC CUDA/Vulkan rebuilds after RPC gate env reload passed CTest 8/8 each.
+- Re-ran native-vs-Go `gpu-r1252` parity smoke after RPC gate config fields (Qwen3-4B, tools+reasoning): PASSED; temp container removed.
 - Latest Vulkan build after RPC gate config fields re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Final latest Vulkan build re-ran full native-only parity smoke on 13.34 (Vulkan0 RTX 5060, C Qwen3): PASSED; remote artifacts cleaned.
 - Final latest native-vs-Go `gpu-r1252` parity smoke after all runtime config/RPC/reload changes (Qwen3-4B, tools+reasoning): PASSED; temp container removed.

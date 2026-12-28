@@ -121,12 +121,13 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
 (with tools) против него PASSED. Влияние на нативный код/архитектуру:
 
 - **R1218 request identity/load state/operator gates.** Новые `code` в ошибках
-  operator-load (`operator_gate_disabled`), effective gates в flags snapshot,
-  `state="failed"` без ghost-loading строки, request/session identity — это
-  контракт балансера/Go-воркера. Native уже отдаёт loading/failed progress и
-  не должен скрывать ошибку; для полного паритета нужны стабильные error-code
-  в operatorLoad-ответах и flags/diagnostics snapshot (сейчас native их не
-  имеет).
+  operator-load (`operator_gate_disabled`/`operator_load_invalid`), effective
+  gates в flags snapshot, `state="failed"` без ghost-loading строки,
+  request/session identity — это контракт балансера/Go-воркера. Native уже
+  отдаёт loading/failed progress и теперь стабильные error-code в
+  operatorLoad-ответах (MTP-enable → `operator_gate_disabled`, остальные
+  operatorLoad-ошибки → `operator_load_invalid`); flags/diagnostics snapshot
+  и request/session identity остаются на стороне балансера/открыты.
 - **R1219 MTP draft depth.** `operatorLoad.mtpMaxDraft` (1..16) допустим
   только при `mtp=true`; Go дефолт — 3. Native MTP пока не реализован
   (`mtp=true` → 400). Native уже разбирает и валидирует `mtpMaxDraft`
@@ -170,8 +171,9 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
 - [x] R1234: native fields `build_identity_digest` / `workerIdentityDigest`
   добавлены и покрыты adapter/registration тестами.
 - [x] R1252: parity smoke native vs `gpu-r1252` (with tools) PASSED.
-- [ ] R1218: стабильные `code` для operator-load ошибок и effective flags
-  snapshot; diagnostics parity.
+- [x] R1218: стабильные `code` для operator-load ошибок
+  (`operator_gate_disabled`/`operator_load_invalid`) + route tests.
+- [ ] R1218: effective flags snapshot и diagnostics parity.
 - [x] R1219: native parsing/validation `mtpMaxDraft` (1..16, requires
   `mtp=true`); route tests cover requires/range/unsupported-MTP. Real MTP
   execution and advice remain open.

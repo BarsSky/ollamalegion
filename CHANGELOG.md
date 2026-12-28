@@ -246,6 +246,9 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native operatorLoad error responses now include R1218 stable codes
+  (`operator_gate_disabled` for unsupported MTP enable,
+  `operator_load_invalid` for validation/capability errors).
 - Native operatorLoad now parses and validates R1219 `mtpMaxDraft`
   (1..16, requires `mtp=true`) with Go-shaped errors; MTP execution remains
   unsupported.

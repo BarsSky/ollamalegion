@@ -1628,6 +1628,35 @@ void test_available_engine(const std::string& model_path,
                         json{{"mtp", true}, {"mtpMaxDraft", 3}}}},
                   bearer_headers()),
         http::status::bad_request, "operatorLoad mtp draft", "mtp");
+    const Response mtp_code = post_json(
+        router, "/api/models/load-with-params",
+        json{{"name", "tiny"}, {"operatorLoad", json{{"mtp", true}}}},
+        bearer_headers());
+    expect_error(mtp_code, http::status::bad_request, "operatorLoad mtp code",
+                 "mtp");
+    check(parse_json(mtp_code, "operatorLoad mtp code").at("code") ==
+              "operator_gate_disabled",
+          "operatorLoad mtp must carry operator_gate_disabled");
+    const Response draft_code = post_json(
+        router, "/api/models/load-with-params",
+        json{{"name", "tiny"},
+             {"operatorLoad", json{{"mtpMaxDraft", 3}}}},
+        bearer_headers());
+    expect_error(draft_code, http::status::bad_request,
+                 "operatorLoad mtpMaxDraft code", "requires mtp=true");
+    check(parse_json(draft_code, "operatorLoad mtpMaxDraft code").at("code") ==
+              "operator_load_invalid",
+          "operatorLoad validation must carry operator_load_invalid");
+    const Response dense_code = post_json(
+        router, "/api/models/load-with-params",
+        json{{"name", "tiny"},
+             {"operatorLoad", json{{"nCpuMoe", 1}}}},
+        bearer_headers());
+    expect_error(dense_code, http::status::bad_request,
+                 "operatorLoad dense code", "requires a MoE model");
+    check(parse_json(dense_code, "operatorLoad dense code").at("code") ==
+              "operator_load_invalid",
+          "operatorLoad capability errors must carry operator_load_invalid");
 
     response = post_json(router, "/api/models/load-with-params",
                          json{{"name", "tiny"}, {"slotPlan", json::object()}},

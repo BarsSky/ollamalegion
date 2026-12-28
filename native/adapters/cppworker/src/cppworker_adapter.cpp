@@ -289,6 +289,23 @@ Response error_response(http::status status, const std::string& message) {
     return json_response(status, json{{"error", message}});
 }
 
+// R1218: native operator-load failures carry the stable code expected by the
+// profile-apply/operation-history surfaces. MTP is not implemented, so its
+// explicit enable is reported as a disabled feature gate; malformed operator
+// options and MoE capability mismatches are invalid requests.
+std::string operator_load_error_code(const std::string& message) {
+    if (message.find("operatorLoad.mtp is not supported") != std::string::npos) {
+        return "operator_gate_disabled";
+    }
+    return "operator_load_invalid";
+}
+
+Response operator_load_error_response(const std::string& message) {
+    return json_response(
+        http::status::bad_request,
+        json{{"error", message}, {"code", operator_load_error_code(message)}});
+}
+
 Response openai_error_response(http::status status, const std::string& message,
                                const char* type = "invalid_request_error") {
     return json_response(
@@ -7657,6 +7674,9 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
 
     EngineLoadOptions options;
     if (!read_load_options_body(body, options, error)) {
+        if (error.find("operatorLoad") != std::string::npos) {
+            return operator_load_error_response(error);
+        }
         return error_response(http::status::bad_request, error);
     }
     {
@@ -7673,8 +7693,7 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
             std::string validation_error;
             if (!validate_operator_load_caps(*options.operator_load, caps,
                                              validation_error)) {
-                return error_response(http::status::bad_request,
-                                      validation_error);
+                return operator_load_error_response(validation_error);
             }
         }
     }
@@ -8073,9 +8092,11 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         }
         requested.n_threads = static_cast<std::int32_t>(value64);
     }
-    if (!read_engine_runtime_options(body, requested, error) ||
-        !read_operator_load_options(body, requested, error)) {
+    if (!read_engine_runtime_options(body, requested, error)) {
         return error_response(http::status::bad_request, error);
+    }
+    if (!read_operator_load_options(body, requested, error)) {
+        return operator_load_error_response(error);
     }
     {
         int profile_status = 200;
@@ -8167,8 +8188,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
             std::string validation_error;
             if (!validate_operator_load_caps(*effective.operator_load, caps,
                                              validation_error)) {
-                return error_response(http::status::bad_request,
-                                      validation_error);
+                return operator_load_error_response(validation_error);
             }
         }
     }
@@ -8269,6 +8289,9 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
 
     EngineLoadOptions options;
     if (!read_load_options_body(body, options, error)) {
+        if (error.find("operatorLoad") != std::string::npos) {
+            return operator_load_error_response(error);
+        }
         return error_response(http::status::bad_request, error);
     }
     {
@@ -8285,8 +8308,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
             std::string validation_error;
             if (!validate_operator_load_caps(*options.operator_load, caps,
                                              validation_error)) {
-                return error_response(http::status::bad_request,
-                                      validation_error);
+                return operator_load_error_response(validation_error);
             }
         }
     }

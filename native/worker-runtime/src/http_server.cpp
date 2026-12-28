@@ -74,6 +74,32 @@ void apply_cors_headers(StreamResponse& stream) {
     set("Access-Control-Max-Age", "600");
 }
 
+std::string effective_request_id(const Request& request) {
+    const auto found = request.find("X-Request-Id");
+    if (found != request.end() && !found->value().empty()) {
+        return std::string(found->value());
+    }
+    const auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::system_clock::now().time_since_epoch())
+                           .count();
+    return "req-" + std::to_string(stamp);
+}
+
+void ensure_request_id_header(Response& response, const std::string& id) {
+    if (id.empty()) return;
+    if (response.find("X-Request-Id") == response.end()) {
+        response.set("X-Request-Id", id);
+    }
+}
+
+void ensure_request_id_header(StreamResponse& stream, const std::string& id) {
+    if (id.empty()) return;
+    for (const auto& header : stream.headers) {
+        if (boost::beast::iequals(header.first, "X-Request-Id")) return;
+    }
+    stream.headers.emplace_back("X-Request-Id", id);
+}
+
 class HttpSession : public std::enable_shared_from_this<HttpSession> {
 public:
     HttpSession(tcp::socket socket, HttpServerOptions options, Dispatcher dispatcher,
@@ -141,6 +167,7 @@ private:
         head_request_ = request.method() == http::verb::head;
         request_version_ = request.version();
         request_keep_alive_ = request.keep_alive();
+        request_id_ = effective_request_id(request);
         if (request.method() == http::verb::options) {
             Response response{http::status::no_content, request_version_};
             response.keep_alive(request_keep_alive_ && !is_draining());
@@ -184,6 +211,7 @@ private:
                         response.version(self->request_version_);
                         response.keep_alive(self->request_keep_alive_ &&
                                             !self->is_draining());
+                        ensure_request_id_header(response, self->request_id_);
                         response.prepare_payload();
                         self->send(std::move(response));
                     });
@@ -210,6 +238,7 @@ private:
 
     void send(Response&& response) {
         apply_cors_headers(response);
+        ensure_request_id_header(response, request_id_);
         if (head_request_) {
             auto head = std::make_shared<http::response<http::empty_body>>();
             head->version(response.version());
@@ -292,6 +321,7 @@ private:
 
     void begin_stream(StreamResponse stream) {
         apply_cors_headers(stream);
+        ensure_request_id_header(stream, request_id_);
         auto header = std::make_shared<http::response<http::empty_body>>();
         header->version(11);
         header->result(stream.status);
@@ -503,6 +533,7 @@ private:
     bool head_request_ = false;
     unsigned request_version_ = 11;
     bool request_keep_alive_ = true;
+    std::string request_id_;
     beast::flat_buffer buffer_;
     std::optional<http::request_parser<http::string_body>> parser_;
 

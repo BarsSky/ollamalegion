@@ -1214,7 +1214,8 @@ Service semantics:
   (`cppworker_prompt_tokens_reused_total`).
 - **Request identity.** Inference responses echo the effective request id in
   `X-Request-Id`; when absent, the worker generates `gen-`/`chat-`/`oai-`/
-  `oai-cmpl-` identities and records them in last-prompt/debug events.
+  `oai-cmpl-` identities and records them in last-prompt/debug events. Other
+  HTTP responses generate/echo a `req-` id when no handler supplied one.
 - **Last-prompt diagnostics.** `/api/v1/cppworker/debug/last-prompt` records
   the last generate/chat/OpenAI inference request, including streaming calls
   (recorded after the stream completes from the engine's last result). It

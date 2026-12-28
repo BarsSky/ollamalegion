@@ -670,6 +670,8 @@ void test_runtime_http() {
         client_request(port, http::verb::get, "/health", {});
     check(std::string(cors_get["Access-Control-Allow-Origin"]) == "*",
           "normal responses must include CORS headers");
+    check(std::string(cors_get["X-Request-Id"]).rfind("req-", 0) == 0,
+          "normal responses must echo a generated request id");
 
     // /api/version is public too, and carries the complete identity plus the
     // bridge version. Query strings are ignored for matching.

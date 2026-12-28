@@ -266,6 +266,8 @@
   active ggml devices instead of reporting zero.
 - Metrics now expose KV-prefix reuse totals and per-model
   `prompt_tokens_reused` (JSON and Prometheus).
+- Common HTTP runtime now generates `req-` request ids for non-inference
+  responses and echoes the effective id in `X-Request-Id`.
 - Common worker runtime now serves CORS headers and `OPTIONS` preflight
   (`204`) for cross-origin browser clients.
 - Inference responses now echo the effective `X-Request-Id` header

@@ -553,6 +553,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   following `/api/embed` leaves the streaming snapshot intact.
 - [x] Last-prompt docs: README now states embedding routes are not recorded
   and do not overwrite the snapshot.
+- [x] Stress note: after one transient MSVC async failure, 35 consecutive
+  engine/routes/async runs passed; the failure was not reproduced.
 - [x] Embedding aliases preserve test: `/api/embeddings` and `/v1/embeddings`
   after generation also leave the last-prompt endpoint unchanged.
 - [x] Embedding-after-inference test: embeddings do not overwrite an existing

@@ -71,6 +71,7 @@
 - R1118 Stage summary checkboxes updated for implemented cancel/timeouts/think/tests.
 - Async test now verifies embeddings preserve a chat streaming snapshot.
 - README last-prompt docs now state embedding exclusion explicitly.
+- Recorded 35-pass stress run after an unreproduced transient async failure.
 - Async test now covers legacy/OpenAI embedding aliases preserving last-prompt.
 - Async test now verifies embeddings do not overwrite a generation last-prompt.
 - Async test now covers all three embedding routes excluding last-prompt.

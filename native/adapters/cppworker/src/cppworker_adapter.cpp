@@ -2231,49 +2231,96 @@ json hf_file_json(const std::string& path, std::int64_t size) {
                 {"format", format}};
 }
 
+std::string hf_choose_recommended(const json& files) {
+    if (!files.is_array() || files.empty()) return {};
+    static constexpr const char* kPriority[] = {
+        "Q4_K_M", "Q4_K_S", "Q5_K_M", "Q5_K_S", "Q6_K", "Q8_0",
+        "Q4_0",   "Q3_K_M", "Q2_K",   "MXFP4_MOE", "F16", "BF16"};
+    for (const char* quant : kPriority) {
+        for (const auto& file : files) {
+            if (file.value("quantization", std::string{}) == quant) {
+                return file.value("path", std::string{});
+            }
+        }
+    }
+    return files.front().value("path", std::string{});
+}
+
+std::string hf_next_cursor(const std::string& link_header) {
+    const std::size_t next = link_header.find("rel=\"next\"");
+    if (next == std::string::npos) return {};
+    const std::size_t open = link_header.rfind('<', next);
+    if (open == std::string::npos) return {};
+    const std::size_t cursor = link_header.find("cursor=", open);
+    if (cursor == std::string::npos || cursor > next) return {};
+    const std::size_t begin = cursor + 7;
+    const std::size_t end = link_header.find_first_of("&>", begin);
+    if (end == std::string::npos || end == begin) return {};
+    return link_header.substr(begin, end - begin);
+}
+
 bool hf_fetch_files(const std::string& model_id, const std::string& revision,
                     const std::string& token, json& files,
                     std::uint64_t& total_size, bool& has_gguf,
                     std::string& error) {
-    const std::string url = hf_endpoint() + "/api/models/" +
-                            hf_model_path(model_id) + "/tree/" +
-                            hf_url_encode(revision) + "?recursive=true";
-    const HfHttpResponse response = hf_http_get(url, token);
-    if (!response.ok) {
-        error = response.error;
-        return false;
-    }
-    json tree;
-    try {
-        tree = json::parse(response.body);
-    } catch (const std::exception& parse_error) {
-        error = std::string("invalid HF tree response: ") + parse_error.what();
-        return false;
-    }
-    if (!tree.is_array()) {
-        error = "HF tree response is not an array";
-        return false;
-    }
     std::vector<json> entries;
     total_size = 0;
     has_gguf = false;
-    for (const auto& item : tree) {
-        if (!item.is_object()) continue;
-        const std::string type = item.value("type", std::string{});
-        if (type != "file") continue;
-        const std::string path = item.value("path", std::string{});
-        if (path.empty() || !hf_weight_file(path)) continue;
-        std::int64_t size = 0;
-        if (item.contains("size") && item.at("size").is_number()) {
-            try {
-                size = item.at("size").get<std::int64_t>();
-            } catch (...) {
-                size = 0;
-            }
+    std::string cursor;
+    for (int page = 0; page < 10; ++page) {
+        std::string url = hf_endpoint() + "/api/models/" +
+                          hf_model_path(model_id) + "/tree/" +
+                          hf_url_encode(revision) + "?recursive=true";
+        if (!cursor.empty()) {
+            url += "&cursor=" + cursor;
         }
-        total_size += static_cast<std::uint64_t>(std::max<std::int64_t>(0, size));
-        has_gguf = has_gguf || hf_weight_format(path) == "gguf";
-        entries.push_back(hf_file_json(path, size));
+        const HfHttpResponse response = hf_http_get(url, token);
+        if (!response.ok) {
+            if (page == 0) {
+                error = response.error;
+                return false;
+            }
+            break;
+        }
+        json tree;
+        try {
+            tree = json::parse(response.body);
+        } catch (const std::exception& parse_error) {
+            if (page == 0) {
+                error = std::string("invalid HF tree response: ") +
+                        parse_error.what();
+                return false;
+            }
+            break;
+        }
+        if (!tree.is_array()) {
+            if (page == 0) {
+                error = "HF tree response is not an array";
+                return false;
+            }
+            break;
+        }
+        for (const auto& item : tree) {
+            if (!item.is_object()) continue;
+            const std::string type = item.value("type", std::string{});
+            if (type != "file") continue;
+            const std::string path = item.value("path", std::string{});
+            if (path.empty() || !hf_weight_file(path)) continue;
+            std::int64_t size = 0;
+            if (item.contains("size") && item.at("size").is_number()) {
+                try {
+                    size = item.at("size").get<std::int64_t>();
+                } catch (...) {
+                    size = 0;
+                }
+            }
+            total_size +=
+                static_cast<std::uint64_t>(std::max<std::int64_t>(0, size));
+            has_gguf = has_gguf || hf_weight_format(path) == "gguf";
+            entries.push_back(hf_file_json(path, size));
+        }
+        cursor = hf_next_cursor(response.link);
+        if (cursor.empty()) break;
     }
     std::sort(entries.begin(), entries.end(), [](const json& left,
                                                   const json& right) {
@@ -5786,16 +5833,7 @@ Response CppWorkerAdapter::handle_hf_search(
             continue;
         }
         if (!files.is_array() || files.empty()) continue;
-        std::string recommended;
-        for (const auto& file : files) {
-            if (file.value("quantization", std::string{}) == "Q4_K_M") {
-                recommended = file.value("path", std::string{});
-                break;
-            }
-        }
-        if (recommended.empty()) {
-            recommended = files.front().value("path", std::string{});
-        }
+        const std::string recommended = hf_choose_recommended(files);
         results.push_back(json{
             {"id", id},
             {"name", name},

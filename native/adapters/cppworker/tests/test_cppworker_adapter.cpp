@@ -16,6 +16,8 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <memory>
@@ -873,11 +875,52 @@ void test_operator_load_advisor() {
           "advisor must stay degraded without a VRAM/RAM budget");
 }
 
+void test_identity_file_loader() {
+    using ol::adapters::cppworker::load_build_identity_file;
+    const std::string payload =
+        R"({"service":"cppworker","version":"r1252-test","image_tag":"gpu-r1252","commit":"abc1234","commit_full":"abc1234def5678abc1234def5678abc1234def56","commit_date":"2026-12-28T00:00:00Z","build_date":"2026-12-28T01:00:00Z","author":"Build Bot","llama_commit":"cd2112da81","llama_date":"2026-12-19","rpc_proto":"12.0.0"})";
+    const auto path = std::filesystem::temp_directory_path() /
+                      "cppworker-identity-loader-test.json";
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << payload;
+    }
+    CppWorkerBuildIdentity identity;
+    std::string error;
+    check(load_build_identity_file(path.string(), identity, &error),
+          "identity loader must accept the Go manifest: " + error);
+    check(identity.service == "cppworker" &&
+              identity.version == "r1252-test" &&
+              identity.image_tag == "gpu-r1252" &&
+              identity.commit == "abc1234" &&
+              identity.commit_full ==
+                  "abc1234def5678abc1234def5678abc1234def56" &&
+              identity.author == "Build Bot" &&
+              identity.llama_commit == "cd2112da81" &&
+              identity.llama_date == "2026-12-19" &&
+              identity.rpc_proto == "12.0.0",
+          "identity loader must copy every manifest field");
+    check(identity.identity_digest ==
+              "sha256:1daec90833e66d0c50c94cc2ea4fd4e243ce81f6dff6636ae23b46fe99be05ad",
+          "identity digest must be SHA-256 of the raw manifest bytes");
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << "{not json";
+    }
+    CppWorkerBuildIdentity invalid;
+    check(!load_build_identity_file(path.string(), invalid, &error),
+          "identity loader must reject invalid JSON");
+    check(!error.empty(), "identity loader must report an error");
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+}
+
 int main() {
     test_config_state_and_direct_routes();
     test_runtime_http();
     test_special_token_filter();
     test_fallback_tool_calls();
+    test_identity_file_loader();
     std::cout << "PASS: cppworker health aliases, version identity and public routes\n";
     return 0;
 }

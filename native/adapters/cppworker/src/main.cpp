@@ -110,6 +110,7 @@ void print_usage(std::ostream& out) {
            "  --generation-queue-timeout-ms <n>  queue wait timeout (env CPPWORKER_GENERATION_QUEUE_TIMEOUT_MS; 0=off)\n"
            "  --load-timeout-ms <n>     cooperative model-load timeout (env CPPWORKER_LOAD_TIMEOUT_MS; 0=off)\n"
            "  --queue-limit <n>         waiting generation queue (default 0 = one active, no waiters)\n"
+           "  --identity-file <path>    build identity JSON (env IDENTITY_FILE; default /app/identity.json if present)\n"
            "\n"
            "Other:\n"
            "  --help                    show this help and exit\n"
@@ -135,6 +136,7 @@ struct Options {
     std::uint32_t generation_queue_timeout_ms = 0;
     std::uint32_t load_timeout_ms = 0;
     std::uint32_t queue_limit = 0;
+    std::string identity_file;
     bool help = false;
     bool version = false;
 };
@@ -180,6 +182,9 @@ void apply_env_defaults(Options& options) {
     if (const std::string v = env_string("CPPWORKER_MODELS_DIR"); !v.empty()) {
         add_models_from_directory(options, v);
         options.models_dir = v;
+    }
+    if (const std::string v = env_string("IDENTITY_FILE"); !v.empty()) {
+        options.identity_file = v;
     }
     if (const std::string v = env_string("CPPWORKER_MODEL_NAME"); !v.empty()) {
         const std::string path = env_string("CPPWORKER_MODEL_PATH");
@@ -266,6 +271,8 @@ Options parse_options(int argc, char** argv) {
             if (!parse_u32(value("--load-timeout-ms"), options.load_timeout_ms)) throw std::invalid_argument("invalid --load-timeout-ms");
         } else if (arg == "--queue-limit") {
             if (!parse_u32(value("--queue-limit"), options.queue_limit)) throw std::invalid_argument("invalid --queue-limit");
+        } else if (arg == "--identity-file") {
+            options.identity_file = value("--identity-file");
         } else {
             throw std::invalid_argument("unknown option: " + arg);
         }
@@ -318,6 +325,31 @@ int main(int argc, char** argv) {
         options.generation_queue_timeout_ms;
     config.engine.load_timeout_ms = options.load_timeout_ms;
     config.engine.generation_queue_limit = options.queue_limit;
+
+    std::string identity_path = options.identity_file;
+    if (identity_path.empty()) {
+        const std::string default_identity = "/app/identity.json";
+        std::error_code exists_error;
+        if (std::filesystem::exists(default_identity, exists_error) &&
+            !exists_error) {
+            identity_path = default_identity;
+        }
+    }
+    if (!identity_path.empty()) {
+        std::error_code exists_error;
+        if (!std::filesystem::exists(identity_path, exists_error) ||
+            exists_error) {
+            std::cerr << "ol_cppworker: identity file not found: "
+                      << identity_path << "\n";
+            return 2;
+        }
+        std::string identity_error;
+        if (!load_build_identity_file(identity_path, config.build_identity,
+                                      &identity_error)) {
+            std::cerr << "ol_cppworker: " << identity_error << "\n";
+            return 2;
+        }
+    }
 
     try {
         boost::asio::io_context io;

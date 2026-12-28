@@ -35,6 +35,7 @@ extern "C" {
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <exception>
 #include <limits>
 #include <map>
@@ -3265,6 +3266,59 @@ FallbackToolCallParseResult parse_fallback_tool_calls(std::string text) {
         result.parsed = true;
     }
     return result;
+}
+
+bool load_build_identity_file(const std::string& path,
+                              CppWorkerBuildIdentity& identity,
+                              std::string* error) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        if (error) *error = "cannot open identity file: " + path;
+        return false;
+    }
+    std::string bytes((std::istreambuf_iterator<char>(input)),
+                      std::istreambuf_iterator<char>());
+    if (bytes.empty()) {
+        if (error) *error = "identity file is empty: " + path;
+        return false;
+    }
+    try {
+        const json body = json::parse(bytes);
+        if (!body.is_object()) {
+            if (error) *error = "identity file must contain a JSON object";
+            return false;
+        }
+        CppWorkerBuildIdentity parsed;
+        const auto take = [&](const char* key, std::string& out) {
+            if (body.contains(key) && body.at(key).is_string()) {
+                out = body.at(key).get<std::string>();
+            }
+        };
+        take("service", parsed.service);
+        take("version", parsed.version);
+        take("image_tag", parsed.image_tag);
+        take("commit", parsed.commit);
+        take("commit_full", parsed.commit_full);
+        take("commit_date", parsed.commit_date);
+        take("build_date", parsed.build_date);
+        take("author", parsed.author);
+        take("llama_commit", parsed.llama_commit);
+        take("llama_date", parsed.llama_date);
+        take("rpc_proto", parsed.rpc_proto);
+        unsigned char digest[SHA256_DIGEST_SIZE] = {};
+        sha256_hash(digest,
+                    reinterpret_cast<const unsigned char*>(bytes.data()),
+                    bytes.size());
+        parsed.identity_digest = "sha256:" + hex_bytes(digest, sizeof(digest));
+        identity = std::move(parsed);
+        return true;
+    } catch (const std::exception& ex) {
+        if (error) *error = "invalid identity file: " + std::string(ex.what());
+        return false;
+    } catch (...) {
+        if (error) *error = "invalid identity file";
+        return false;
+    }
 }
 
 CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)

@@ -52,6 +52,13 @@ struct CppWorkerBuildIdentity {
     std::string identity_digest;  // build_identity_digest (R1234)
 };
 
+// R1234: load the Go `/app/identity.json` manifest and compute its SHA-256
+// digest over the raw file bytes. Returns false with a stable error for a
+// missing/invalid file; the composition root decides whether that is fatal.
+bool load_build_identity_file(const std::string& path,
+                              CppWorkerBuildIdentity& identity,
+                              std::string* error = nullptr);
+
 // Outbound balancer self-registration, mirroring
 // cmd/cppworker/balancer_register.go. Disabled by default and has no host or
 // backend-id defaults: a session starts only when enabled is true and

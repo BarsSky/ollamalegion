@@ -143,8 +143,10 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
   диагностика принадлежат balancer/WebUI, но native обязан отдавать
   `build_identity_digest` в identity surfaces и `workerIdentityDigest` в
   self-registration (R1234). Это добавлено в адаптер/registration и покрыто
-  MinGW adapter/registration тестами; загрузка `/app/identity.json` в
-  standalone composition root остаётся задачей упаковки.
+  MinGW adapter/registration тестами. Standalone root теперь читает
+  `--identity-file`/`IDENTITY_FILE`/`/app/identity.json`, копирует поля и
+  считает SHA-256 по raw-байтам манифеста; smoke `/api/info` и `/api/version`
+  прошёл. Dirty-marker и diagnostics bundle остаются задачами упаковки.
 - **R1236/R1237/R1252.** Rename `cppbackend`-файлов, bridge parity test для
   `mtp_helper`, разбиение GGUF-модулей R628 и structure guard — это Go/WebUI
   refactor. Native llama.cpp/GGUF-парсер не меняется; native build trees
@@ -173,8 +175,9 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
 - [ ] R1219: `mtpMaxDraft` validation (только вместе с MTP) и operator advice.
 - [ ] R1220/P-9: единая surface-fidelity матрица direct/buffered/non-stream/
   auto-stream для OpenAI и Ollama, включая tools+reasoning.
-- [ ] R1231/R1234/R1238: identity-file loader, SHA-256 digest, dirty marker и
-  debug bundle в composition root/упаковке.
+- [x] R1231/R1234: identity-file manifest loader + SHA-256 digest в
+  composition root; adapter/registration и CLI smoke прошли.
+- [ ] R1238/R1231: dirty marker и debug bundle в composition root/упаковке.
 - [ ] R1221–R1235: operation history/applyId/progress parity там, где native
   отдаёт model lifecycle; balancer-owned поля не дублировать в engine.
 

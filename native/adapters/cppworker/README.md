@@ -407,10 +407,11 @@ Omission and cleaning rules (matching `About.Fields()` / `cleanStampR486`):
 There is no build-stamp/identity-file loader in this increment. Empty defaults
 mean "no build identity known", not "this binary is unstamped in production".
 A future composition root should fill `build_identity` from build metadata.
-R1234 adds the `identity_digest`/`build_identity_digest` plumbing: the digest is
-reported when the composition root supplies it, while reading
-`/app/identity.json` (or `IDENTITY_FILE`) and hashing its bytes remains a
-standalone-root/packaging task.
+R1234 adds the `identity_digest`/`build_identity_digest` plumbing. The
+standalone root accepts `--identity-file <path>`, `IDENTITY_FILE`, or uses
+`/app/identity.json` when present; it copies the manifest fields and computes
+`build_identity_digest` as SHA-256 over the raw file bytes. A missing explicit
+file is a startup error; an absent default file keeps empty identity.
 
 ## Balancer self-registration
 

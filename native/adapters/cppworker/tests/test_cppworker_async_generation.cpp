@@ -1568,6 +1568,33 @@ void test_openai_completions_nonstream_last_prompt(const std::string& model_path
           "non-stream completions must populate last-prompt");
 }
 
+void test_ollama_chat_nonstream_last_prompt(const std::string& model_path,
+                                             const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+    HttpResponse response = post_json(
+        port, "/api/chat",
+        json{{"model", "tiny"},
+             {"messages",
+              json::array({json{{"role", "user"}, {"content", "a"}}})},
+             {"stream", false},
+             {"max_tokens", 1}},
+        {}, 5000);
+    const json chat =
+        expect_json(response, 200, "non-stream Ollama chat last-prompt");
+    check(chat.at("message").at("role") == "assistant",
+          "non-stream Ollama chat must return an assistant message");
+    HttpResponse last_prompt_response = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    const json last_prompt = expect_json(
+        last_prompt_response, 200, "non-stream Ollama last-prompt");
+    check(last_prompt.at("endpoint") == "/api/chat" &&
+              last_prompt.at("model") == "tiny" &&
+              last_prompt.at("status") == "ok",
+          "non-stream Ollama chat must populate last-prompt");
+}
+
 void test_cancel_active_generation(const std::string& model_path,
                                    const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1894,6 +1921,7 @@ int main(int argc, char** argv) {
     test_openai_completions_stream_last_prompt(model_path, eos_path);
     test_openai_chat_nonstream_last_prompt(model_path, eos_path);
     test_openai_completions_nonstream_last_prompt(model_path, eos_path);
+    test_ollama_chat_nonstream_last_prompt(model_path, eos_path);
     test_bounded_queue_and_busy_admin(model_path, eos_path);
     test_streaming_queue_and_busy_admin(model_path, eos_path);
     test_clean_stop_with_queued_and_running(model_path, eos_path);

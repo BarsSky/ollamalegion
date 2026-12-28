@@ -1168,6 +1168,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: latest Vulkan повторно проверен на 13.34 после RPC cache/MTP
+  guard: Vulkan0 RTX 5060, `parity_smoke --native-only --with-tools` PASSED,
+  временные файлы удалены.
 - 2026-12-29: после RPC identity cache пересобраны CUDA/Vulkan, CTest 8/8; README limitations обновлены.
 - 2026-12-29: RPC build/proto gate cache 120 s (как Go); повторный
   capacity/load использует кэш; mismatch-load по-прежнему отклоняется.

@@ -295,6 +295,7 @@
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now supports `--native-only` for standalone native checks (including the planned 13.34 run).
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Latest Vulkan build re-ran the full native-only parity smoke on node 13.34 (Vulkan0 RTX 5060, existing C Qwen3 model) after the RPC cache/MTP guard changes: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after the RPC identity cache passed CTest 8/8 each; native README limitations now reflect implemented RPC client, recover middleware, HF and capacity evidence.
 - RPC donor `/api/v1/cppworker/config` build/proto lookups are now cached for 120 s (Go-compatible gate cache); mismatched-load rejection remains, repeated capacity calls reuse the cached identity.
 - Latest MSVC CUDA and Vulkan rebuilds after the MTP guard and profile slotPlan changes passed CTest 8/8 each.

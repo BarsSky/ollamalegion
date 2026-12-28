@@ -1633,6 +1633,23 @@ void test_embedding_does_not_populate_last_prompt(
         port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
     check(last_prompt.status == 404,
           "embeddings must not populate the inference last-prompt");
+    HttpResponse generated = post_json(
+        port, "/api/generate", generate_json("tiny", 1), {}, 5000);
+    expect_json(generated, 200, "generate before embedding");
+    HttpResponse after_inference = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    check(expect_json(after_inference, 200, "last-prompt after generate")
+                  .at("endpoint") == "/api/generate",
+          "generation must populate last-prompt");
+    HttpResponse embedding_after = post_json(
+        port, "/api/embed",
+        json{{"model", "tiny"}, {"input", "a"}}, {}, 5000);
+    expect_json(embedding_after, 200, "embed after generate");
+    HttpResponse still_generation = get(
+        port, "/api/v1/cppworker/debug/last-prompt", bearer_headers(), 5000);
+    check(expect_json(still_generation, 200, "last-prompt after embedding")
+                  .at("endpoint") == "/api/generate",
+          "embedding must not overwrite an existing generation snapshot");
 }
 
 void test_cancel_active_generation(const std::string& model_path,

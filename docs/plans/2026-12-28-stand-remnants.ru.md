@@ -30,7 +30,25 @@ structural/WebUI-ворот и сделать batched-телеметрию ви�
 
 ### 3.1. P1 — закрыть R628 без ослабления ratchet
 
-**Факт.** `TestR628_NoNewGiantFiles` сейчас красный:
+**Статус:** реализовано в R1252.
+
+- `tests/structure_ratchet_r628_test.go` и `scripts/structure_report.ps1` узко
+  игнорируют generated build-деревья `native/adapters/*/build-*`.
+- `gguf-detail-settings.js` — 1498 непустых строк; RPC-панель вынесена в
+  `gguf-detail-rpc.js` (224 строки), script-тег до settings.
+- `gguf-detail-models.js` — 1229; layout-хелперы (`exactLayerPlanJS`,
+  `deriveLayerPlanJS`, `firstLayerFrom`, `buildLayoutFlags`) вынесены в
+  `gguf-model-layout-helpers.js` (286 строк), script-тег до models.
+- `size-baseline-r628.txt` не менялся (3 записи).
+- Проверка: `go test -tags llama_stub ./tests -run 'TestR628|TestR506|TestR734'`
+  — pass; полный WebUI — 287/287; `structure_report.ps1`: giant-файлов 3
+  (цель <=3), старый долг по длине функций не относится к R628.
+- Полный `go test -tags llama_stub ./...`: пакет `tests` зелёный; остаются
+  несвязанные `artifacts` (C++ файлы без Go-пакета) и флак
+  `cmd/sdworker/TestHF_BundleReturns202AndRegistersModel` (повторный запуск
+  pass).
+
+**Факт (до R1252).** `TestR628_NoNewGiantFiles` был красный:
 
 - 6 файлов в `native/adapters/cppworker/build-llama-vulkan-msvc/...` —
   gitignored generated build-tree (`build-*/`), не отслеживаемый исходный код;
@@ -131,6 +149,18 @@ UI их пока не показывает.
 acceptance-шаг; агент стенд не трогает.
 
 ### 3.4. P3 — финальная локальная сверка (после P1/P2)
+
+**Статус:** локальная сверка выполнена (R1252):
+
+- `go test -tags llama_stub ./...`: пакет `tests` зелёный (298 с); полный
+  прогон также показал несвязанные `artifacts` (C++ probe без Go-пакета) и
+  флак `cmd/sdworker/TestHF_BundleReturns202AndRegistersModel` (повторный
+  targeted-прогон — pass).
+- WebUI — 287/287; R628/R506/R734 targeted — pass; structure_report: giant=3
+  и старый долг по длине функций.
+- Docs/IIFE/assets/i18n gates — pass.
+- Образы с R1250–R1252 ещё не пересобирались; это отдельный шаг после
+  локальной сверки.
 
 - `go test -tags llama_stub ./...` после R628: `tests` должен стать зелёным;
   зафиксировать вывод.

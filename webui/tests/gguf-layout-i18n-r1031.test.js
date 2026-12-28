@@ -12,7 +12,9 @@ const ROOT = path.join(__dirname, '..', '..');
 const read = function (p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); };
 const page = read('webui/js/modules/gguf-detail-models.js');
 const params = read('webui/js/modules/gguf-detail-params.js');
-const all = page + '\n' + params;
+// R1252: pure layout helpers moved to their own module.
+const layout = read('webui/js/modules/gguf-model-layout-helpers.js');
+const all = page + '\n' + params + '\n' + layout;
 const ru = read('webui/js/i18n/ru.js');
 const en = read('webui/js/i18n/en.js');
 

@@ -1,3 +1,18 @@
+## [Unreleased — R1252: close R628 structure guard, 2026-12-28]
+
+- The R628 size guard and `structure_report.ps1` now ignore generated
+  `native/adapters/*/build-*` trees (gitignored build artifacts, not product
+  code); the giant-file metric drops back to the 3 baseline modules.
+- The RPC panel (`renderRpcServerState`, `renderRpcPeers`, `measureLinkSpeed`)
+  moved from `gguf-detail-settings.js` to `gguf-detail-rpc.js`; settings is
+  1498 nonblank lines. Pure layer-plan helpers (`exactLayerPlanJS`,
+  `deriveLayerPlanJS`, `firstLayerFrom`, `buildLayoutFlags`) moved from
+  `gguf-detail-models.js` to `gguf-model-layout-helpers.js`; models is 1229.
+  Both modules keep the same exports and load through the existing factory +
+  lazy-require pattern.
+- `size-baseline-r628.txt` is unchanged. R628 tests and the WebUI suite pass;
+  the full Go rewrite's `tests` package is green.
+
 ## [Unreleased — R1251: batched prefill/decode badge in Monitor, 2026-12-28]
 
 - The Monitor backend row now shows a compact `⚡ Pn/Dn` badge next to model

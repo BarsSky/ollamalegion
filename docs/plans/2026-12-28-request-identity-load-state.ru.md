@@ -19,7 +19,7 @@ active-calls monitor test), `01ee6bf4` (R1236 R506 file renames), `f297e9df` (R1
 parity), `272c3627` (R1238 dirty build marker), `d51e8c21` (R1239
 load-failure cleanup), `5e970fa5` (R1240 plan reconciliation), `c5d1b3b7`
 (R1241 batched telemetry transport), `c9e476e3` (R1250 measurement pool),
-`7164d0a7` (R1251 batched Monitor badge).  
+`7164d0a7` (R1251 batched Monitor badge), R1252 (R628 closure).
 **Основание:** диагностические архивы второго стенда 07:41/08:07/08:20 UTC и
 разбор кода после теста образов с тегом `r1134` (фактический commit
 `5d0d0c8d`; WebUI identity в архиве неизвестна: `version=dev`).
@@ -426,18 +426,18 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1233 apply progress summary: targeted `TestR1233`, полный `internal/api` (100 с) и полный `internal/balancer` (448 с) — pass; apply recent-запись содержит `progress.state` (`completed`/`partial`/`error`) и карту статусов backends.
 - R1234 worker identity digest: targeted `TestR1234`, `TestR486`, `TestR493`, `TestR715`, полный `internal/agent` (30 с), `pkg/version`, полный `internal/api` (98 с), полный `internal/balancer` (417 с) и сборка `cmd/cppworker`/`cmd/sdworker` — pass; digest идёт из `build_identity_digest` воркера через агента в `workerIdentityDigest` и показывается в диагностике.
 - R1235 active-calls monitor test: `node webui/js/monitor/usage-calls-r1235.test.js` и полный WebUI suite (285/285) — pass; phase/stream/slot class#seq/ctx зафиксированы.
-- R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles`, `TestR1144`/`TestR1175`/`TestR1174` и полный `internal/cppbackend` (52 с) — pass. R628 (native/WebUI giants) остаётся предсуществующим.
+- R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles`, `TestR1144`/`TestR1175`/`TestR1174` и полный `internal/cppbackend` (52 с) — pass. R628 закрыт в R1252.
 - R1237 bridge parity: `TestR734_BridgeTestSourcesCoverBridgeSources`, `TestR734_BridgeIncludeDirsParity`, `TestR734_BridgeTestsCompileEveryCsrc` — pass; `mtp_helper.cpp` добавлен в compile-only цель тестов.
 - R1238 dirty marker: временный git-репозиторий дал clean `ba3e7fd` (`GitDirty=False`) и dirty `ba3e7fd-dirty` (`GitDirty=True`); `check-image-tags.ps1` parser syntax — pass; docs gates — pass. Полная проверка образа не запускалась.
 - R1239 load-failure cleanup: `gguf-loading-state-r395.test.js` и полный WebUI suite (285/285) — pass; `markLoadFailed` удаляет локальную loading-строку, watcher снят, ошибка остаётся в toast/log/серверной истории.
 - R1240 plan reconciliation: checklist LoadOperation закрыт по R1221–R1239 (terminal/error/progress/requested/applied/applyId); canonical/alias закрыт решением — SessionManager memory-only, R1223 канонизирует входящие ID, заданных legacy-строк для миграции нет. Live-пункты и benchmark остаются открытыми.
-- R1241 batched telemetry transport: targeted `TestR1241`, полный `internal/balancer` (382 с) и `internal/api` targeted — pass; `loadedModels[].batchedSessions` доступны в балансере/кластере; отдельная UI-колонка ещё не добавлена.
-- Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
-  `tests` остаётся красным из-за **предсуществующего** R628 (native/WebUI
-  giants). R506 и R734 закрыты: R1236 переименовал четыре старых
-  `internal/cppbackend/*_rNNN.go` в тематические файлы, R1237 добавил
-  `csrc/mtp_helper.cpp` в compile-only цель тестов. Задача по R628 и
-  batched-UI вынесена в
+- R1241 batched telemetry transport: targeted `TestR1241`, полный `internal/balancer` (382 с) и `internal/api` targeted — pass; `loadedModels[].batchedSessions` доступны в балансере/кластере; R1251 добавил compact badge/tooltip в Monitor.
+- R1252 R628 closure: generated `native/adapters/*/build-*` исключены из R628-стража и structure_report; RPC-панель вынесена из settings в `gguf-detail-rpc.js` (settings 1498), layout-хелперы — из models в `gguf-model-layout-helpers.js` (models 1229); baseline не менялся. `go test -tags llama_stub ./tests -run 'TestR628|TestR506|TestR734'`, WebUI 287/287, structure_report (giant=3) — pass. Полный `./...`: `tests` pass; `artifacts` (C++ probe без Go-пакета) и флак sdworker остаются вне R628.
+- Полный `go test -tags llama_stub ./...`: пакет `tests` теперь зелёный
+  (R1252); R506/R734 закрыты ранее. В полном `./...` остаются несвязанные
+  `artifacts` (C++ probe без Go-пакета) и флак
+  `cmd/sdworker/TestHF_BundleReturns202AndRegistersModel` (повторный запуск —
+  pass). Задача по R628 и batched-UI закрыта в
   [2026-12-28-stand-remnants.ru.md](2026-12-28-stand-remnants.ru.md).
 - В образе WebUI `/app/identity.json` уже есть (R486/R715); в архиве он не
   был подключён к `WEBUI_IDENTITY_FILE`, поэтому `services.webui` показывал

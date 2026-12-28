@@ -132,6 +132,20 @@ func nonBlankLinesR628(path string) (int, error) {
 	return n, nil
 }
 
+// isGeneratedNativeBuildDirR628 — gitignored build-деревья нативных адаптеров
+// (`native/adapters/*/build-*`). В них лежат generated/скачанные исходники
+// (llama.cpp, Vulkan SDK), это не наш код и не предмет метрики §5.
+func isGeneratedNativeBuildDirR628(rel string) bool {
+	parts := strings.Split(normalizeStructurePathR506(rel), "/")
+	for i := 0; i+3 < len(parts); i++ {
+		if parts[i] == "native" && parts[i+1] == "adapters" &&
+			strings.HasPrefix(parts[i+3], "build-") {
+			return true
+		}
+	}
+	return false
+}
+
 // scanSizeR628 — все боевые файлы >= порога: rel-путь (прямой слэш) → строк.
 func scanSizeR628(t *testing.T) map[string]int {
 	t.Helper()
@@ -143,6 +157,9 @@ func scanSizeR628(t *testing.T) map[string]int {
 		}
 		if d.IsDir() {
 			if sizeSkipDirsR628[d.Name()] {
+				return filepath.SkipDir
+			}
+			if rel, relErr := filepath.Rel(root, path); relErr == nil && isGeneratedNativeBuildDirR628(rel) {
 				return filepath.SkipDir
 			}
 			return nil

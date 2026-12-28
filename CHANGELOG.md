@@ -67,6 +67,7 @@
 - Last-prompt test expansion verified by full MinGW/MSVC/CUDA/Vulkan/runtime sweep.
 - README summary updated to the current Stage 2b+ feature set and remaining gaps.
 - Post-streaming full local test sweep green (MinGW/MSVC/runtime/CUDA/Vulkan/docs).
+- GPU Stage note updated to record the later full CUDA/Vulkan 8/8 CTest runs.
 - R1118 Stage summary checkboxes updated for implemented cancel/timeouts/think/tests.
 - Async test now verifies embeddings preserve a chat streaming snapshot.
 - README last-prompt docs now state embedding exclusion explicitly.

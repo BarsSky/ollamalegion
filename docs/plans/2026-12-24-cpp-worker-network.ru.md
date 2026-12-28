@@ -401,7 +401,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   (CUDA 13.3.33/arch 86) и `build-llama-vulkan-msvc` (Vulkan SDK 1.4.328.1),
   target `ol_cppworker`; tiny GGUF с `--n-gpu-layers 1` загружен на CUDA0/
   Vulkan0 (RTX 3070), `/api/generate` вернул `aaaa`, `/api/show`/`/api/ps`/
-  unload прошли. Полные CUDA/Vulkan test-suites не выполнялись.
+  unload прошли. Позже полные CUDA/Vulkan CTest suites прогнаны: 8/8 each.
 - [x] Reasoning output split: shared `ReasoningStreamState`/tag-pair parser
   (R1124/R1126 reasoning tag set, not full structured chat parser); non-stream
   and streaming fields for generate/chat/OpenAI/completions; unit tests;

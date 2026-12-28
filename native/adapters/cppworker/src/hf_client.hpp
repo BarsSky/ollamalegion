@@ -19,6 +19,7 @@ struct HfHttpResponse {
 struct HfDownloadResult {
     bool ok = false;
     bool cancelled = false;
+    bool interrupted = false;
     int status = 0;
     std::int64_t total_bytes = 0;
     std::int64_t downloaded_bytes = 0;

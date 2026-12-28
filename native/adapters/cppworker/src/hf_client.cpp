@@ -371,12 +371,18 @@ HfDownloadResult hf_http_download(
     }
 
     DWORD available = 0;
-    while (WinHttpQueryDataAvailable(request.handle, &available)) {
+    for (;;) {
+        if (!WinHttpQueryDataAvailable(request.handle, &available)) {
+            result.interrupted = true;
+            result.error = "HF HTTP read availability failed";
+            return result;
+        }
         if (available == 0) break;
         const DWORD capacity = std::min<DWORD>(available, 256u * 1024u);
         std::string chunk(static_cast<std::size_t>(capacity), '\0');
         DWORD read = 0;
         if (!WinHttpReadData(request.handle, chunk.data(), capacity, &read)) {
+            result.interrupted = true;
             result.error = "HF HTTP body read failed";
             return result;
         }

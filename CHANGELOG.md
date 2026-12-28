@@ -293,6 +293,7 @@
   before creating/renaming files (`invalid_gguf`).
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
+- HF download read interruptions now surface as `status:"interrupted"` with the partial kept for Range resume; write/finalize errors remain `failed`.
 - Cancelling an HF download now removes its `.download` partial (matching Go), while failed/interrupted partials remain resumable by default.
 - `/api/pull` now accepts `hf:<repo>/<filename>` and delegates to the native
   HF downloader, returning `present` when the file already exists.

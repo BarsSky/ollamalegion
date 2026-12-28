@@ -226,6 +226,10 @@ void HfDownloadManager::run(std::shared_ptr<Task> task) {
         task->progress.resumable = false;
         std::error_code remove_error;
         std::filesystem::remove(task->progress.temp_path, remove_error);
+    } else if (result.interrupted) {
+        task->progress.status = "interrupted";
+        task->progress.error_message = result.error;
+        task->progress.resumable = true;
     } else if (!result.ok) {
         task->progress.status = "failed";
         task->progress.error_message = result.error;

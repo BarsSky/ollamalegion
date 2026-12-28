@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] HEAD conditionals: `HEAD /api/models/export` evaluates If-None-Match
+  (weak/list/`*`) and If-Modified-Since as `304`; async test covers both.
+  Range is still ignored on HEAD.
 - [x] HEAD error/auth tests: HEAD export returns `401` without token, `404`
   for unknown model, and `403` for a path outside models_dir, all bodyless.
 - [x] Split HEAD tests: `HEAD` for split part returns part headers/Content-Length;

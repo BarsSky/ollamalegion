@@ -1071,6 +1071,22 @@ void test_export_endpoints(const std::string& model_path,
               header_value(head_export, "X-Model-Filename") ==
                   std::filesystem::path(model_path).filename().string(),
           "HEAD export must return file headers without a body");
+    Headers head_inm_headers = bearer_headers();
+    head_inm_headers.emplace_back("If-None-Match",
+                                  header_value(export_response, "ETag"));
+    HttpResponse head_inm = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_inm_headers, 5000));
+    check(head_inm.status == 304 && head_inm.body.empty(),
+          "HEAD export If-None-Match must return 304");
+    Headers head_ims_headers = bearer_headers();
+    head_ims_headers.emplace_back(
+        "If-Modified-Since", header_value(export_response, "Last-Modified"));
+    HttpResponse head_ims = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_ims_headers, 5000));
+    check(head_ims.status == 304 && head_ims.body.empty(),
+          "HEAD export If-Modified-Since must return 304");
     HttpResponse head_unauthorized = HttpClient::send(
         make_request(http::verb::head, port,
                      "/api/models/export?name=tiny", "", {}, 5000));

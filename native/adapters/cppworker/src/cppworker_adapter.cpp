@@ -4756,8 +4756,69 @@ Response CppWorkerAdapter::handle_export_head(
         const std::string http_date = http_date_value(modified_at);
         if (!http_date.empty()) response.set("Last-Modified", http_date);
     }
-    response.set("ETag", "\"" + std::to_string(selected.size) + "-" +
-                             std::to_string(modified_at) + "\"");
+    const std::string etag =
+        "\"" + std::to_string(selected.size) + "-" +
+        std::to_string(modified_at) + "\"";
+    response.set("ETag", etag);
+    const auto etag_matches = [&](const std::string& header,
+                                  bool allow_weak) {
+        if (header == "*") return true;
+        std::size_t start = 0;
+        while (start <= header.size()) {
+            const std::size_t comma = header.find(',', start);
+            std::string candidate =
+                header.substr(start, comma == std::string::npos
+                                        ? std::string::npos
+                                        : comma - start);
+            const auto first = candidate.find_first_not_of(" \t");
+            const auto last = candidate.find_last_not_of(" \t");
+            candidate = first == std::string::npos
+                            ? std::string()
+                            : candidate.substr(first, last - first + 1);
+            if (candidate.rfind("W/", 0) == 0) {
+                if (!allow_weak) {
+                    if (comma == std::string::npos) break;
+                    start = comma + 1;
+                    continue;
+                }
+                candidate = candidate.substr(2);
+            }
+            if (candidate == etag) return true;
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+        return false;
+    };
+    const auto not_modified = [&]() {
+        Response result;
+        result.version(11);
+        result.result(http::status::not_modified);
+        result.set("Accept-Ranges", "bytes");
+        result.set("ETag", etag);
+        if (modified_at != 0) {
+            const std::string http_date = http_date_value(modified_at);
+            if (!http_date.empty()) result.set("Last-Modified", http_date);
+        }
+        result.set("X-Model-Filename", selected.name);
+        result.set("X-Model-SizeBytes", std::to_string(selected.size));
+        return result;
+    };
+    const auto if_none_match = request["If-None-Match"];
+    if (!if_none_match.empty() &&
+        etag_matches(std::string(if_none_match.begin(),
+                                 if_none_match.end()),
+                     true)) {
+        return not_modified();
+    }
+    const auto if_modified = request["If-Modified-Since"];
+    if (if_none_match.empty() && !if_modified.empty()) {
+        std::time_t since = 0;
+        if (parse_http_date_value(
+                std::string(if_modified.begin(), if_modified.end()), since) &&
+            modified_at != 0 && modified_at <= since) {
+            return not_modified();
+        }
+    }
     response.content_length(selected.size);
     response.body().clear();
     return response;

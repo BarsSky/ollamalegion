@@ -546,6 +546,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
+  updated from the outdated "no full lifecycle/profiles" wording to the current
+  62-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  remaining MTP/RPC/slots/import/HF and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).
 - [x] HEAD If-Range/split Range tests: strong ETag If-Range keeps 206 length,

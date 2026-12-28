@@ -12,7 +12,7 @@ generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming дл�
 и `/v1/completions` (non-stream/SSE), non-stream и buffered streaming tool
 calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory и activity snapshots уже есть;
-load/queue timeout, слоты, RPC, MoE/MTP и полный model lifecycle ещё не подключены.
+load/queue timeout, pull-профили (disabled/ignoreDefaults/enableReasoning/operatorLoad defaults), создание alias/copy, managed delete (single/split + marker), export manifest и chunked export с HEAD/Range/conditional GET подключены; слоты/slotPlan, RPC, MoE/MTP, import и HF downloader ещё не подключены.
 MSVC CUDA/Vulkan engine builds и standalone tiny-GGUF smoke (2026-12-27)
 выполнены; полные CTest 8/8 в обеих GPU-сборках и Qwen3-4B chat smoke прошли.
 Добавлен минимальный
@@ -153,26 +153,7 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 - **Protocol/chat (R1124/R1126):** data-driven `<SPECIAL_n>`, `/rpc-server/log`
   summary, профиль/reasoning-default вместо model-specific env, единый chat
   parser; R1123 usage/counts доходит до call-ledger балансера.
-- **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
-  `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, alias discovery
-  из `.gguf.json` sidecar, `/api/chat`
-  и `/v1/chat/completions` (non-stream/SSE) с non-stream и buffered streaming
-  tool calls (JSON/XML fallback, tool history, `parse_special=true`),
-  data-driven special-token filter, GGUF capability cards in model-dir
-  inventory, `/api/model`, `/api/models/effective`, read-only config/runtime,
-  `/api/rpc-link-probe`,
-  operator-load advice (auto/override budget) и `/v1/completions`
-  (non-stream/SSE), embeddings routes (`/api/embed`, `/api/embeddings`,
-  `/v1/embeddings`), `load-with-params`/`reload` subsets (runtime
-  flashAttn/useMmap/kvCacheType), `/api/tokenize`, model-dir inventory,
-  activity snapshots, `/api/infer/metrics`, `/metrics` и active `/api/cancel`
-  (all/model/user/id) уже есть;
-  нет полного model lifecycle/profiles, полного R1124/R1126 structured
-  parser, prompt-side enable_thinking для
-  fallback-шаблонов, OpenAI response_format GBNF уже подключён,
-  cancel_load/non-stream disconnect, queue/load timeout добавлены,
-  multi-slot/slotPlan,
-  RPC, MoE/MTP.
+- **Native status:** Stage 2b+; 62 маршрута. Реализованы load/reload/unload/cancel, pull-профили с owner/disabled/ignoreDefaults/operatorLoad/enableReasoning defaults, alias create/copy/delete, managed delete single/split с `.deleted.json` marker, `/api/models/export/manifest` и chunked `/api/models/export` с HEAD/Range/If-Range/ETag/304, `/api/models/files`/refresh, карточки `/api/models`/`/api/model`/`/api/tags`/`/api/show` с digest/details/alias parent_model, `/api/ps`, activity/metrics, debug/last-prompt (non-stream), chat/OpenAI/SSE/tools/reasoning/usage/stop, sampling controls, embeddings, tokenize и operator-load advice. Остаются multi-slot/slotPlan, RPC, MoE/MTP, import/HF downloader, полный R1124/R1126 structured parser, prompt-side enable_thinking и часть Go-parity; Docker conformance-прогон заблокирован.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 
 ## 7. Открытые вопросы

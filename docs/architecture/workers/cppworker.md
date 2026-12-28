@@ -12,7 +12,7 @@ generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for
 `/v1/completions` (non-stream/SSE), non-stream and buffered streaming tool
 calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory and activity snapshots exist;
-load/queue timeout, slots, RPC, MoE/MTP and full model lifecycle are not wired yet. The
+load/queue timeout, pull profiles (disabled/ignoreDefaults/enableReasoning/operatorLoad defaults), alias create/copy, managed single/split delete with a restart marker, and manifest/chunked export with HEAD/Range/conditional GET are wired; slots/slotPlan, RPC, MoE/MTP, import and HF downloads are still missing. The
 MSVC CUDA/Vulkan engine builds and standalone tiny-GGUF smoke passed
 (2026-12-27); full CTest 8/8 in both GPU builds and Qwen3-4B chat smoke passed.
 A minimal
@@ -153,25 +153,7 @@ Latest Go-worker changes are captured in
 - **Protocol/chat (R1124/R1126):** data-driven `<SPECIAL_n>`, `/rpc-server/log`
   summary, profile/reasoning defaults instead of model-specific env, one chat
   parser; R1123 worker usage/counts reaches the balancer call ledger.
-- **Native status:** Stage 2b; minimal loaded-only `/api/models`, `/api/ps` and
-  `/v1/models`, subset `/api/info`, `POST /api/show`, alias discovery from
-  `.gguf.json` sidecars, `/api/chat` and
-  `/v1/chat/completions` (non-stream/SSE) with non-stream and buffered
-  streaming tool calls (JSON/XML fallback, tool history, `parse_special=true`),
-  data-driven special-token filter, GGUF capability cards in model-dir
-  inventory, `/api/model`, `/api/models/effective`, read-only config/runtime,
-  `/api/rpc-link-probe`,
-  operator-load advice (auto/override budget) and `/v1/completions`
-  (non-stream/SSE), embeddings routes (`/api/embed`, `/api/embeddings`,
-  `/v1/embeddings`), `load-with-params`/`reload` subsets (runtime
-  flashAttn/useMmap/kvCacheType), `/api/tokenize`, read-only
-  `/api/models/files`/refresh, activity snapshots, `/api/infer/metrics`,
-  `/metrics` and active `/api/cancel` (all/model/user/id) now exist; no full model lifecycle/profiles, full
-  R1124/R1126 structured parser, prompt-side enable_thinking
-  for fallback templates, OpenAI response_format GBNF is wired,
-  cancel_load/non-stream disconnect, queue/load timeouts added,
-  multi-slot/slotPlan,
-  RPC or MoE/MTP yet.
+- **Native status:** Stage 2b+; 62 routes. Load/reload/unload/cancel, pull profiles with owner/disabled/ignoreDefaults/operatorLoad/enableReasoning defaults, alias create/copy/delete, managed single/split delete with a `.deleted.json` marker, `/api/models/export/manifest` and chunked `/api/models/export` with HEAD/Range/If-Range/ETag/304, `/api/models/files`/refresh, `/api/models`/`/api/model`/`/api/tags`/`/api/show` cards with digest/details/alias parent_model, `/api/ps`, activity/metrics, non-stream debug/last-prompt, chat/OpenAI/SSE/tools/reasoning/usage/stop, sampling controls, embeddings, tokenize and operator-load advice exist. Multi-slot/slotPlan, RPC, MoE/MTP, import/HF downloader, the full R1124/R1126 structured parser, prompt-side enable_thinking and some Go parity remain; the Docker conformance run is blocked.
   Conformance is golden/contract against the Docker worker; Go remains fallback.
 
 ## 7. Open questions

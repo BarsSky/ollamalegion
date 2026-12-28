@@ -161,24 +161,31 @@ func (mm *ModelManager) sendRawRequestWithTokenR307(method, url string, body int
 // пары (op, modelName, backendID) уже есть активная запись младше modelOpTTL.
 // Записи старше modelOpTTL считаются «залипшими» и автоматически перезаписываются —
 // это защищает от блокировки при network-fail, когда releaseOp() не был вызван.
-func (mm *ModelManager) tryAcquireOp(operation, modelName, backendID string) bool {
+// R1225: the same operation ID is emitted by GetActiveOps and retained in
+// terminal history, so an operator can join active progress to the outcome.
+func (mm *ModelManager) tryAcquireOp(operation, modelName, backendID string, requested map[string]interface{}) (bool, string) {
 	mm.mu.Lock()
 	defer mm.mu.Unlock()
 
 	now := time.Now()
 	key := operation + ":" + modelName
 	if backends, exists := mm.activeOps[key]; exists {
-		if startedAt, running := backends[backendID]; running {
-			if now.Sub(startedAt) < modelOpTTL {
-				return false
+		if meta, running := backends[backendID]; running {
+			if now.Sub(meta.StartedAt) < modelOpTTL {
+				return false, ""
 			}
 			// Залипшая запись — перезаписываем.
 		}
-		backends[backendID] = now
 	} else {
-		mm.activeOps[key] = map[string]time.Time{backendID: now}
+		mm.activeOps[key] = make(map[string]activeModelOpR1225)
 	}
-	return true
+	id := mm.nextOperationIDR1225Locked()
+	mm.activeOps[key][backendID] = activeModelOpR1225{
+		ID:        id,
+		StartedAt: now,
+		Requested: requested,
+	}
+	return true, id
 }
 
 func (mm *ModelManager) releaseOp(operation, modelName, backendID string) {

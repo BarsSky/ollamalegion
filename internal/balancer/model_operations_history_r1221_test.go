@@ -79,6 +79,34 @@ func TestR1221_ModelOperationHistoryRecordsErrorAndStillLoading(t *testing.T) {
 	}
 }
 
+func TestR1225_ActiveAndTerminalOperationShareIDAndRequested(t *testing.T) {
+	mm := NewModelManager(nil)
+	requested := map[string]interface{}{"contextSize": 80000, "parallel": 2}
+	ok, id := mm.tryAcquireOp("load", "qwen4", "b1", requested)
+	if !ok || id == "" {
+		t.Fatalf("tryAcquireOp: ok=%v id=%q", ok, id)
+	}
+	active := mm.GetActiveOps()
+	if len(active) != 1 {
+		t.Fatalf("active ops = %+v, want one", active)
+	}
+	if active[0]["id"] != id || active[0]["status"] != "running" {
+		t.Fatalf("active metadata = %+v, want id=%q running", active[0], id)
+	}
+	gotReq, _ := active[0]["requested"].(map[string]interface{})
+	if gotReq["contextSize"] != 80000 || gotReq["parallel"] != 2 {
+		t.Fatalf("active requested = %+v", gotReq)
+	}
+
+	req := ModelOpRequest{Operation: "load", ModelName: "qwen4", ContextSize: intPtrR1221(80000), Parallel: intPtrR1221(2)}
+	mm.recordModelOperationResultWithIDR1221(req, "b1", time.Now(), &ModelOpResult{Success: true}, id)
+	mm.releaseOp("load", "qwen4", "b1")
+	history := mm.GetRecentModelOperationsR1221(1)
+	if len(history) != 1 || history[0].ID != id {
+		t.Fatalf("terminal history = %+v, want same id %q", history, id)
+	}
+}
+
 func TestR1224_RecordOperationOutcomeKeepsErrorCodeAndApplied(t *testing.T) {
 	mm := NewModelManager(nil)
 	started := time.Now().UTC().Add(-50 * time.Millisecond)

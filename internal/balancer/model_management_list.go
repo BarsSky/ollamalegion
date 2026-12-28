@@ -32,7 +32,9 @@ func (mm *ModelManager) ExecuteOperation(backendID string, req ModelOpRequest) (
 	isLlamaCpp := mm.isLlamaCppBackend(backend)
 
 	// Проверяем, не выполняется ли уже такая операция
-	if !mm.tryAcquireOp(req.Operation, req.ModelName, backendID) {
+	requested := requestedModelOpParamsR1221(req)
+	ok, operationID := mm.tryAcquireOp(req.Operation, req.ModelName, backendID, requested)
+	if !ok {
 		return &ModelOpResult{
 			Success:   false,
 			Operation: req.Operation,
@@ -42,13 +44,11 @@ func (mm *ModelManager) ExecuteOperation(backendID string, req ModelOpRequest) (
 		}
 	}
 	defer mm.releaseOp(req.Operation, req.ModelName, backendID)
-	// R1221: terminal history for manual/bulk load operations. Active state
-	// stays in activeOps above; this records final state, error and requested
-	// parameters after every path that acquired an operation (including the
-	// donor/guard/unsupported early returns). It is observational only.
+	// R1221/R1225: terminal history uses the same operation ID that activeOps
+	// exposes; active metadata carries requested parameters for Monitor.
 	startedAt := time.Now()
 	defer func() {
-		mm.recordModelOperationResultR1221(req, backendID, startedAt, result)
+		mm.recordModelOperationResultWithIDR1221(req, backendID, startedAt, result, operationID)
 	}()
 
 	// Берём request_id из глобального fallback-context (ensureModelLoadedOnBackend

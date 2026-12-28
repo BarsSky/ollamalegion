@@ -16,8 +16,8 @@ type ModelManager struct {
 	proxy  *Proxy
 	client *http.Client
 	mu     sync.RWMutex
-	// Активные операции (modelName -> backendID -> startedAt)
-	activeOps map[string]map[string]time.Time
+	// Активные операции (operation:model -> backendID -> metadata)
+	activeOps map[string]map[string]activeModelOpR1225
 	// R1221: последние завершённые операции (терминальные состояния, ошибки,
 	// requested-параметры) для /api/v1/models/operations и diagnostics.
 	operationHistory    []ModelOperationRecordR1221
@@ -53,7 +53,7 @@ func NewModelManager(proxy *Proxy) *ModelManager {
 				IdleConnTimeout:     90 * time.Second,
 			},
 		},
-		activeOps: make(map[string]map[string]time.Time),
+		activeOps: make(map[string]map[string]activeModelOpR1225),
 	}
 }
 

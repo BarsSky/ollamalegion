@@ -43,6 +43,19 @@ type ModelOperationRecordR1221 struct {
 	LoadOrigin     string                 `json:"loadOrigin,omitempty"`
 }
 
+// activeModelOpR1225 is the metadata of an in-flight ModelManager operation.
+// It powers the same operation ID in activeOps and terminal history.
+type activeModelOpR1225 struct {
+	ID        string
+	StartedAt time.Time
+	Requested map[string]interface{}
+}
+
+func (mm *ModelManager) nextOperationIDR1225Locked() string {
+	mm.operationHistorySeq++
+	return fmt.Sprintf("op-%d", mm.operationHistorySeq)
+}
+
 func operationStatusR1221(result *ModelOpResult) string {
 	if result == nil {
 		return "error"
@@ -107,11 +120,16 @@ func requestedModelOpParamsR1221(req ModelOpRequest) map[string]interface{} {
 }
 
 func (mm *ModelManager) recordModelOperationResultR1221(req ModelOpRequest, backendID string, startedAt time.Time, result *ModelOpResult) {
+	mm.recordModelOperationResultWithIDR1221(req, backendID, startedAt, result, "")
+}
+
+func (mm *ModelManager) recordModelOperationResultWithIDR1221(req ModelOpRequest, backendID string, startedAt time.Time, result *ModelOpResult, operationID string) {
 	if mm == nil {
 		return
 	}
 	now := time.Now().UTC()
 	rec := ModelOperationRecordR1221{
+		ID:         operationID,
 		Operation:  req.Operation,
 		ModelName:  req.ModelName,
 		BackendID:  backendID,
@@ -183,8 +201,10 @@ func (mm *ModelManager) RecordOperationOutcomeR1224(operation, modelName, backen
 func (mm *ModelManager) appendModelOperationRecordR1221(rec ModelOperationRecordR1221) {
 	mm.mu.Lock()
 	defer mm.mu.Unlock()
-	mm.operationHistorySeq++
-	rec.ID = fmt.Sprintf("op-%d", mm.operationHistorySeq)
+	if rec.ID == "" {
+		mm.operationHistorySeq++
+		rec.ID = fmt.Sprintf("op-%d", mm.operationHistorySeq)
+	}
 	mm.operationHistory = append(mm.operationHistory, rec)
 	if len(mm.operationHistory) > modelOperationHistoryCapR1221 {
 		mm.operationHistory = mm.operationHistory[len(mm.operationHistory)-modelOperationHistoryCapR1221:]

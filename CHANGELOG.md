@@ -1,3 +1,11 @@
+## [Unreleased — R1225: unified operation IDs for active and terminal model ops, 2026-12-28]
+
+- Active ModelManager operations now carry the same `id` that their terminal
+  history entry receives, plus the requested load parameters. An operator can
+  join a running `/api/v1/models/operations.operations[]` row to the later
+  `.recent[]` outcome by ID. Profile apply still gets its own history ID until
+  it is routed through the same active registry.
+
 ## [Unreleased — R1224: profile apply in operation history, 2026-12-28]
 
 - Successful and failed manual profile apply runs now write terminal records

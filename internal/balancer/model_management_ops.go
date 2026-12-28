@@ -84,15 +84,24 @@ func (mm *ModelManager) GetActiveOps() []map[string]interface{} {
 			op = key[:idx]
 			modelName = key[idx+1:]
 		}
-		for backendID, startedAt := range backends {
-			result = append(result, map[string]interface{}{
+		for backendID, meta := range backends {
+			item := map[string]interface{}{
+				"id":        meta.ID,
 				"operation": op,
 				"modelName": modelName,
 				"backendId": backendID,
-				"startedAt": startedAt.Format(time.RFC3339),
-				"duration":  time.Since(startedAt).String(),
+				"startedAt": meta.StartedAt.Format(time.RFC3339),
+				"duration":  time.Since(meta.StartedAt).String(),
 				"status":    "running",
-			})
+			}
+			if len(meta.Requested) > 0 {
+				reqCopy := make(map[string]interface{}, len(meta.Requested))
+				for k, v := range meta.Requested {
+					reqCopy[k] = v
+				}
+				item["requested"] = reqCopy
+			}
+			result = append(result, item)
 		}
 	}
 	return result

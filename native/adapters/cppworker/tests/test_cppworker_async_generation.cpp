@@ -1107,6 +1107,28 @@ void test_export_endpoints(const std::string& model_path,
               header_value(head_bad_range, "Content-Range") ==
                   "bytes */" + std::to_string(expected.size()),
           "HEAD unsatisfiable Range must return 416 headers without a body");
+    Headers head_if_range_headers = bearer_headers();
+    head_if_range_headers.emplace_back("Range", "bytes=0-3");
+    head_if_range_headers.emplace_back(
+        "If-Range", header_value(export_response, "ETag"));
+    HttpResponse head_if_range = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_if_range_headers, 5000));
+    check(head_if_range.status == 206 && head_if_range.body.empty() &&
+              header_value(head_if_range, "Content-Length") == "4",
+          "HEAD matching If-Range must keep the range length");
+    Headers head_weak_if_range_headers = bearer_headers();
+    head_weak_if_range_headers.emplace_back("Range", "bytes=0-3");
+    head_weak_if_range_headers.emplace_back(
+        "If-Range", "W/" + header_value(export_response, "ETag"));
+    HttpResponse head_weak_if_range = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_weak_if_range_headers, 5000));
+    check(head_weak_if_range.status == 200 &&
+              head_weak_if_range.body.empty() &&
+              header_value(head_weak_if_range, "Content-Length") ==
+                  std::to_string(expected.size()),
+          "HEAD weak If-Range must fall back to the full length");
     HttpResponse head_unauthorized = HttpClient::send(
         make_request(http::verb::head, port,
                      "/api/models/export?name=tiny", "", {}, 5000));
@@ -1344,6 +1366,19 @@ void test_export_split_endpoints(const std::string& model_path,
                   header_value(split_part_head, "X-Model-Part") == "2" &&
                   header_value(split_part_head, "X-Model-Parts") == "2",
               "HEAD split export part must return part headers and length");
+        Headers split_head_range_headers = bearer_headers();
+        split_head_range_headers.emplace_back("Range", "bytes=0-3");
+        HttpResponse split_head_range = HttpClient::send(
+            make_request(http::verb::head, port,
+                         "/api/models/export?name=exportsplit&part=2", "",
+                         split_head_range_headers, 5000));
+        check(split_head_range.status == 206 &&
+                  split_head_range.body.empty() &&
+                  header_value(split_head_range, "Content-Length") == "4" &&
+                  header_value(split_head_range, "Content-Range") ==
+                      "bytes 0-3/" + std::to_string(filler.size()) &&
+                  header_value(split_head_range, "X-Model-Part") == "2",
+              "HEAD split Range must return 206 with per-part length");
         HttpResponse split_head_no_part = HttpClient::send(
             make_request(http::verb::head, port,
                          "/api/models/export?name=exportsplit", "",

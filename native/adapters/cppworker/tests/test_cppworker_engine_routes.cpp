@@ -2418,7 +2418,24 @@ void test_imported_model_can_load(const std::string& model_path,
     Router router;
     adapter.register_routes(router, make_api_auth(config));
     adapter.start();
+    std::string invalid_gguf(24, '\0');
+    invalid_gguf.replace(0, 4, "GGUF");
+    invalid_gguf[4] = 3;
+    invalid_gguf[8] = static_cast<char>(0xff);
+    invalid_gguf[9] = static_cast<char>(0xff);
+    invalid_gguf[10] = static_cast<char>(0xff);
+    invalid_gguf[11] = static_cast<char>(0xff);
     Response response = call(
+        router, http::verb::post,
+        "/api/models/import?filename=invalid.gguf", invalid_gguf,
+        bearer_headers());
+    expect_status(response, http::status::bad_request,
+                  "import structurally invalid GGUF");
+    check(parse_json(response, "invalid GGUF import").at("code") ==
+              "invalid_gguf",
+          "invalid GGUF import must use invalid_gguf code");
+
+    response = call(
         router, http::verb::post,
         "/api/models/import?filename=imported.gguf", bytes,
         bearer_headers());

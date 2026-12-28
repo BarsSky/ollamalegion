@@ -5071,6 +5071,24 @@ Response CppWorkerAdapter::handle_import_model(const Request& request) {
                      {"expected", expected_sha}});
         }
     }
+    // R1252: reject structurally corrupt GGUF at import time, not just a
+    // magic/version header. The full model load still validates tensor data.
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    {
+        gguf_init_params params{};
+        params.no_alloc = true;
+        params.ctx = nullptr;
+        gguf_context* context =
+            gguf_init_from_file(temp_path.string().c_str(), params);
+        if (context == nullptr) {
+            std::filesystem::remove(temp_path, exists_error);
+            return bad(http::status::bad_request,
+                       "uploaded file is not a structurally valid GGUF",
+                       "invalid_gguf");
+        }
+        gguf_free(context);
+    }
+#endif
     if (overwrite) {
         std::filesystem::remove(final_path, exists_error);
     }

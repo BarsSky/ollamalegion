@@ -15,7 +15,7 @@ applyId), `5c096637` (R1229 active operation progress), `bcfee364`
 (R1230 terminal progress), `72e775bb` (R1231 identity digest), `1c942a2c`
 (R1232 monitor operation progress), `69bb3778` (R1233 apply progress
 summary), `b327d776` (R1234 worker identity digest), `4e3c0918` (R1235
-active-calls monitor test).  
+active-calls monitor test), `01ee6bf4` (R1236 R506 file renames).  
 **Основание:** диагностические архивы второго стенда 07:41/08:07/08:20 UTC и
 разбор кода после теста образов с тегом `r1134` (фактический commit
 `5d0d0c8d`; WebUI identity в архиве неизвестна: `version=dev`).
@@ -411,12 +411,16 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1233 apply progress summary: targeted `TestR1233`, полный `internal/api` (100 с) и полный `internal/balancer` (448 с) — pass; apply recent-запись содержит `progress.state` (`completed`/`partial`/`error`) и карту статусов backends.
 - R1234 worker identity digest: targeted `TestR1234`, `TestR486`, `TestR493`, `TestR715`, полный `internal/agent` (30 с), `pkg/version`, полный `internal/api` (98 с), полный `internal/balancer` (417 с) и сборка `cmd/cppworker`/`cmd/sdworker` — pass; digest идёт из `build_identity_digest` воркера через агента в `workerIdentityDigest` и показывается в диагностике.
 - R1235 active-calls monitor test: `node webui/js/monitor/usage-calls-r1235.test.js` и полный WebUI suite (285/285) — pass; phase/stream/slot class#seq/ctx зафиксированы.
+- R1236 structural R506 cleanup: четыре cppbackend production-файла переименованы из `*_rNNN.go` в тематические; `TestR506_NoRoundNamedProdFiles` и `TestR1144`/`TestR1175`/`TestR1174` — pass. R628 (native/WebUI giants) остаётся предсуществующим.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
-  (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,
-  R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы
+  (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы
   переименованы из `*_r1218.go` в `request_identity.go`/`batched_sessions.go`,
-  чтобы не добавлять новый R506-долг; чужие файлы не переименовывались.
+  чтобы не добавлять новый R506-долг. R1236: четыре старых
+  `internal/cppbackend/*_rNNN.go` переименованы в тематические
+  (`host_experts.go`, `mtp_replay.go`, `mtp_stats.go`, `mtp_verify.go`);
+  `TestR506_NoRoundNamedProdFiles` теперь pass. R628 и R734 остаются
+  предсуществующими (native/WebUI-файлы и CMake-мост).
 - В образе WebUI `/app/identity.json` уже есть (R486/R715); в архиве он не
   был подключён к `WEBUI_IDENTITY_FILE`, поэтому `services.webui` показывал
   `latest/dev`. Это operational-настройка диагностики, не отсутствие кода.

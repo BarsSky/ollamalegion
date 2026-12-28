@@ -1,3 +1,10 @@
+## [Unreleased — R1236: remove R506 round-named production files, 2026-12-28]
+
+- Renamed the four remaining production files in `internal/cppbackend` from
+  `*_rNNN.go` to topic names (`host_experts.go`, `mtp_replay.go`,
+  `mtp_stats.go`, `mtp_verify.go`). `TestR506_NoRoundNamedProdFiles` is now
+  green; R628's oversized native/WebUI files remain a pre-existing debt.
+
 ## [Unreleased — R1235: active-calls monitor test, 2026-12-28]
 
 - Added a WebUI regression test for the active-calls table: phase

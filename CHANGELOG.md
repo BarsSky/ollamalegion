@@ -295,6 +295,7 @@
   overwrite, size and SHA-256 validation; route count is 66.
 - Parity smoke now supports `--native-only` for standalone native checks (including the planned 13.34 run).
 - Parity smoke now checks streaming tools+reasoning field presence for Ollama and OpenAI on both native and Go; the extended run against `cppworker:gpu-r1252` PASSED.
+- Added adapter test coverage for `PUT config/update` MoE gates and unknown-field validation, plus flags effective values.
 - Added `CPPWORKER_ENABLE_MOE_CACHE` and `CPPWORKER_ENABLE_N_CPU_MOE` gates: disabled gates reject explicit `operatorLoad` MoE options with `operator_gate_disabled`; flags/config-update reflect the gates.
 - Added `PUT /api/v1/cppworker/config/update` (auth) with a native subset: `enableMTP`, `reasoningTokenBudget`, `reasoningBudgetMessage`; unsupported fields are reported in `validation_errors`, and applied values update the process environment for future loads/generations.
 - Latest Vulkan build re-ran the full native-only parity smoke on node 13.34 (Vulkan0 RTX 5060, existing C Qwen3 model) after the RPC cache/MTP guard changes: PASSED; remote artifacts cleaned.

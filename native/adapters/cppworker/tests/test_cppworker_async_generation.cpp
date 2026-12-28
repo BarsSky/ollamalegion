@@ -1165,6 +1165,28 @@ void test_export_endpoints(const std::string& model_path,
     check(head_if_range.status == 206 && head_if_range.body.empty() &&
               header_value(head_if_range, "Content-Length") == "4",
           "HEAD matching If-Range must keep the range length");
+    Headers head_date_if_range_headers = bearer_headers();
+    head_date_if_range_headers.emplace_back("Range", "bytes=0-3");
+    head_date_if_range_headers.emplace_back(
+        "If-Range", header_value(export_response, "Last-Modified"));
+    HttpResponse head_date_if_range = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_date_if_range_headers, 5000));
+    check(head_date_if_range.status == 206 &&
+              head_date_if_range.body.empty() &&
+              header_value(head_date_if_range, "Content-Length") == "4",
+          "HEAD date If-Range must keep the range length");
+    Headers head_stale_date_headers = bearer_headers();
+    head_stale_date_headers.emplace_back("Range", "bytes=0-3");
+    head_stale_date_headers.emplace_back(
+        "If-Range", "Sun, 06 Nov 1994 08:49:37 GMT");
+    HttpResponse head_stale_date = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_stale_date_headers, 5000));
+    check(head_stale_date.status == 200 && head_stale_date.body.empty() &&
+              header_value(head_stale_date, "Content-Length") ==
+                  std::to_string(expected.size()),
+          "HEAD stale date If-Range must return full length");
     Headers head_weak_if_range_headers = bearer_headers();
     head_weak_if_range_headers.emplace_back("Range", "bytes=0-3");
     head_weak_if_range_headers.emplace_back(

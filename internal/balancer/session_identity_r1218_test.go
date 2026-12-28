@@ -54,6 +54,31 @@ func TestR1218_OneRequestOneSessionRecord(t *testing.T) {
 	}
 }
 
+func TestR1218_LegacyDoubleSessionIDIsCanonicalized(t *testing.T) {
+	p := newReplicationFreeProxyR379(t, "b1")
+	body := `{"model":"m","messages":[{"role":"user","content":"hello"}]}`
+	first := p.getSessionIDWithModel(httptest.NewRequest("POST", "/api/chat", strings.NewReader(body)), "cline", "m")
+	if first == "" {
+		t.Fatal("empty session ID")
+	}
+	// A pre-R1218 response header could have been echoed back as
+	// ...::model::model::endpoint. New requests must map it to the canonical
+	// ID instead of keeping a second ghost session.
+	legacy := first + "::m::chat"
+	echoed := httptest.NewRequest("POST", "/api/chat", strings.NewReader(body))
+	echoed.Header.Set("X-Session-ID", legacy)
+	if got := p.getSessionIDWithModel(echoed, "cline", "m"); got != first {
+		t.Fatalf("legacy echoed ID not canonicalized: legacy=%q got=%q want=%q", legacy, got, first)
+	}
+	// Even repeated appends collapse to the same canonical value.
+	triple := legacy + "::m::chat"
+	echoed2 := httptest.NewRequest("POST", "/api/chat", strings.NewReader(body))
+	echoed2.Header.Set("X-Session-ID", triple)
+	if got := p.getSessionIDWithModel(echoed2, "cline", "m"); got != first {
+		t.Fatalf("repeated legacy suffix not canonicalized: triple=%q got=%q want=%q", triple, got, first)
+	}
+}
+
 func TestR1218_EchoedInternalSessionIDIsStable(t *testing.T) {
 	p := newReplicationFreeProxyR379(t, "b1")
 	body := `{"model":"m","messages":[{"role":"system","content":"sys"},{"role":"user","content":"hello"}]}`

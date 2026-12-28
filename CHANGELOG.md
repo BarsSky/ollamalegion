@@ -1,3 +1,11 @@
+## [Unreleased — R1223: legacy echoed session IDs canonicalized, 2026-12-28]
+
+- An echoed `X-Session-ID` left by a pre-R1218 process
+  (`...::model::model::endpoint`, including repeated suffixes) is now
+  canonicalized before session resolution. New requests map to the canonical
+  row instead of keeping a second ghost session; the canonicalization only
+  applies to balancer-produced IDs, not external `X-Session-ID` values.
+
 ## [Unreleased — R1222: failed load cancels its watcher, 2026-12-28]
 
 - `markLoadFailed` now cancels the R395 202-completion watcher for the failed

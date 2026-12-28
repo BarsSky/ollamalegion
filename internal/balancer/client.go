@@ -244,7 +244,7 @@ func (p *Proxy) getSessionIDWithModelRaw(r *http.Request, clientName, model stri
 		// by a client. Treat a canonical internal ID as already resolved;
 		// appending model/endpoint again produced ...::model::model::endpoint.
 		if isResolvedInternalSessionIDR1218(sessionID) {
-			return sessionID
+			return canonicalEchoedSessionIDR1223(sessionID)
 		}
 		return sessionID + "::" + model + "::" + endpointType
 	}
@@ -339,6 +339,36 @@ func isResolvedInternalSessionIDR1218(s string) bool {
 		}
 	}
 	return false
+}
+
+func isSessionEndpointTypeR1223(s string) bool {
+	switch s {
+	case "chat", "gen", "emb", "api":
+		return true
+	default:
+		return false
+	}
+}
+
+// canonicalEchoedSessionIDR1223 collapses legacy double/triple suffixes left
+// by pre-R1218 echoes, e.g. conv:H::model::model::chat -> conv:H::model.
+// Without this an old echoed header kept a ghost session even after the
+// identity resolver became idempotent for new requests. It deliberately only
+// touches balancer-produced IDs and never changes external X-Session-ID values.
+func canonicalEchoedSessionIDR1223(s string) string {
+	for {
+		parts := strings.Split(s, "::")
+		if len(parts) < 4 || !isSessionEndpointTypeR1223(parts[len(parts)-1]) {
+			return s
+		}
+		n := len(parts)
+		repeatedPair := parts[n-2] == parts[n-4] && parts[n-1] == parts[n-3]
+		duplicateModel := parts[n-2] == parts[n-3]
+		if !repeatedPair && !duplicateModel {
+			return s
+		}
+		s = strings.Join(parts[:n-2], "::")
+	}
 }
 
 // resolveConversationSessionID — R252: переиспользовать id существующей сессии,

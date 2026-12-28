@@ -134,7 +134,11 @@ reasoning-сессии. Включение MTP без изменения reasoni
       пересчитывается после внутренней установки.
 - [x] Убрать/изолировать внутреннюю мутацию `r.Header.Set("X-Session-ID")`
       в inference-обработчиках; worker-заголовок ставить из identity.
-- [ ] Canonical/alias в SessionManager; объединить legacy ID.
+- [ ] Canonical/alias в SessionManager; объединить legacy ID. R1223:
+      входящий echoed legacy ID вида `...::model::model::endpoint`
+      канонизируется до `...::model` до создания сессии; старые уже
+      существующие строки SessionManager не переписываются, alias-таблица
+      остаётся открытой.
 - [x] В `recent_model_requests`/diagnostics показывать canonical
       session/queue/chat/client; различать source.
 - [x] Тесты: idempotence одного запроса; два Cline с одинаковым
@@ -360,6 +364,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1221 terminal model-operation history: `go test -tags llama_stub ./internal/balancer` — pass (368 с); targeted `TestR1221` — pass; `internal/api` targeted tests and docs gates — pass. `/api/v1/models/operations.recent` и `model_operations_recent` в diagnostics отдают терминальные ModelManager-операции; полный единый LoadOperation для profile apply/load ещё открыт.
 - После R1221 (Monitor показывает terminal-историю) полный `node scripts/run-webui-tests.js --quiet`: 284/284 наборов зелёные.
 - R1222 watcher cleanup: `gguf-loading-state-r395.test.js` и `gguf-load-progress-failed-r1218.test.js` — pass; при `markLoadFailed` watcher 202-загрузки для этой модели снимается, terminal error не продолжает polling.
+- R1223 legacy echoed ID: `go test -tags llama_stub ./internal/balancer -run 'TestR1218|TestR1091|TestR252'` и полный `internal/balancer` — pass (376 с); double/triple suffix `...::model::model::endpoint` нормализуется до `...::model` до session-записи, старые строки не мигрируются.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

@@ -233,6 +233,9 @@ struct EngineGenerateRequest {
     // `/api/generate` system/raw controls; raw bypasses template and system.
     std::string generate_system;
     bool generate_raw = false;
+    // Optional Ollama context continuation tokens from a previous generate
+    // response. The prefix is evaluated before the newly tokenized prompt.
+    std::vector<std::int32_t> context_tokens;
     // Optional explicit chat-template override (Ollama `template` field).
     std::string chat_template;
     // Optional token-id logit biases.

@@ -258,6 +258,8 @@
   event ring in addition to the JSON artifacts.
 - Native debug bundle now also carries `identity.json`, `gpu.json`,
   `rpc-server-log.json` and `config.json` alongside the existing files.
+- Native `/api/generate` now returns a real token `context` and accepts it
+  for follow-up continuation without duplicating BOS.
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
 - Native `/api/gpu` now reports ggml GPU/IGPU devices (name, type, free/total

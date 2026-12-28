@@ -2401,6 +2401,17 @@ void cancel_if_stream_disconnected(const EngineGenerateRequest& request,
     }
 }
 
+json generate_context_json(const EngineGenerateResult& result) {
+    json context = json::array();
+    for (const std::int32_t token : result.prompt_tokens) {
+        context.push_back(token);
+    }
+    for (const std::int32_t token : result.generated_tokens) {
+        context.push_back(token);
+    }
+    return context;
+}
+
 void stream_generate_response(EngineService& engine_service,
                               const EngineGenerateRequest& request,
                               StreamSink sink) {
@@ -2476,7 +2487,7 @@ void stream_generate_response(EngineService& engine_service,
             {"done_reason",
              result.done_reason.empty() ? std::string("stop")
                                         : result.done_reason},
-            {"context", json::array()},
+            {"context", generate_context_json(result)},
             {"tokens", result.generated_token_count},
             {"durationMs", duration_ms},
             {"tokensPerSec", tokens_per_sec},
@@ -9193,6 +9204,25 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
         return error_response(http::status::bad_request,
                               "'prompt' is required and must not be empty");
     }
+    std::vector<std::int32_t> context_tokens;
+    if (body.contains("context") && !body.at("context").is_null()) {
+        if (!body.at("context").is_array()) {
+            return error_response(http::status::bad_request,
+                                  "'context' must be an array of token ids");
+        }
+        context_tokens.reserve(body.at("context").size());
+        for (const auto& value : body.at("context")) {
+            if (!value.is_number_integer() ||
+                value.get<std::int64_t>() < 0 ||
+                value.get<std::int64_t>() >
+                    std::numeric_limits<std::int32_t>::max()) {
+                return error_response(
+                    http::status::bad_request,
+                    "'context' must be an array of non-negative token ids");
+            }
+            context_tokens.push_back(value.get<std::int32_t>());
+        }
+    }
 
     std::optional<std::uint32_t> max_tokens;
     if (!read_generate_max_tokens(body, max_tokens, error)) {
@@ -9230,6 +9260,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.prompt = prompt;
     engine_request.generate_system = generate_system;
     engine_request.generate_raw = generate_raw;
+    engine_request.context_tokens = std::move(context_tokens);
     engine_request.chat_template = generate_template;
     engine_request.grammar = grammar;
     engine_request.response_schema = std::move(format_schema);
@@ -10138,7 +10169,7 @@ Response CppWorkerAdapter::make_generate_response(
         {"done", true},
         {"done_reason",
          result.done_reason.empty() ? std::string("stop") : result.done_reason},
-        {"context", json::array()},
+        {"context", generate_context_json(result)},
         {"tokens", result.generated_token_count},
         {"durationMs", duration_ms},
         {"tokensPerSec", tokens_per_sec},

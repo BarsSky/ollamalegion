@@ -2373,6 +2373,47 @@ void test_model_alias(const std::string& model_path) {
     std::filesystem::remove_all(temp_dir, error);
 }
 
+void test_generate_context(const std::string& model_path,
+                           const std::string& eos_path) {
+    const CppWorkerConfig config = engine_config(model_path, eos_path);
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    adapter.start();
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "load tiny for context");
+    response = post_json(
+        router, "/api/generate",
+        json{{"model", "tiny"}, {"prompt", "hi"}, {"stream", false},
+             {"options", json{{"num_predict", 1}}}},
+        bearer_headers());
+    expect_status(response, http::status::ok, "generate first context");
+    const json first = parse_json(response, "generate first context");
+    check(first.contains("context") && first.at("context").is_array() &&
+              !first.at("context").empty(),
+          "/api/generate must return its token context");
+    response = post_json(
+        router, "/api/generate",
+        json{{"model", "tiny"}, {"prompt", "hi"}, {"stream", false},
+             {"context", first.at("context")},
+             {"options", json{{"num_predict", 1}}}},
+        bearer_headers());
+    expect_status(response, http::status::ok, "generate with context");
+    const json second = parse_json(response, "generate with context");
+    check(second.at("prompt_eval_count").get<std::size_t>() >=
+              first.at("prompt_eval_count").get<std::size_t>(),
+          "context continuation must include prefix tokens");
+    response = post_json(
+        router, "/api/generate",
+        json{{"model", "tiny"}, {"prompt", "hi"}, {"stream", false},
+             {"context", "not-an-array"}},
+        bearer_headers());
+    expect_status(response, http::status::bad_request,
+                  "generate with invalid context");
+    adapter.stop();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -2401,6 +2442,7 @@ int main(int argc, char** argv) {
     test_profile_ignore_defaults(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);
     test_load_progress_failure(model_path, eos_path);
+    test_generate_context(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;
 }

@@ -1379,7 +1379,10 @@ EngineGenerateResult EngineService::generate_impl(
     options.max_tokens = max_tokens;
     // Go bridge_infer tokenizes generation prompts with add_special=true and
     // parse_special=true so chat-template markers become real special tokens.
+    // A supplied Ollama context already starts with its BOS; avoid a second one.
+    options.add_special = request.context_tokens.empty();
     options.parse_special = true;
+    options.prompt_prefix_tokens = request.context_tokens;
     options.stop_strings = std::move(stop_strings);
     options.temperature = request.temperature;
     options.top_k = request.top_k;

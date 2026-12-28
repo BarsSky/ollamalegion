@@ -120,7 +120,7 @@ Explicitly out of scope in this increment:
   OpenAI
   `echo`/logprobs,
   grammars;
-- context continuation and sampling controls beyond
+- sampling controls beyond
   `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`/
   `mirostat`/`mirostat_tau`/`mirostat_eta`/`min_keep`/`top_n_sigma`/
   `xtc_probability`/`xtc_threshold`/`dry_multiplier`/`dry_base`/
@@ -206,7 +206,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/embed` | public | `200` Ollama `{"model","embeddings":[[...]],"prompt_eval_count"}` with `input` string or array; auto-loads a configured model; `400`/`409`/`503` errors |
 | `POST` | `/api/embeddings` | public | `200` legacy `{"embedding":[...]}` for `input`/`prompt` string; auto-loads a configured model |
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
-| `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
+| `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `context` token-id array for continuation, `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; returns per-response `context` (prompt prefix + generated tokens); `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
 These sixty-three method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`

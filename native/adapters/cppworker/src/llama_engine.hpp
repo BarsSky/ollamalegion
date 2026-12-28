@@ -142,6 +142,9 @@ struct LlamaGenerationOptions {
     std::uint32_t max_tokens = 16;
     bool add_special = true;
     bool parse_special = false;
+    // Optional prefix token ids (Ollama context continuation) evaluated before
+    // the newly tokenized prompt.
+    std::vector<std::int32_t> prompt_prefix_tokens;
     // Optional cooperative cancellation probe; checked before each generated
     // token. The worker owns the flag and may flip it from another thread.
     std::function<bool()> should_cancel;

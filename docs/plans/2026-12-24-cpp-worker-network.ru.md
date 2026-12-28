@@ -508,10 +508,14 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   маппятся в 404/409/500/503; model replacement по-прежнему запрещён. Route test
   покрывает auto-load generate + unload; CTest 4/4 и MSVC route/async прошли.
 - [x] R1123 usage-поля `/api/generate` (non-stream и финальный NDJSON):
-  `context: []`, `tokens`, `durationMs`, `tokensPerSec`; OpenAI SSE
+  `context` tokens, `tokens`, `durationMs`, `tokensPerSec`; OpenAI SSE
   `stream_options.include_usage` (default true, false опускает usage).
   Async tests проверяют generate usage и OpenAI SSE usage on/off; CTest 4/4 и
   route/async прошли.
+- [x] `/api/generate` context continuation: response returns prompt+generated
+  token ids; accepted `context` is evaluated before the new prompt (BOS is not
+  duplicated); routes test covers first response, continuation and invalid
+  context type.
 - [x] Prompt-side `enable_thinking`: подключён `LLAMA_BUILD_COMMON=ON` и
   `llama-common`; `LlamaEngine::format_chat` использует
   `common_chat_templates_apply` при embedded chat template и передаёт

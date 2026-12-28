@@ -1049,11 +1049,27 @@ LlamaGenerationResult LlamaEngine::generate(
     }
 
     std::string tokenize_error;
-    if (!tokenize(prompt, result.prompt_tokens, tokenize_error,
+    std::vector<std::int32_t> tokenized_prompt;
+    if (!tokenize(prompt, tokenized_prompt, tokenize_error,
                   LlamaTokenizeOptions{options.add_special,
                                        options.parse_special})) {
         result.error = tokenize_error;
         return result;
+    }
+    if (options.prompt_prefix_tokens.empty()) {
+        result.prompt_tokens = std::move(tokenized_prompt);
+    } else {
+        for (const std::int32_t token : options.prompt_prefix_tokens) {
+            if (token < 0 ||
+                token >= static_cast<std::int32_t>(metadata_.n_vocab)) {
+                result.error = "context contains an invalid token id";
+                return result;
+            }
+        }
+        result.prompt_tokens = options.prompt_prefix_tokens;
+        result.prompt_tokens.insert(result.prompt_tokens.end(),
+                                    tokenized_prompt.begin(),
+                                    tokenized_prompt.end());
     }
     result.prompt_token_count =
         static_cast<std::uint32_t>(result.prompt_tokens.size());

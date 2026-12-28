@@ -255,7 +255,8 @@ void check_stream_frames(const std::vector<json>& frames,
                   what + ": eval_count");
             check(frame.at("tokens") == expected_tokens, what + ": tokens");
             check(frame.at("context").is_array() &&
-                      frame.at("context").empty(),
+                      frame.at("context").size() ==
+                          static_cast<std::size_t>(2 + expected_tokens),
                   what + ": context");
             check(frame.at("durationMs").is_number_integer(),
                   what + ": durationMs");
@@ -419,8 +420,9 @@ void check_generate_body(const json& generated, int expected_tokens,
           what + ": eval_count");
     check(generated.at("tokens") == expected_tokens, what + ": tokens");
     check(generated.at("context").is_array() &&
-              generated.at("context").empty(),
-          what + ": context must be the empty Ollama-compatible array");
+              generated.at("context").size() ==
+                  static_cast<std::size_t>(2 + expected_tokens),
+          what + ": context must contain prompt and generated token ids");
     check(generated.at("durationMs").is_number_integer(),
           what + ": durationMs");
     check(generated.at("tokensPerSec").is_number(),

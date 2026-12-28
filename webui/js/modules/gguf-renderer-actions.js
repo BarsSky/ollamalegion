@@ -475,7 +475,10 @@
             const arr = state.loadingModels && state.loadingModels[backendId];
             if (!arr || arr.length === 0) return false;
             for (var i = 0; i < arr.length; i++) {
-                if (normModelNameL395(arr[i] && arr[i].name) === want) return true;
+                if (normModelNameL395(arr[i] && arr[i].name) !== want) continue;
+                // R1222: a terminal failure is finished; do not keep polling it.
+                if (arr[i] && (arr[i].state === 'error' || arr[i].state === 'failed')) continue;
+                return true;
             }
             return false;
         }
@@ -537,6 +540,15 @@
                 // R395: фиксируем момент неудачи — по нему рендер больше не
                 // показывает растущий счётчик «прошло N s» у ошибки.
                 item.finishedAt = new Date().toISOString();
+            }
+        }
+        // R1222: cancel the 202-completion watcher for this model. Without this
+        // a failed load could keep a timer alive until the next refresh/prune.
+        if (state._loadWatchR395) {
+            const watchKey = String(backendId) + '|' + normModelNameL395(name);
+            if (state._loadWatchR395[watchKey]) {
+                clearTimeout(state._loadWatchR395[watchKey]);
+                delete state._loadWatchR395[watchKey];
             }
         }
         if (errMsg && typeof M.addLog === 'function') M.addLog('Load failed: ' + name + ' — ' + errMsg, 'error');

@@ -1,3 +1,10 @@
+## [Unreleased — R1222: failed load cancels its watcher, 2026-12-28]
+
+- `markLoadFailed` now cancels the R395 202-completion watcher for the failed
+  model, and the watcher treats terminal `error`/`failed` rows as finished.
+  A failed load no longer keeps a background poll timer alive until the next
+  server refresh; the terminal error row and toast remain unchanged.
+
 ## [Unreleased — R1221: terminal model-operation history, 2026-12-28]
 
 - `/api/v1/models/operations` now returns `recent` alongside active

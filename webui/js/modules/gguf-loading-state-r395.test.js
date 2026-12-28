@@ -139,6 +139,16 @@ async function main() {
     assert.ok(broken[0].finishedAt, 'момент ошибки должен быть зафиксирован');
     assert.strictEqual(lastToast().kind, 'error', 'ошибка обязана быть error-тостом');
 
+    // --- 6b. R1222: ошибка снимает фоновый watcher 202-загрузки -----------
+    M.markLoadingModel(BACKEND, 'FailedWatch.gguf');
+    M.watchLoadCompletionR395(BACKEND, 'FailedWatch.gguf', 5);
+    const failedWatchKey = BACKEND + '|failedwatch';
+    assert.ok(M.state._loadWatchR395 && M.state._loadWatchR395[failedWatchKey],
+        'watcher 202-загрузки не зарегистрирован');
+    M.markLoadFailed(BACKEND, 'FailedWatch.gguf', 'boom');
+    assert.ok(!M.state._loadWatchR395[failedWatchKey],
+        'после ошибки watcher 202-загрузки должен быть снят');
+
     // --- 7. Наблюдение за «ещё грузится» останавливается само -------------
     // Сервер догрузил модель: prune убирает запись, таймер на следующем тике
     // видит, что записи нет, и не перепланируется.

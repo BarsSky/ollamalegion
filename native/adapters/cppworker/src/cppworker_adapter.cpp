@@ -8952,6 +8952,19 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("maxNPredict");
+        } else if (key == "hfEndpoint") {
+            if (value.is_null()) continue;
+            if (!value.is_string()) {
+                validation_errors.push_back("hfEndpoint: expected string");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_HF_ENDPOINT",
+                                       value.get<std::string>())) {
+                validation_errors.push_back(
+                    "hfEndpoint: cannot update environment");
+                continue;
+            }
+            applied.push_back("hfEndpoint");
         } else if (key == "toolsThinking") {
             if (value.is_null()) continue;
             if (!value.is_string()) {

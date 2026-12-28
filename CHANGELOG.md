@@ -91,6 +91,7 @@
 - HEAD export now supports single Range headers (206/416) and If-Range.
 - HEAD export now honors If-None-Match and If-Modified-Since with bodyless 304.
 - HEAD export tests now cover 401/404/403 bodyless error responses.
+- Split HEAD tests now cover If-Modified-Since 304.
 - HEAD tests now cover date-form If-Range matches and stale fallback.
 - Async split-export tests now cover HEAD If-None-Match 304.
 - Async split-export tests now cover HEAD part headers and HEAD 409 without part.

@@ -1528,6 +1528,15 @@ void test_export_split_endpoints(const std::string& model_path,
             split_inm_headers, 5000);
         check(split_inm.status == 304 && split_inm.body.empty(),
               "split part If-None-Match must return 304");
+        Headers split_head_ims_headers = bearer_headers();
+        split_head_ims_headers.emplace_back(
+            "If-Modified-Since", header_value(part_response, "Last-Modified"));
+        HttpResponse split_head_ims = HttpClient::send(
+            make_request(http::verb::head, port,
+                         "/api/models/export?name=exportsplit&part=2", "",
+                         split_head_ims_headers, 5000));
+        check(split_head_ims.status == 304 && split_head_ims.body.empty(),
+              "HEAD split If-Modified-Since must return 304");
         std::filesystem::remove(second);
         HttpResponse incomplete_manifest = get(
             port, "/api/models/export/manifest?name=exportsplit",

@@ -607,6 +607,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   is ignored when Range is present (`206`).
 - [x] HEAD date If-Range: HEAD tests cover matching Last-Modified preserving
   206 and stale date returning full 200.
+- [x] Split HEAD If-Modified-Since: split part HEAD with matching Last-Modified
+  returns 304 without a body.
 - [x] Split HEAD conditionals: split part HEAD with matching ETag returns
   `304` without a body.
 - [x] HEAD If-Range/split Range tests: strong ETag If-Range keeps 206 length,

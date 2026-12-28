@@ -282,6 +282,7 @@ struct EngineGenerateResult {
     std::vector<EngineToolCall> tool_calls;
     std::uint32_t prompt_token_count = 0;
     std::uint32_t generated_token_count = 0;
+    std::uint32_t prompt_tokens_reused = 0;
     std::vector<std::int32_t> prompt_tokens;
     std::vector<std::int32_t> generated_tokens;
 };

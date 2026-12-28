@@ -2484,6 +2484,14 @@ void test_generate_context(const std::string& model_path,
     check(second.at("prompt_eval_count").get<std::size_t>() >=
               first.at("prompt_eval_count").get<std::size_t>(),
           "context continuation must include prefix tokens");
+    const Response last_prompt = call(
+        router, http::verb::get, "/api/v1/cppworker/debug/last-prompt", {},
+        bearer_headers());
+    expect_status(last_prompt, http::status::ok, "last prompt after context");
+    check(parse_json(last_prompt, "last prompt after context")
+                  .at("prompt_tokens_reused")
+                  .get<std::size_t>() > 0,
+          "last-prompt must expose reused prefix tokens");
     response = post_json(
         router, "/api/generate",
         json{{"model", "tiny"}, {"prompt", "hi"}, {"stream", false},

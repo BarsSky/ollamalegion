@@ -262,6 +262,8 @@
   `rpc-server-log.json` and `config.json` alongside the existing files.
 - Native `POST /api/models/refresh` now scans `models_dir` for new single/split
   GGUF files and adds them to the live catalog; route test covers a copied model.
+- Last-prompt diagnostics now report `prompt_tokens_reused` from KV-prefix
+  reuse.
 - Native generation now reuses a common resident KV prompt prefix across
   requests when the model memory supports partial removal.
 - Native OpenAI `/v1/completions` now supports the `echo` request flag in

@@ -1516,6 +1516,7 @@ EngineGenerateResult EngineService::generate_impl(
     result.generated_tokens = generated.generated_tokens;
     result.prompt_token_count = generated.prompt_token_count;
     result.generated_token_count = generated.generated_token_count;
+    result.prompt_tokens_reused = generated.prompt_tokens_reused;
     if (!generated.ok) {
         result.status = EngineServiceStatus::failed;
         result.error =

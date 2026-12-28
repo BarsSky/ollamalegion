@@ -3989,6 +3989,7 @@ void CppWorkerAdapter::record_last_prompt(
     }
     snapshot.prompt_tokens = result.prompt_token_count;
     snapshot.generated_tokens = result.generated_token_count;
+    snapshot.prompt_tokens_reused = result.prompt_tokens_reused;
     snapshot.has_tools = !request.tools.empty();
     snapshot.status =
         result.status == EngineServiceStatus::ok ? "ok" : "failed";
@@ -4006,7 +4007,8 @@ void CppWorkerAdapter::record_last_prompt(
              << snapshot.endpoint << " model=" << snapshot.model
              << " status=" << snapshot.status
              << " prompt_tokens=" << snapshot.prompt_tokens
-             << " generated_tokens=" << snapshot.generated_tokens;
+             << " generated_tokens=" << snapshot.generated_tokens
+             << " prompt_tokens_reused=" << snapshot.prompt_tokens_reused;
         if (!snapshot.error.empty()) {
             line << " error=" << debug_log_line(snapshot.error);
         }
@@ -5392,6 +5394,7 @@ Response CppWorkerAdapter::handle_last_prompt(
         {"prompt_chars", snapshot.prompt_chars},
         {"prompt_tokens", snapshot.prompt_tokens},
         {"generated_tokens", snapshot.generated_tokens},
+        {"prompt_tokens_reused", snapshot.prompt_tokens_reused},
         {"n_ctx_loaded", snapshot.n_ctx_loaded},
         {"has_tools", snapshot.has_tools},
         {"status", snapshot.status},

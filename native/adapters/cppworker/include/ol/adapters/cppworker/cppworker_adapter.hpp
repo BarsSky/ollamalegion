@@ -394,6 +394,7 @@ private:
         std::size_t prompt_chars = 0;
         std::uint32_t prompt_tokens = 0;
         std::uint32_t generated_tokens = 0;
+        std::uint32_t prompt_tokens_reused = 0;
         std::uint32_t n_ctx_loaded = 0;
         bool has_tools = false;
         std::string status;

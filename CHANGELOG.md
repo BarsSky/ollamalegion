@@ -248,6 +248,8 @@
 
 - Parity smoke now checks tools+reasoning field presence on Ollama and OpenAI
   surfaces and across native/Go; run against `gpu-r1252` passed.
+- After the generate-context/KV-prefix changes, both GPU suites were re-run
+  (8/8 each) and native-vs-`gpu-r1252` parity smoke passed.
 - Full MSVC CUDA and Vulkan CTest suites were re-run after the native
   soft-prompt/reasoning/identity changes: 8/8 each.
 - Native CUDA build was rebuilt and native-vs-`gpu-r1252` parity smoke re-passed

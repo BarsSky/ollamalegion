@@ -1171,9 +1171,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `--n-gpu-layers 0` и уже имеющейся моделью
   `C:\ollama\ollamalegion\models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf`;
   `parity_smoke --native-only --with-tools` прошёл (tools+reasoning, streaming,
-  OpenAI, tokenize). Диска D на 13.34 нет; модели лежат на C. Временные файлы
-  на узле удалены. Это предварительная проверка, не финальный
-  D-model/CUDA/Vulkan-прогон.
+  OpenAI, tokenize). Модели на диске D находятся на текущем хосте и
+  предназначены для проверки RPC-раскладки с 13.34; на самом 13.34 диска D
+  нет, там модели лежат на C. Временные файлы на узле удалены. Это
+  предварительная проверка, не финальный RPC/CUDA/Vulkan-прогон.
 - 2026-12-27: сверка последних изменений Go-воркера (R1134–R1195 MTP/operator/
   RPC, R1124/R1126 protocol, R1123 usage, R1196–R1217 backend exclusion);
   добавлен §0.1, обновлены Stage 2b/4 и native handoff. Native-код в этой

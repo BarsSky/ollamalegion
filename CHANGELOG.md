@@ -300,6 +300,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after the `maxNPredict`/config changes passed CTest 8/8 each.
 - Latest Vulkan build after config-reload/env-file re-ran full native-only parity smoke on 13.34 (Vulkan0 RTX 5060, C Qwen3): PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after the config-reload/env-file change passed CTest 8/8 each.
+- Latest Vulkan build after runtime RPC config/env-file reload re-ran full native-only parity smoke on 13.34 (Vulkan0 RTX 5060, C Qwen3): PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after RPC env-file reload and runtime RPC config changes passed CTest 8/8 each.
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_ENABLE` and `CPPWORKER_RPC_SERVERS` to future loads.
 - `config/update` now accepts `rpcEnabled`/`rpcServers`; the change updates future RPC model loads without touching a loaded model; capacity/plan reflects the new config.

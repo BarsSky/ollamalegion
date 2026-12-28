@@ -7093,7 +7093,7 @@ Response CppWorkerAdapter::handle_infer_users(const Request&) const {
                         {"enabled", false}});
 }
 
-Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
+Response CppWorkerAdapter::handle_infer_metrics(const Request& request) const {
     Response unavailable;
     if (!require_engine(*engine_service_, unavailable)) {
         return unavailable;
@@ -7166,6 +7166,21 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
             : 0.0;
     const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::steady_clock::now() - started_at_);
+    std::uint64_t gpu_memory_total_mb = 0;
+    std::uint64_t gpu_memory_used_mb = 0;
+    try {
+        const Response gpu = handle_gpu_info(request);
+        const json gpu_json = json::parse(gpu.body());
+        for (const auto& device : gpu_json.at("devices")) {
+            const std::uint64_t total =
+                device.value("vramTotalMB", std::uint64_t{0});
+            const std::uint64_t free =
+                device.value("vramFreeMB", std::uint64_t{0});
+            gpu_memory_total_mb += total;
+            if (total > free) gpu_memory_used_mb += total - free;
+        }
+    } catch (...) {
+    }
     const json totals = {
         {"requests", snapshot.total_requests},
         {"errors", snapshot.total_errors},
@@ -7186,8 +7201,8 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
          snapshot.total_requests > 0
              ? total_duration_ms / snapshot.total_requests
              : 0},
-        {"gpu_memory_used_mb", 0},
-        {"gpu_memory_total_mb", 0},
+        {"gpu_memory_used_mb", gpu_memory_used_mb},
+        {"gpu_memory_total_mb", gpu_memory_total_mb},
     };
     return ok_json(json{{"uptime_seconds", uptime.count()},
                         {"totals", totals},
@@ -7622,7 +7637,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
     });
 }
 
-Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
+Response CppWorkerAdapter::handle_prometheus_metrics(const Request& request) const {
     const EngineMetricsSnapshot snapshot = engine_service_->metrics_snapshot();
     const std::size_t active_requests =
         generation_scheduler_
@@ -7637,6 +7652,21 @@ Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
     }
     const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::steady_clock::now() - started_at_);
+    std::uint64_t gpu_memory_total_mb = 0;
+    std::uint64_t gpu_memory_used_mb = 0;
+    try {
+        const Response gpu = handle_gpu_info(request);
+        const json gpu_json = json::parse(gpu.body());
+        for (const auto& device : gpu_json.at("devices")) {
+            const std::uint64_t total =
+                device.value("vramTotalMB", std::uint64_t{0});
+            const std::uint64_t free =
+                device.value("vramFreeMB", std::uint64_t{0});
+            gpu_memory_total_mb += total;
+            if (total > free) gpu_memory_used_mb += total - free;
+        }
+    } catch (...) {
+    }
     const auto label = [](const std::string& value) {
         std::string escaped;
         escaped.reserve(value.size());
@@ -7683,6 +7713,10 @@ Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
     line("# TYPE cppworker_models_loaded_total counter");
     line("# HELP cppworker_models_unloaded_total Total model unloads");
     line("# TYPE cppworker_models_unloaded_total counter");
+    line("# HELP cppworker_gpu_memory_used_mb GPU memory in use (ggml devices)");
+    line("# TYPE cppworker_gpu_memory_used_mb gauge");
+    line("# HELP cppworker_gpu_memory_total_mb GPU memory total (ggml devices)");
+    line("# TYPE cppworker_gpu_memory_total_mb gauge");
     line("# HELP cppworker_uptime_seconds Process uptime");
     line("# TYPE cppworker_uptime_seconds gauge");
     line("# HELP cppworker_request_duration_ms Completed request duration summary");
@@ -7701,6 +7735,10 @@ Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
          std::to_string(snapshot.models_loaded_total));
     line("cppworker_models_unloaded_total " +
          std::to_string(snapshot.models_unloaded_total));
+    line("cppworker_gpu_memory_used_mb " +
+         std::to_string(gpu_memory_used_mb));
+    line("cppworker_gpu_memory_total_mb " +
+         std::to_string(gpu_memory_total_mb));
     line("cppworker_uptime_seconds " + std::to_string(uptime.count()));
     for (const auto& metric : snapshot.models) {
         const std::string model = label(metric.name);

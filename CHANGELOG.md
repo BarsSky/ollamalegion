@@ -262,6 +262,8 @@
   `rpc-server-log.json` and `config.json` alongside the existing files.
 - Native `POST /api/models/refresh` now scans `models_dir` for new single/split
   GGUF files and adds them to the live catalog; route test covers a copied model.
+- `/api/infer/metrics` and `/metrics` now fill GPU memory totals/used from the
+  active ggml devices instead of reporting zero.
 - Metrics now expose KV-prefix reuse totals and per-model
   `prompt_tokens_reused` (JSON and Prometheus).
 - Last-prompt diagnostics now report `prompt_tokens_reused` from KV-prefix

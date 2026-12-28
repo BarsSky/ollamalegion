@@ -4545,6 +4545,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_runtime_config_update(request);
                }));
+    router.post("/api/v1/cppworker/config/reload",
+                auth.wrap([this](const Request& request) {
+                    return handle_runtime_config_reload(request);
+                }));
     router.get("/api/v1/cppworker/flags",
                auth.wrap([this](const Request& request) {
                    return handle_flags(request);
@@ -8664,6 +8668,77 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
         {"config", config},
         {"models", models},
         {"uptime", std::to_string(uptime.count()) + "s"},
+    });
+}
+
+Response CppWorkerAdapter::handle_runtime_config_reload(
+    const Request&) const {
+    if (config_.env_file.empty()) {
+        return error_response(http::status::not_found,
+                              "env file is not configured");
+    }
+    std::ifstream input(config_.env_file);
+    if (!input) {
+        return error_response(http::status::not_found,
+                              "env file not found: " + config_.env_file);
+    }
+    json applied = json::array();
+    std::string line;
+    bool first_line = true;
+    while (std::getline(input, line)) {
+        if (first_line) {
+            first_line = false;
+            if (line.size() >= 3 &&
+                static_cast<unsigned char>(line[0]) == 0xEF &&
+                static_cast<unsigned char>(line[1]) == 0xBB &&
+                static_cast<unsigned char>(line[2]) == 0xBF) {
+                line.erase(0, 3);
+            }
+        }
+        const auto first = line.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) continue;
+        if (line[first] == '#') continue;
+        const auto last = line.find_last_not_of(" \t\r\n");
+        std::string entry = line.substr(first, last - first + 1);
+        const std::size_t eq = entry.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = entry.substr(0, eq);
+        std::string value = entry.substr(eq + 1);
+        const auto key_first = key.find_first_not_of(" \t");
+        const auto key_last = key.find_last_not_of(" \t");
+        if (key_first == std::string::npos) continue;
+        key = key.substr(key_first, key_last - key_first + 1);
+        const auto value_first = value.find_first_not_of(" \t\r\n");
+        const auto value_last = value.find_last_not_of(" \t\r\n");
+        value = value_first == std::string::npos
+                    ? std::string{}
+                    : value.substr(value_first, value_last - value_first + 1);
+        if (value.size() >= 2 &&
+            ((value.front() == '"' && value.back() == '"') ||
+             (value.front() == '\'' && value.back() == '\''))) {
+            value = value.substr(1, value.size() - 2);
+        }
+        const bool supported =
+            key == "CPPWORKER_ENABLE_MTP" ||
+            key == "CPPWORKER_ENABLE_MOE_CACHE" ||
+            key == "CPPWORKER_ENABLE_N_CPU_MOE" ||
+            key == "CPPWORKER_TOOLS_THINKING" ||
+            key == "CPPWORKER_MAX_N_CTX" ||
+            key == "CPPWORKER_MAX_N_PREDICT" ||
+            key == "CPPWORKER_REASONING_TOKEN_BUDGET" ||
+            key == "CPPWORKER_REASONING_BUDGET_MESSAGE";
+        if (!supported) continue;
+        if (!set_process_env_value(key.c_str(), value)) continue;
+        if (std::find(applied.begin(), applied.end(), key) == applied.end()) {
+            applied.push_back(key);
+        }
+    }
+    return ok_json(json{
+        {"status", "reloaded"},
+        {"applied", applied},
+        {"reload_started", json::array()},
+        {"reload_failed", json::array()},
+        {"env_file", config_.env_file},
     });
 }
 

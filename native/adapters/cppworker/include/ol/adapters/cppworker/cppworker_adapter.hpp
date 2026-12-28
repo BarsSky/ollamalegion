@@ -144,6 +144,10 @@ struct CppWorkerConfig {
     // Optional outbound balancer self-registration.
     CppWorkerRegistrationConfig registration;
 
+    // Optional .env file for POST /api/v1/cppworker/config/reload (runtime
+    // CPPWORKER_* gates). Empty means the endpoint reports 404.
+    std::string env_file;
+
     // Optional direct llama.cpp engine/model service. Disabled by default and
     // empty by default. When disabled, or when this module was built without
     // OL_CPPWORKER_ENABLE_LLAMA, the engine routes return service-unavailable
@@ -327,6 +331,8 @@ private:
     ol::worker_runtime::Response handle_runtime_config(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_runtime_config_update(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_runtime_config_reload(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_flags(
         const ol::worker_runtime::Request& request) const;

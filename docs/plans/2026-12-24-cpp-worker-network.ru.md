@@ -699,7 +699,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW 4/4 also remained green.
 - [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
   updated from the outdated "no full lifecycle/profiles" wording to the current
-  78-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  80-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
   remaining parallel MTP/RPC/slots/import/HF bundle/advanced and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).
@@ -1173,6 +1173,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: latest Vulkan после maxNPredict повторно проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после maxNPredict/config изменений CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: `POST /api/v1/cppworker/config/reload` + `--env-file`
+  (`CPPWORKER_ENV_FILE`): reload supported runtime CPPWORKER_* gates; BOM
+  обработан; live applied enableMTP/toolsThinking/maxNCtx.
 - 2026-12-29: `CPPWORKER_MAX_N_PREDICT`/config-update `maxNPredict` output
   cap (default 16384); tiny num_predict=10 → eval_count=1.
 - 2026-12-29: `CPPWORKER_MAX_N_CTX`/config-update `maxNCtx` cap

@@ -114,6 +114,7 @@ void print_usage(std::ostream& out) {
            "  --load-timeout-ms <n>     cooperative model-load timeout (env CPPWORKER_LOAD_TIMEOUT_MS; 0=off)\n"
            "  --queue-limit <n>         waiting generation queue (default 0 = one active, no waiters)\n"
            "  --identity-file <path>    build identity JSON (env IDENTITY_FILE; default /app/identity.json if present)\n"
+           "  --env-file <path>         runtime reload env file (env CPPWORKER_ENV_FILE)\n"
            "\n"
            "Other:\n"
            "  --help                    show this help and exit\n"
@@ -142,6 +143,7 @@ struct Options {
     bool rpc_enabled = false;
     std::vector<std::string> rpc_servers;
     std::string identity_file;
+    std::string env_file;
     bool help = false;
     bool version = false;
 };
@@ -215,6 +217,9 @@ void apply_env_defaults(Options& options) {
     }
     if (const std::string v = env_string("IDENTITY_FILE"); !v.empty()) {
         options.identity_file = v;
+    }
+    if (const std::string v = env_string("CPPWORKER_ENV_FILE"); !v.empty()) {
+        options.env_file = v;
     }
     if (const std::string v = env_string("CPPWORKER_MODEL_NAME"); !v.empty()) {
         const std::string path = env_string("CPPWORKER_MODEL_PATH");
@@ -321,6 +326,8 @@ Options parse_options(int argc, char** argv) {
             }
         } else if (arg == "--identity-file") {
             options.identity_file = value("--identity-file");
+        } else if (arg == "--env-file") {
+            options.env_file = value("--env-file");
         } else {
             throw std::invalid_argument("unknown option: " + arg);
         }
@@ -375,6 +382,7 @@ int main(int argc, char** argv) {
     config.engine.generation_queue_limit = options.queue_limit;
     config.engine.rpc_enabled = options.rpc_enabled;
     config.engine.rpc_servers = options.rpc_servers;
+    config.env_file = options.env_file;
 
     std::string identity_path = options.identity_file;
     if (identity_path.empty()) {

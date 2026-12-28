@@ -8858,6 +8858,50 @@ Response CppWorkerAdapter::handle_runtime_config_update(
             engine_service_->set_rpc_config(config_.engine.rpc_enabled,
                                             config_.engine.rpc_servers);
             applied.push_back("rpcEnabled");
+        } else if (key == "rpcRequireVersion") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back(
+                    "rpcRequireVersion: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_RPC_REQUIRE_VERSION",
+                                       value.get<bool>() ? "1" : "0")) {
+                validation_errors.push_back(
+                    "rpcRequireVersion: cannot update environment");
+                continue;
+            }
+            applied.push_back("rpcRequireVersion");
+        } else if (key == "rpcExpectBuild") {
+            if (value.is_null()) continue;
+            if (!value.is_string()) {
+                validation_errors.push_back("rpcExpectBuild: expected string");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_RPC_EXPECT_BUILD",
+                                       value.get<std::string>())) {
+                validation_errors.push_back(
+                    "rpcExpectBuild: cannot update environment");
+                continue;
+            }
+            applied.push_back("rpcExpectBuild");
+        } else if (key == "rpcNodeHttpPort") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() ||
+                value.get<std::int64_t>() < 1 ||
+                value.get<std::int64_t>() > 65535) {
+                validation_errors.push_back(
+                    "rpcNodeHttpPort: expected integer in [1,65535]");
+                continue;
+            }
+            if (!set_process_env_value(
+                    "CPPWORKER_RPC_NODE_HTTP_PORT",
+                    std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back(
+                    "rpcNodeHttpPort: cannot update environment");
+                continue;
+            }
+            applied.push_back("rpcNodeHttpPort");
         } else if (key == "rpcServers") {
             if (value.is_null()) continue;
             if (!value.is_array()) {

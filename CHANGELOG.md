@@ -306,6 +306,7 @@
 - Final latest Vulkan build re-ran full native-only parity smoke on 13.34 (Vulkan0 RTX 5060, C Qwen3): PASSED; remote artifacts cleaned.
 - Final latest native-vs-Go `gpu-r1252` parity smoke after all runtime config/RPC/reload changes (Qwen3-4B, tools+reasoning): PASSED; temp container removed.
 - Latest MSVC CUDA/Vulkan rebuilds after reasoning/HF env reload passed CTest 8/8 each.
+- `config/update` now accepts `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`; adapter test covers the resulting env gates.
 - `config/reload` env-file reload now also applies `CPPWORKER_REASONING_BUDGET` and `CPPWORKER_HF_ENDPOINT`.
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_REQUIRE_VERSION`, `CPPWORKER_RPC_EXPECT_BUILD` and `CPPWORKER_RPC_NODE_HTTP_PORT`; flags env_effective exposes them.
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_ENABLE` and `CPPWORKER_RPC_SERVERS` to future loads.

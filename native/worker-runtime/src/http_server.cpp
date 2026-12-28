@@ -41,6 +41,39 @@ using tcp = asio::ip::tcp;
 
 namespace {
 
+void apply_cors_headers(Response& response) {
+    response.set("Access-Control-Allow-Origin", "*");
+    response.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    response.set("Access-Control-Allow-Headers",
+                 "Content-Type, Authorization, X-HF-Token, X-API-Token, "
+                 "X-Request-Id, X-User-Id");
+    response.set("Access-Control-Expose-Headers",
+                 "X-Model-Capabilities, X-Model-Max-Context, "
+                 "X-Model-Architecture, X-Request-Id, "
+                 "X-Model-Context-Warning, X-Model-Context-Suggestion, "
+                 "X-Model-Adjusted-NPredict");
+    response.set("Access-Control-Max-Age", "600");
+}
+
+void apply_cors_headers(StreamResponse& stream) {
+    const auto set = [&stream](const char* name, const char* value) {
+        for (const auto& header : stream.headers) {
+            if (boost::beast::iequals(header.first, name)) return;
+        }
+        stream.headers.emplace_back(name, value);
+    };
+    set("Access-Control-Allow-Origin", "*");
+    set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    set("Access-Control-Allow-Headers",
+        "Content-Type, Authorization, X-HF-Token, X-API-Token, X-Request-Id, "
+        "X-User-Id");
+    set("Access-Control-Expose-Headers",
+        "X-Model-Capabilities, X-Model-Max-Context, X-Model-Architecture, "
+        "X-Request-Id, X-Model-Context-Warning, X-Model-Context-Suggestion, "
+        "X-Model-Adjusted-NPredict");
+    set("Access-Control-Max-Age", "600");
+}
+
 class HttpSession : public std::enable_shared_from_this<HttpSession> {
 public:
     HttpSession(tcp::socket socket, HttpServerOptions options, Dispatcher dispatcher,
@@ -108,6 +141,13 @@ private:
         head_request_ = request.method() == http::verb::head;
         request_version_ = request.version();
         request_keep_alive_ = request.keep_alive();
+        if (request.method() == http::verb::options) {
+            Response response{http::status::no_content, request_version_};
+            response.keep_alive(request_keep_alive_ && !is_draining());
+            response.prepare_payload();
+            send(std::move(response));
+            return;
+        }
 
         DispatchResult result = dispatcher_(request);
         if (auto* response = std::get_if<Response>(&result)) {
@@ -169,6 +209,7 @@ private:
     }
 
     void send(Response&& response) {
+        apply_cors_headers(response);
         if (head_request_) {
             auto head = std::make_shared<http::response<http::empty_body>>();
             head->version(response.version());
@@ -250,6 +291,7 @@ private:
     }
 
     void begin_stream(StreamResponse stream) {
+        apply_cors_headers(stream);
         auto header = std::make_shared<http::response<http::empty_body>>();
         header->version(11);
         header->result(stream.status);

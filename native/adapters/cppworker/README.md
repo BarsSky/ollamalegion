@@ -131,7 +131,8 @@ Explicitly out of scope in this increment:
   model manager file operations beyond import/export/delete/alias/copy/files/refresh;
 - `authMiddleware` admin/debug/config-update/config-reload/thermal routes and
   other admin surfaces;
-- CORS/access-log/recover middleware and other admin/debug surfaces;
+- access-log/recover middleware and other admin/debug surfaces (CORS and
+  OPTIONS preflight are implemented in the common worker runtime);
 - registration status/debug HTTP endpoints, inbound registration surfaces;
 - full Go env/flag/identity-file configuration parity (the standalone CLI has
   its own explicit minimal flags; see `src/main.cpp`).

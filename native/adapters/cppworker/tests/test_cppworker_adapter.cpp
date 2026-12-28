@@ -658,6 +658,19 @@ void test_runtime_http() {
         check_no_token_leak(post, kTestToken, "POST " + path);
     }
 
+    const Response preflight =
+        client_request(port, http::verb::options, "/api/chat", {});
+    check(preflight.result() == http::status::no_content,
+          "OPTIONS preflight must return 204 without auth");
+    check(std::string(preflight["Access-Control-Allow-Origin"]) == "*" &&
+              std::string(preflight["Access-Control-Allow-Headers"])
+                      .find("X-API-Token") != std::string::npos,
+          "OPTIONS preflight must expose CORS headers");
+    const Response cors_get =
+        client_request(port, http::verb::get, "/health", {});
+    check(std::string(cors_get["Access-Control-Allow-Origin"]) == "*",
+          "normal responses must include CORS headers");
+
     // /api/version is public too, and carries the complete identity plus the
     // bridge version. Query strings are ignored for matching.
     for (const auto& headers : credential_variants) {

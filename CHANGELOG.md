@@ -1,3 +1,10 @@
+## [Unreleased — R1230: terminal model-operation progress, 2026-12-28]
+
+- Terminal ModelManager operation records now retain the last poller progress
+  snapshot (`progress`: worker state/loadingStartedAt/elapsedMs/error). It is
+  a copy and remains observational; apply-profile records keep their requested/
+  applied payload because they do not run through ModelManager.
+
 ## [Unreleased — R1229: active model-operation progress, 2026-12-28]
 
 - Active `/api/v1/models/operations.operations[]` rows now include a `progress`

@@ -211,8 +211,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
       историей. R1228: sync apply также возвращает и пишет в историю
       `applyId`; R1229: активные ModelManager-операции получают
       `progress` (worker state/loadingStartedAt/elapsedMs/error) из
-      существующего poller-кэша. Единый progress для terminal-истории
-      длительных загрузок остаётся открытым.
+      существующего poller-кэша. R1230: terminal-запись сохраняет последний
+      снимок progress. Единый progress для apply и live-замеры остаются
+      открытыми.
 - [ ] `markLoadFailed` больше не оставляет запись в `loadingModels`;
       ошибка идёт в LoadOperation/лог/тост; `refreshBackends` не создаёт
       естественную «вечную загрузку». R1222: watcher 202-загрузки снимается
@@ -388,7 +389,8 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1226 WebUI identity volume: `bash -n docker/webui/entrypoint.sh`, `docker compose -f deployments/docker-compose.stack.yml config --quiet` и `docker compose -f deployments/docker-compose.cppworker-bundled-with-agent.yml config --quiet` — pass; webui публикует baked `/app/identity.json` в общий том, балансер читает его через `WEBUI_IDENTITY_FILE`.
 - R1227 applyId link: targeted `TestR1227`, полный `internal/api` (101 с) и полный `internal/balancer` (451 с) — pass; async apply history contains `applyId`, matching the public 202 job id.
 - R1228 sync applyId: targeted test и полный `internal/api` (99 с) — pass; sync apply возвращает и пишет в историю `applyId`; оба apply-пути связываются с историей по `applyId`.
-- R1229 active progress: targeted `TestR1229` и полный `internal/balancer` (399 с) — pass; active operation отдаёт `progress` из poller-кэша (state/elapsedMs/error), terminal-история по-прежнему фиксирует только финальный результат.
+- R1229 active progress: targeted `TestR1229` и полный `internal/balancer` (399 с) — pass; active operation отдаёт `progress` из poller-кэша (state/elapsedMs/error).
+- R1230 terminal progress: targeted `TestR1230` и полный `internal/balancer` (399 с) — pass; terminal-запись сохраняет последний progress-снимок; apply-progress и live-замеры остаются открытыми.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

@@ -32,6 +32,7 @@ type ModelOperationRecordR1221 struct {
 	DurationMs     int64                  `json:"durationMs,omitempty"`
 	Requested      map[string]interface{} `json:"requested,omitempty"`
 	Applied        map[string]interface{} `json:"applied,omitempty"`
+	Progress       map[string]interface{} `json:"progress,omitempty"`
 	WorkerStatus   int                    `json:"workerStatus,omitempty"`
 	Success        bool                   `json:"success,omitempty"`
 	StillLoading   bool                   `json:"stillLoading,omitempty"`
@@ -140,6 +141,7 @@ func (mm *ModelManager) recordModelOperationResultWithIDR1221(req ModelOpRequest
 		DurationMs: now.Sub(startedAt).Milliseconds(),
 		Requested:  requestedModelOpParamsR1221(req),
 		LoadOrigin: req.LoadOrigin,
+		Progress:   mm.loadingProgressR1229(backendID, req.ModelName),
 	}
 	if result != nil {
 		rec.Error = result.Error
@@ -246,6 +248,13 @@ func (mm *ModelManager) GetRecentModelOperationsR1221(limit int) []ModelOperatio
 				apCopy[k] = v
 			}
 			rec.Applied = apCopy
+		}
+		if rec.Progress != nil {
+			prCopy := make(map[string]interface{}, len(rec.Progress))
+			for k, v := range rec.Progress {
+				prCopy[k] = v
+			}
+			rec.Progress = prCopy
 		}
 		out = append(out, rec)
 	}

@@ -82,7 +82,7 @@ func TestR1221_ModelOperationHistoryRecordsErrorAndStillLoading(t *testing.T) {
 }
 
 func TestR1229_ActiveOperationCarriesWorkerLoadingProgress(t *testing.T) {
-	p := newReplicationFreeProxyR379(t, "b1")
+	p := &Proxy{metricsMgr: &MetricsManager{llamaMetrics: map[string]*types.LlamaCppMetrics{}}}
 	started := time.Now().Add(-2 * time.Second).UTC().Format(time.RFC3339Nano)
 	p.metricsMgr.llamaMetrics["b1"] = &types.LlamaCppMetrics{
 		LoadingModels: []types.LlamaCppModel{{
@@ -106,6 +106,35 @@ func TestR1229_ActiveOperationCarriesWorkerLoadingProgress(t *testing.T) {
 	}
 	if _, ok := progress["elapsedMs"]; !ok {
 		t.Fatalf("progress missing elapsedMs: %+v", progress)
+	}
+}
+
+func TestR1230_TerminalHistoryKeepsLastWorkerProgress(t *testing.T) {
+	p := &Proxy{metricsMgr: &MetricsManager{llamaMetrics: map[string]*types.LlamaCppMetrics{}}}
+	started := time.Now().Add(-3 * time.Second).UTC().Format(time.RFC3339Nano)
+	p.metricsMgr.llamaMetrics["b1"] = &types.LlamaCppMetrics{
+		LoadingModels: []types.LlamaCppModel{{
+			Name:             "qwen4",
+			State:            "error",
+			LoadingStartedAt: &started,
+			LoadingError:     "operator load: nCpuMoe feature is disabled",
+		}},
+	}
+	mm := NewModelManager(p)
+	req := ModelOpRequest{Operation: "load", ModelName: "qwen4"}
+	mm.recordModelOperationResultR1221(req, "b1", time.Now().Add(-4*time.Second), &ModelOpResult{
+		Success: false,
+		Error:   "operator load: nCpuMoe feature is disabled",
+	})
+	got := mm.GetRecentModelOperationsR1221(1)
+	if len(got) != 1 {
+		t.Fatalf("history = %+v", got)
+	}
+	if got[0].Progress == nil || got[0].Progress["state"] != "error" {
+		t.Fatalf("terminal progress = %+v", got[0].Progress)
+	}
+	if got[0].Progress["error"] != "operator load: nCpuMoe feature is disabled" {
+		t.Fatalf("terminal progress error = %+v", got[0].Progress)
 	}
 }
 

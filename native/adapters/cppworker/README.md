@@ -39,7 +39,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   gate, capacity `rpc_excluded`, remote VRAM/RAM from the donor manifest, role
   reporting and link-speed benchmark are implemented.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
-  runtime config update/reload subset are implemented.
+  runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
+  `toolsThinking`, reasoning budget/message, HF endpoint, env-file reload; 80
+  method/path routes) are implemented.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
 parallel MTP/per-seq rollback, a native local `rpc-server` child/log, full memfit,

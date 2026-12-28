@@ -9,6 +9,8 @@ package balancer
 import (
 	"testing"
 	"time"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 func intPtrR1221(v int) *int { return &v }
@@ -76,6 +78,34 @@ func TestR1221_ModelOperationHistoryRecordsErrorAndStillLoading(t *testing.T) {
 	}
 	if got[1].Status != "error" || got[1].Error == "" {
 		t.Fatalf("error record = %+v", got[1])
+	}
+}
+
+func TestR1229_ActiveOperationCarriesWorkerLoadingProgress(t *testing.T) {
+	p := newReplicationFreeProxyR379(t, "b1")
+	started := time.Now().Add(-2 * time.Second).UTC().Format(time.RFC3339Nano)
+	p.metricsMgr.llamaMetrics["b1"] = &types.LlamaCppMetrics{
+		LoadingModels: []types.LlamaCppModel{{
+			Name:             "qwen4",
+			State:            "loading",
+			LoadingStartedAt: &started,
+		}},
+	}
+	mm := NewModelManager(p)
+	ok, _ := mm.tryAcquireOp("load", "qwen4", "b1", map[string]interface{}{"contextSize": 80000})
+	if !ok {
+		t.Fatal("tryAcquireOp failed")
+	}
+	active := mm.GetActiveOps()
+	if len(active) != 1 {
+		t.Fatalf("active ops = %+v", active)
+	}
+	progress, _ := active[0]["progress"].(map[string]interface{})
+	if progress == nil || progress["state"] != "loading" {
+		t.Fatalf("progress = %+v, want state=loading", progress)
+	}
+	if _, ok := progress["elapsedMs"]; !ok {
+		t.Fatalf("progress missing elapsedMs: %+v", progress)
 	}
 }
 

@@ -1,3 +1,10 @@
+## [Unreleased — R1229: active model-operation progress, 2026-12-28]
+
+- Active `/api/v1/models/operations.operations[]` rows now include a `progress`
+  object when the poller has a matching model in `loadingModels` /
+  `loadedModels`: worker state, loadingStartedAt, elapsedMs and loading error.
+  It is read from the existing metrics cache, not an extra worker request.
+
 ## [Unreleased — R1228: sync apply returns applyId, 2026-12-28]
 
 - Synchronous model-profile apply now generates the same public `applyId` as

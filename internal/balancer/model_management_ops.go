@@ -72,10 +72,14 @@ func (mm *ModelManager) basename(p string) string {
 
 // GetActiveOps — возвращает список активных операций
 func (mm *ModelManager) GetActiveOps() []map[string]interface{} {
-	mm.mu.RLock()
-	defer mm.mu.RUnlock()
+	type activeItemR1229 struct {
+		item      map[string]interface{}
+		backendID string
+		modelName string
+	}
+	var pending []activeItemR1229
 
-	var result []map[string]interface{}
+	mm.mu.RLock()
 	for key, backends := range mm.activeOps {
 		// key = operation + ":" + modelName
 		op := ""
@@ -101,8 +105,17 @@ func (mm *ModelManager) GetActiveOps() []map[string]interface{} {
 				}
 				item["requested"] = reqCopy
 			}
-			result = append(result, item)
+			pending = append(pending, activeItemR1229{item: item, backendID: backendID, modelName: modelName})
 		}
+	}
+	mm.mu.RUnlock()
+
+	result := make([]map[string]interface{}, 0, len(pending))
+	for _, p := range pending {
+		if progress := mm.loadingProgressR1229(p.backendID, p.modelName); progress != nil {
+			p.item["progress"] = progress
+		}
+		result = append(result, p.item)
 	}
 	return result
 }

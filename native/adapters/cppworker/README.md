@@ -1233,8 +1233,9 @@ Service semantics:
   stored/echoed in `applied`, the cached profile and runtime loaded-model view.
   For `/api/chat` and `/v1/chat/completions` it is the default reasoning mode
   when the request does not explicitly set `think`, `chat_template_kwargs.enable_thinking`
-  or `reasoning_effort`; explicit request values win. Native generate surfaces
-  remain per-request/direct.
+  or `reasoning_effort`; explicit request values win. Without a loaded/profile
+  default the native chat/OpenAI default is reasoning off, matching Go's
+  `EnableReasoning=false`. Native generate surfaces remain per-request/direct.
 - **Export metadata.** Export responses carry `Last-Modified` from the source
   file mtime and evaluate `If-Modified-Since` (without Range) as `304`. ETag /
   `If-None-Match` is not evaluated yet; `If-Range` honors a matching HTTP date

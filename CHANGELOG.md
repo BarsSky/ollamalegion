@@ -246,6 +246,8 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native chat/OpenAI reasoning now defaults off unless requested or supplied
+  by a loaded model/profile default, matching Go `EnableReasoning=false`.
 - Native fallback chat templates now receive the Go language-aware soft
   thinking instruction when prompt-side `enable_thinking` is enabled and the
   context is at least 1024 tokens.

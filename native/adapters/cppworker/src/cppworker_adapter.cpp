@@ -2067,7 +2067,7 @@ bool bool_from_json_value(const json& value, bool& enabled) {
 
 bool openai_include_reasoning(const json& body, bool& include,
                               std::string& error) {
-    include = true;
+    include = false;
     bool enabled = true;
     if (body.contains("think")) {
         if (!think_enabled_from_value(body.at("think"), enabled)) {
@@ -9040,7 +9040,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     if (!read_generate_max_tokens(body, max_tokens, error)) {
         return error_response(http::status::bad_request, error);
     }
-    bool include_reasoning = true;
+    bool include_reasoning = false;
     if (body.contains("think")) {
         think_enabled_from_value(body.at("think"), include_reasoning);
     }
@@ -9263,7 +9263,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     if (!read_openai_max_tokens(body, max_tokens, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
-    bool include_reasoning = true;
+    bool include_reasoning = false;
     if (!openai_include_reasoning(body, include_reasoning, error)) {
         return openai_error_response(http::status::bad_request, error);
     }

@@ -216,7 +216,7 @@ struct EngineGenerateRequest {
     std::shared_ptr<std::atomic<bool>> cancelled;
     // When false, reasoning fields are hidden from the response. This is an
     // output policy; llama_chat_apply_template has no enable_thinking kwarg.
-    bool include_reasoning = true;
+    bool include_reasoning = false;
     // Request identity for active-only /api/cancel by id/user (X-Request-Id and
     // X-User-Id headers, matching the Go tracker's inputs).
     std::string request_id;

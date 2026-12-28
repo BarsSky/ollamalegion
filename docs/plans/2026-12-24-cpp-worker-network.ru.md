@@ -1172,7 +1172,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   (env `CPPWORKER_RPC_ENABLE`/`CPPWORKER_RPC_SERVERS`), явный device list
   local+RPC, TCP-probe `/rpc-peers`; Qwen3 с D-диска текущего хоста загружен и
   сгенерирован через донор 13.34:50052 (RPC0/RPC1 в раскладке); полный
-  `parity_smoke --native-only --with-tools` через RPC прошёл. RPC proto
+  `parity_smoke --native-only --with-tools` через RPC прошёл. MSVC CPU/CUDA/
+  Vulkan сборки с RPC: CTest 8/8; live-раскладки CUDA0/Vulkan0 + RPC0/RPC1
+  с той же D-моделью и донором 13.34:50052 загружены и сгенерированы. RPC proto
   gate, `rpc_excluded`/capacity integration, role/donor reporting и RPC-логи
   остаются открытыми.
 - 2026-12-29: предварительный native CPU smoke на узле 13.34 (SSH):

@@ -309,6 +309,7 @@
 - Final latest native-vs-Go `gpu-r1252` parity smoke after all runtime config/RPC/reload changes (Qwen3-4B, tools+reasoning): PASSED; temp container removed.
 - Latest MSVC CUDA/Vulkan rebuilds after reasoning/HF env reload passed CTest 8/8 each.
 - Latest MSVC CUDA/Vulkan rebuilds after RPC gate config fields passed CTest 8/8 each.
+- Latest MSVC CUDA/Vulkan rebuilds after `hfEndpoint` config update passed CTest 8/8 each.
 - `config/update` now accepts `hfEndpoint` (maps to `CPPWORKER_HF_ENDPOINT`); adapter test covers it.
 - `config/update` now accepts `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`; adapter test covers the resulting env gates.
 - `config/reload` env-file reload now also applies `CPPWORKER_REASONING_BUDGET` and `CPPWORKER_HF_ENDPOINT`.

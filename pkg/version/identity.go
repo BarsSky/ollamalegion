@@ -31,6 +31,8 @@
 package version
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -69,6 +71,22 @@ var (
 func IdentityPathR486() string {
 	loadIdentityR486()
 	return identityUsedPathR486
+}
+
+// IdentityDigestR1234 — sha256 байтов запечённого identity-манифеста.
+// Пустая строка, если файла нет или он не прочитан. Digest не зависит от
+// набора полей, которые конкретный сервис успел заполнить в регистрации.
+func IdentityDigestR1234() string {
+	loadIdentityR486()
+	if identityUsedPathR486 == "" {
+		return ""
+	}
+	data, err := os.ReadFile(identityUsedPathR486)
+	if err != nil || len(data) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // loadIdentityR486 читает файл один раз за процесс: он не меняется.

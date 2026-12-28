@@ -66,7 +66,8 @@ func TestR493_RegistrationCarriesWorkerIdentity(t *testing.T) {
 	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/info" {
 			_, _ = w.Write([]byte(`{"build_version":"r-worker-1","build_commit":"aaaaaaaa",` +
-				`"build_date":"2026-11-12T10:00:00Z","rpc_proto":"6.0.0"}`))
+				`"build_date":"2026-11-12T10:00:00Z","rpc_proto":"6.0.0",` +
+				`"build_identity_digest":"sha256:payload"}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{}`))
@@ -101,6 +102,9 @@ func TestR493_RegistrationCarriesWorkerIdentity(t *testing.T) {
 	}
 	if got := capture.get("workerIdentitySource"); got != workerIdentityFromWorkerR493 {
 		t.Fatalf("workerIdentitySource = %q, ожидался %q", got, workerIdentityFromWorkerR493)
+	}
+	if got := capture.get("workerIdentityDigest"); got != "sha256:payload" {
+		t.Fatalf("workerIdentityDigest = %q, ожидался sha256:payload", got)
 	}
 	// Поля агента присутствуют как отдельные ключи (могут быть пустыми в
 	// локальной сборке без -ldflags) — главное, что они не подменяют worker*.

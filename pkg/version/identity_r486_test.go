@@ -157,6 +157,18 @@ func TestR486_VerifyWrongService(t *testing.T) {
 	}
 }
 
+// TestR1234_IdentityDigest — digest считается по байтам манифеста и стабилен.
+func TestR1234_IdentityDigest(t *testing.T) {
+	writeIdentityR486(t, identitySampleR486)
+	first := IdentityDigestR1234()
+	if !strings.HasPrefix(first, "sha256:") || len(first) < len("sha256:")+32 {
+		t.Fatalf("digest = %q, ожидался sha256:<hex>", first)
+	}
+	if second := IdentityDigestR1234(); second != first {
+		t.Fatalf("digest нестабилен: %q != %q", first, second)
+	}
+}
+
 // TestR486_BakedIdentityMap — диагностика получает файл целиком, а не пересказ env.
 func TestR486_BakedIdentityMap(t *testing.T) {
 	writeIdentityR486(t, identitySampleR486)

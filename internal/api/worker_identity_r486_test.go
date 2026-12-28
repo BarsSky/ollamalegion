@@ -30,11 +30,12 @@ func stubBalancerCommitR486(t *testing.T, commit string) {
 // полученную идентичность, иначе проверка «узел из того же релиза» мигала бы.
 func TestR486_IdentityNotOverwrittenByEmpty(t *testing.T) {
 	b := &types.Backend{ID: "w1"}
-	applyWorkerIdentityR486(b, "0.7.246", "abc1234", "2026-11-10T14:40:00Z", "6.0.0")
+	applyWorkerIdentityR486(b, "0.7.246", "abc1234", "2026-11-10T14:40:00Z", "6.0.0", "sha256:abc")
 	applyWorkerIdentityR486(b, "", "", "", "")
 
 	if b.WorkerVersion != "0.7.246" || b.WorkerCommit != "abc1234" ||
-		b.WorkerBuildDate != "2026-11-10T14:40:00Z" || b.WorkerRPCProto != "6.0.0" {
+		b.WorkerBuildDate != "2026-11-10T14:40:00Z" || b.WorkerRPCProto != "6.0.0" ||
+		b.WorkerIdentityDigest != "sha256:abc" {
 		t.Fatalf("известная идентичность затёрта пустыми значениями: %+v", b)
 	}
 	// nil-бэкенд не должен паниковать: вызов ниже — сама эта проверка.

@@ -365,7 +365,7 @@ func TestR715_SummaryHasServicesVersions(t *testing.T) {
 		ID: "cpp-1", Name: "cpp-1", Host: "127.0.0.1", CppWorkerPort: 18092,
 		Type: types.BackendTypeLlamaCpp, Status: types.StatusHealthy,
 		WorkerVersion: "gpu-r715", WorkerCommit: "c0ffee1", WorkerBuildDate: "2026-11-24",
-		WorkerRPCProto: "1.2.3", HasAgent: true, AgentID: "agent-1",
+		WorkerRPCProto: "1.2.3", WorkerIdentityDigest: "sha256:worker", HasAgent: true, AgentID: "agent-1",
 		AgentVersion: "agent-r715", AgentCommit: "a9e9e9",
 	}); err != nil {
 		t.Fatalf("AddBackend cpp: %v", err)
@@ -418,6 +418,9 @@ func TestR715_SummaryHasServicesVersions(t *testing.T) {
 	cpp := cppWorkers[0].(map[string]interface{})
 	if cpp["version"] != "gpu-r715" || cpp["rpc_proto"] != "1.2.3" {
 		t.Errorf("версия cppworker потеряна: %v", cpp)
+	}
+	if cpp["identity_digest"] != "sha256:worker" {
+		t.Errorf("digest cppworker потерян: %v", cpp)
 	}
 
 	agents, ok := services["agent"].([]interface{})

@@ -226,6 +226,7 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			"agentVersion":         backend.AgentVersion,
 			"agentCommit":          backend.AgentCommit,
 			"workerIdentitySource": backend.WorkerIdentitySource,
+			"workerIdentityDigest": backend.WorkerIdentityDigest,
 			// R269 (2026-10-29): свежесть сборки относительно стабильного
 			// upstream llama.cpp. Раньше оператор видел только строку версии и
 			// не знал, есть ли новее; relation=unknown — это ЧЕСТНОЕ «сравнить
@@ -648,7 +649,7 @@ func (s *Server) refreshRegisteredBackend(w http.ResponseWriter, req backendRequ
 	}
 	// R486: релизная идентичность воркера — тем же правилом «не стирать
 	// известное», иначе она исчезала бы на первом обновлении статуса.
-	applyWorkerIdentityR486(&updated, req.WorkerVersion, req.WorkerCommit, req.WorkerBuildDate, req.WorkerRPCProto)
+	applyWorkerIdentityR486(&updated, req.WorkerVersion, req.WorkerCommit, req.WorkerBuildDate, req.WorkerRPCProto, req.WorkerIdentityDigest)
 	// R493-12i: идентичность агента и источник worker*-полей.
 	applyAgentIdentityR493(&updated, req.AgentVersion, req.AgentCommit, req.WorkerIdentitySource)
 	// GPUIndex: нода сообщила индекс (в т.ч. 0 — явная первая карта) → принимаем;
@@ -733,10 +734,11 @@ type backendRequest struct {
 	BuildInfo string `json:"buildInfo"`
 	// R486: релизная идентичность образа воркера (см. types.Backend.WorkerCommit).
 	// Пустые поля не стирают уже известные значения.
-	WorkerVersion   string `json:"workerVersion"`
-	WorkerCommit    string `json:"workerCommit"`
-	WorkerBuildDate string `json:"workerBuildDate"`
-	WorkerRPCProto  string `json:"workerRpcProto"`
+	WorkerVersion        string `json:"workerVersion"`
+	WorkerCommit         string `json:"workerCommit"`
+	WorkerBuildDate      string `json:"workerBuildDate"`
+	WorkerRPCProto       string `json:"workerRpcProto"`
+	WorkerIdentityDigest string `json:"workerIdentityDigest"`
 	// R493-12i (2026-11-12): идентичность АГЕНТА отдельно от идентичности
 	// ВОРКЕРА, плюс источник worker*-полей. Раньше агент клал в worker-поля свою
 	// версию, и на стенде это читалось как «раскатали не тот образ».

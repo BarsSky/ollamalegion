@@ -40,7 +40,8 @@ func TestR493_WorkerIdentityFromWorkerHTTP(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok","build_version":"r261112-2146",` +
-			`"build_commit":"32153c14","build_date":"2026-11-12T18:46:37Z","rpc_proto":"6.0.0"}`))
+			`"build_commit":"32153c14","build_date":"2026-11-12T18:46:37Z","rpc_proto":"6.0.0",` +
+			`"build_identity_digest":"sha256:abcd"}`))
 	})
 
 	ident := resolveWorkerIdentityR493(a)
@@ -49,7 +50,8 @@ func TestR493_WorkerIdentityFromWorkerHTTP(t *testing.T) {
 			ident.Source, workerIdentityFromWorkerR493)
 	}
 	if ident.Version != "r261112-2146" || ident.Commit != "32153c14" ||
-		ident.BuildDate != "2026-11-12T18:46:37Z" || ident.RPCProto != "6.0.0" {
+		ident.BuildDate != "2026-11-12T18:46:37Z" || ident.RPCProto != "6.0.0" ||
+		ident.Digest != "sha256:abcd" {
 		t.Fatalf("идентичность воркера искажена: %+v", ident)
 	}
 }

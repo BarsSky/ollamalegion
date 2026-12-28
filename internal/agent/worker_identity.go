@@ -44,6 +44,7 @@ type workerIdentityR493 struct {
 	Commit    string
 	BuildDate string
 	RPCProto  string
+	Digest    string
 	// Source — откуда взято (worker-http | agent-fallback).
 	Source string
 }
@@ -69,6 +70,7 @@ func resolveWorkerIdentityR493(a *Agent) workerIdentityR493 {
 		Commit:    own.Commit,
 		BuildDate: own.BuildDate,
 		RPCProto:  own.RPCProto,
+		Digest:    own.IdentityDigest,
 		Source:    workerIdentityFromAgentR493,
 	}
 }
@@ -112,12 +114,13 @@ func fetchWorkerIdentityR493(a *Agent) (workerIdentityR493, bool) {
 		Commit:    stringFieldR493(body, "build_commit"),
 		BuildDate: stringFieldR493(body, "build_date"),
 		RPCProto:  stringFieldR493(body, "rpc_proto"),
+		Digest:    stringFieldR493(body, "build_identity_digest"),
 		Source:    workerIdentityFromWorkerR493,
 	}
 	// Полностью пустой ответ (старый воркер без build-полей) — это не «факт», а
 	// отсутствие данных: падаем в fallback с пометкой, иначе в /api/v1/backends
 	// было бы пусто без объяснения, откуда пусто.
-	if ident.Version == "" && ident.Commit == "" && ident.BuildDate == "" && ident.RPCProto == "" {
+	if ident.Version == "" && ident.Commit == "" && ident.BuildDate == "" && ident.RPCProto == "" && ident.Digest == "" {
 		logWorkerIdentityFallbackR493(a, "в /api/info воркера нет build-полей (старый образ)")
 		return workerIdentityR493{}, false
 	}

@@ -71,6 +71,7 @@ type registerPayload struct {
 	// оператора в .env.
 	WorkerVersion        string `json:"workerVersion,omitempty"`
 	WorkerCommit         string `json:"workerCommit,omitempty"`
+	WorkerIdentityDigest string `json:"workerIdentityDigest,omitempty"`
 	WorkerBuildDate      string `json:"workerBuildDate,omitempty"`
 	WorkerRPCProto       string `json:"workerRpcProto,omitempty"`
 	WorkerIdentitySource string `json:"workerIdentitySource,omitempty"`
@@ -184,6 +185,7 @@ func (r *balancerRegistration) register(ctx context.Context, log *zap.SugaredLog
 	about := version.Get()
 	payload.WorkerVersion = about.Version
 	payload.WorkerCommit = about.Commit
+	payload.WorkerIdentityDigest = about.IdentityDigest
 	payload.WorkerBuildDate = about.BuildDate
 	payload.WorkerRPCProto = about.RPCProto
 	switch {

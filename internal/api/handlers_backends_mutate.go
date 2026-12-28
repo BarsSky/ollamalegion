@@ -205,10 +205,11 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 		ApiStyle:  types.APIStyle(req.ApiStyle),
 		BuildInfo: req.BuildInfo,
 		// R486: релизная идентичность образа воркера — из запечённых значений.
-		WorkerVersion:   req.WorkerVersion,
-		WorkerCommit:    req.WorkerCommit,
-		WorkerBuildDate: req.WorkerBuildDate,
-		WorkerRPCProto:  req.WorkerRPCProto,
+		WorkerVersion:        req.WorkerVersion,
+		WorkerCommit:         req.WorkerCommit,
+		WorkerBuildDate:      req.WorkerBuildDate,
+		WorkerRPCProto:       req.WorkerRPCProto,
+		WorkerIdentityDigest: req.WorkerIdentityDigest,
 		// R493-12i: идентичность агента отдельно + источник worker*-полей.
 		AgentVersion:         req.AgentVersion,
 		AgentCommit:          req.AgentCommit,

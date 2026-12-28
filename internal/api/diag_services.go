@@ -229,6 +229,7 @@ func diagWorkerServiceR715(b types.Backend) map[string]interface{} {
 	putNonEmptyR715(out, "rpc_proto", b.WorkerRPCProto)
 	putNonEmptyR715(out, "build_info", b.BuildInfo)
 	putNonEmptyR715(out, "identity_source", b.WorkerIdentitySource)
+	putNonEmptyR715(out, "identity_digest", b.WorkerIdentityDigest)
 	if _, ok := out["version"]; !ok {
 		if _, ok := out["build_info"]; !ok {
 			out["note"] = "воркер не сообщил версию (старый образ или регистрация без идентичности)"

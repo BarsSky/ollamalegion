@@ -1,3 +1,11 @@
+## [Unreleased — R1234: worker identity digest propagation, 2026-12-28]
+
+- Workers expose `build_identity_digest` from the baked manifest in
+  `/api/info`; the bundled agent carries it as `workerIdentityDigest` during
+  registration, and the balancer stores/reports it for cppworker and
+  imageworker diagnostics. Direct cppworker and sdworker registrations send
+  the same digest. A dirty marker is still not part of the build identity.
+
 ## [Unreleased — R1233: apply progress summary in operation history, 2026-12-28]
 
 - Profile-apply terminal records now include `progress.state`

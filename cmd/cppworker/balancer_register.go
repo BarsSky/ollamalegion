@@ -188,10 +188,11 @@ type registerPayload struct {
 	// версия протокола RPC. Балансер сравнивает коммит со своим и показывает
 	// workerReleaseMismatch: «узел из другого релиза» больше не надо искать
 	// глазами по логам.
-	WorkerVersion   string `json:"workerVersion,omitempty"`
-	WorkerCommit    string `json:"workerCommit,omitempty"`
-	WorkerBuildDate string `json:"workerBuildDate,omitempty"`
-	WorkerRPCProto  string `json:"workerRpcProto,omitempty"`
+	WorkerVersion        string `json:"workerVersion,omitempty"`
+	WorkerCommit         string `json:"workerCommit,omitempty"`
+	WorkerBuildDate      string `json:"workerBuildDate,omitempty"`
+	WorkerRPCProto       string `json:"workerRpcProto,omitempty"`
+	WorkerIdentityDigest string `json:"workerIdentityDigest,omitempty"`
 }
 
 // llamaBuildInfoR101 — что узел сообщает о своей сборке llama.cpp.
@@ -293,10 +294,11 @@ func (r *balancerRegistration) register(ctx context.Context, log *zap.SugaredLog
 		// покажет расхождение в сухом прогоне, а не таймаутом загрузки.
 		BuildInfo: llamaBuildInfoR101(),
 		// R486: релизная идентичность — из запечённых значений, не из env.
-		WorkerVersion:   about.Version,
-		WorkerCommit:    about.Commit,
-		WorkerBuildDate: about.BuildDate,
-		WorkerRPCProto:  about.RPCProto,
+		WorkerVersion:        about.Version,
+		WorkerCommit:         about.Commit,
+		WorkerIdentityDigest: about.IdentityDigest,
+		WorkerBuildDate:      about.BuildDate,
+		WorkerRPCProto:       about.RPCProto,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

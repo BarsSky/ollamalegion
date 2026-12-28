@@ -88,6 +88,7 @@ func (s *Server) agentRegisterHandler(w http.ResponseWriter, r *http.Request) {
 		AgentVersion         string `json:"agentVersion"`
 		AgentCommit          string `json:"agentCommit"`
 		WorkerIdentitySource string `json:"workerIdentitySource"`
+		WorkerIdentityDigest string `json:"workerIdentityDigest"`
 		WorkerCommit         string `json:"workerCommit"`
 		WorkerBuildDate      string `json:"workerBuildDate"`
 		WorkerRPCProto       string `json:"workerRpcProto"`
@@ -342,15 +343,16 @@ func (s *Server) agentRegisterHandler(w http.ResponseWriter, r *http.Request) {
 			// ~30 с). Без переноса флаг снимался бы сам через полминуты после
 			// того, как оператор его поставил, — и выглядело бы как «тумблер не
 			// держится» (ровно так уже было с ролью в R118).
-			Disabled:          existing.Disabled,
-			DisabledReason:    existing.DisabledReason,
-			DisabledAt:        cloneDisabledSince(existing.DisabledAt),
-			CppWorkerApiToken: cppToken,
-			BuildInfo:         buildInfoOrKeepR101(req.BuildInfo, existing.BuildInfo),
-			WorkerVersion:     firstNonEmptyStr(req.WorkerVersion, existing.WorkerVersion),
-			WorkerCommit:      firstNonEmptyStr(req.WorkerCommit, existing.WorkerCommit),
-			WorkerBuildDate:   firstNonEmptyStr(req.WorkerBuildDate, existing.WorkerBuildDate),
-			WorkerRPCProto:    firstNonEmptyStr(req.WorkerRPCProto, existing.WorkerRPCProto),
+			Disabled:             existing.Disabled,
+			DisabledReason:       existing.DisabledReason,
+			DisabledAt:           cloneDisabledSince(existing.DisabledAt),
+			CppWorkerApiToken:    cppToken,
+			BuildInfo:            buildInfoOrKeepR101(req.BuildInfo, existing.BuildInfo),
+			WorkerVersion:        firstNonEmptyStr(req.WorkerVersion, existing.WorkerVersion),
+			WorkerCommit:         firstNonEmptyStr(req.WorkerCommit, existing.WorkerCommit),
+			WorkerBuildDate:      firstNonEmptyStr(req.WorkerBuildDate, existing.WorkerBuildDate),
+			WorkerRPCProto:       firstNonEmptyStr(req.WorkerRPCProto, existing.WorkerRPCProto),
+			WorkerIdentityDigest: firstNonEmptyStr(req.WorkerIdentityDigest, existing.WorkerIdentityDigest),
 			// R493-12i: агент и воркер — разные сборки, храним обе.
 			AgentVersion:         firstNonEmptyStr(req.AgentVersion, existing.AgentVersion),
 			AgentCommit:          firstNonEmptyStr(req.AgentCommit, existing.AgentCommit),
@@ -469,10 +471,11 @@ func (s *Server) agentRegisterHandler(w http.ResponseWriter, r *http.Request) {
 		CppWorkerApiToken: req.CppWorkerApiToken,
 		BuildInfo:         req.BuildInfo,
 		// R486: релизная идентичность узла из запечённого образа.
-		WorkerVersion:   req.WorkerVersion,
-		WorkerCommit:    req.WorkerCommit,
-		WorkerBuildDate: req.WorkerBuildDate,
-		WorkerRPCProto:  req.WorkerRPCProto,
+		WorkerVersion:        req.WorkerVersion,
+		WorkerCommit:         req.WorkerCommit,
+		WorkerBuildDate:      req.WorkerBuildDate,
+		WorkerRPCProto:       req.WorkerRPCProto,
+		WorkerIdentityDigest: req.WorkerIdentityDigest,
 		// R493-12i: идентичность агента и источник worker*-полей — на пути
 		// СОЗДАНИЯ записи тоже, иначе на первом регистре они терялись.
 		AgentVersion:         req.AgentVersion,

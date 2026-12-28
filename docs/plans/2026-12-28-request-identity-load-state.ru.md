@@ -262,8 +262,10 @@ reasoning-сессии. Включение MTP без изменения reasoni
       `WEBUI_IDENTITY_FILE`, поэтому `services.webui` получает
       `source=identity_file` без ручного `docker cp`. То же подключено и в
       alternate bundled compose. R1231: `identity_digest` (sha256 файла
-      identity) добавлен для balancer и WebUI; digest/commit dirty для
-      worker-сервисов остаётся открытым.
+      identity) добавлен для balancer и WebUI; R1234: воркеры публикуют
+      `build_identity_digest` в `/api/info`, агент передаёт
+      `workerIdentityDigest` в регистрации, диагностика показывает его у
+      cppworker/imageworker. Dirty marker остаётся открытым.
 - [x] Update CHANGELOG, plan status, API and feature-switch docs.
       `docs/plans/README.ru.md` не трогал: файл содержит чужие
       незакоммиченные правки; план виден по имени файла и в CHANGELOG.
@@ -405,6 +407,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1231 identity digest: `TestR715_SummaryWebUIFromIdentityFile` (расширен) и полный `internal/api` (100 с) — pass; `services.balancer`/`services.webui` содержат `identity_digest` файла.
 - R1232 monitor model-operation progress: `node --check webui/js/monitor/ui-renderer.js` — pass; таблица показывает worker state/elapsed и error в title; отдельная batched prefill/decode колонка не добавлялась.
 - R1233 apply progress summary: targeted `TestR1233`, полный `internal/api` (100 с) и полный `internal/balancer` (448 с) — pass; apply recent-запись содержит `progress.state` (`completed`/`partial`/`error`) и карту статусов backends.
+- R1234 worker identity digest: targeted `TestR1234`, `TestR486`, `TestR493`, `TestR715`, полный `internal/agent` (30 с), `pkg/version`, полный `internal/api` (98 с), полный `internal/balancer` (417 с) и сборка `cmd/cppworker`/`cmd/sdworker` — pass; digest идёт из `build_identity_digest` воркера через агента в `workerIdentityDigest` и показывается в диагностике.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R506 четыре старых `*_rNNN.go`,

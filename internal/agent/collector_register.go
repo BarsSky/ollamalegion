@@ -196,6 +196,7 @@ func (a *Agent) register() error { // Сбор информации о сист�
 		"workerCommit":         workerIdent.Commit,
 		"workerBuildDate":      workerIdent.BuildDate,
 		"workerRpcProto":       workerIdent.RPCProto,
+		"workerIdentityDigest": workerIdent.Digest,
 		"workerIdentitySource": workerIdent.Source,
 		"agentVersion":         ownIdentity.Version,
 		"agentCommit":          ownIdentity.Commit,

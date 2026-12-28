@@ -55,17 +55,18 @@ var (
 
 // About — сведения о запущенном бинарнике.
 type About struct {
-	Service     string
-	Version     string
-	ImageTag    string
-	Commit      string
-	CommitFull  string
-	CommitDate  string
-	BuildDate   string
-	Author      string
-	LlamaCommit string
-	LlamaDate   string
-	RPCProto    string
+	Service        string
+	Version        string
+	ImageTag       string
+	Commit         string
+	CommitFull     string
+	CommitDate     string
+	BuildDate      string
+	Author         string
+	LlamaCommit    string
+	LlamaDate      string
+	RPCProto       string
+	IdentityDigest string
 }
 
 // Get собирает сведения о сборке из ldflags, запечённого identity.json и env.
@@ -76,17 +77,18 @@ type About struct {
 func Get() About {
 	id, _ := loadIdentityR486()
 	a := About{
-		Service:     firstNonEmpty(Service, id.Service),
-		Version:     firstNonEmpty(Version, id.Version, os.Getenv("APP_VERSION"), os.Getenv("VERSION")),
-		ImageTag:    firstNonEmpty(ImageTag, id.ImageTag),
-		Commit:      firstNonEmpty(Commit, id.Commit, os.Getenv("GIT_COMMIT")),
-		CommitFull:  firstNonEmpty(CommitFull, id.CommitFull),
-		CommitDate:  firstNonEmpty(CommitDate, id.CommitDate),
-		BuildDate:   firstNonEmpty(BuildDate, id.BuildDate, os.Getenv("BUILD_DATE")),
-		Author:      firstNonEmpty(Author, id.Author),
-		LlamaCommit: firstNonEmpty(LlamaCommit, id.LlamaCommit),
-		LlamaDate:   firstNonEmpty(LlamaDate, id.LlamaDate),
-		RPCProto:    firstNonEmpty(RPCProto, id.RPCProto),
+		Service:        firstNonEmpty(Service, id.Service),
+		Version:        firstNonEmpty(Version, id.Version, os.Getenv("APP_VERSION"), os.Getenv("VERSION")),
+		ImageTag:       firstNonEmpty(ImageTag, id.ImageTag),
+		Commit:         firstNonEmpty(Commit, id.Commit, os.Getenv("GIT_COMMIT")),
+		CommitFull:     firstNonEmpty(CommitFull, id.CommitFull),
+		CommitDate:     firstNonEmpty(CommitDate, id.CommitDate),
+		BuildDate:      firstNonEmpty(BuildDate, id.BuildDate, os.Getenv("BUILD_DATE")),
+		Author:         firstNonEmpty(Author, id.Author),
+		LlamaCommit:    firstNonEmpty(LlamaCommit, id.LlamaCommit),
+		LlamaDate:      firstNonEmpty(LlamaDate, id.LlamaDate),
+		RPCProto:       firstNonEmpty(RPCProto, id.RPCProto),
+		IdentityDigest: IdentityDigestR1234(),
 	}
 	// R486: «unknown» — это отсутствие значения, а не факт сборки. Раньше
 	// ARG GIT_COMMIT=unknown доезжал до /api/version как build_commit:"unknown".
@@ -175,6 +177,9 @@ func (a About) Fields() map[string]interface{} {
 	}
 	if a.RPCProto != "" {
 		out["rpc_proto"] = a.RPCProto
+	}
+	if a.IdentityDigest != "" {
+		out["build_identity_digest"] = a.IdentityDigest
 	}
 	return out
 }

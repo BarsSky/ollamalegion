@@ -371,6 +371,9 @@ type Backend struct {
 	// bundled-образа это обычно то же самое, но это ДОПУЩЕНИЕ, а не факт) или
 	// пусто (старое поле, источник неизвестен).
 	WorkerIdentitySource string `json:"workerIdentitySource,omitempty"`
+	// WorkerIdentityDigest — R1234: sha256 identity-манифеста воркера, если
+	// агент/сам воркер его сообщил. Пусто у старых узлов.
+	WorkerIdentityDigest string `json:"workerIdentityDigest,omitempty"`
 
 	// RequestTimeout — пер-бэкенд таймаут запроса (сек), 0 = использовать глобальный LB_REQUEST_TIMEOUT
 	RequestTimeout int `json:"requestTimeout"`

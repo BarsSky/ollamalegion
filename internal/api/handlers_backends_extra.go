@@ -347,9 +347,14 @@ func (s *Server) evacuateBackend(w http.ResponseWriter, r *http.Request, backend
 // Пустое значение НЕ стирает известное: сборки, которые этих полей ещё не знают
 // (образы до R486), не должны обнулять уже полученную идентичность — иначе
 // проверка «узел из того же релиза» мигала бы на каждом heartbeat.
-func applyWorkerIdentityR486(b *types.Backend, version, commit, buildDate, rpcProto string) {
+func applyWorkerIdentityR486(b *types.Backend, version, commit, buildDate, rpcProto string, digest ...string) {
 	if b == nil {
 		return
+	}
+	if len(digest) > 0 {
+		if v := strings.TrimSpace(digest[0]); v != "" {
+			b.WorkerIdentityDigest = v
+		}
 	}
 	if v := strings.TrimSpace(version); v != "" {
 		b.WorkerVersion = v

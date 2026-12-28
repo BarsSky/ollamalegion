@@ -1129,6 +1129,25 @@ void test_export_endpoints(const std::string& model_path,
               header_value(head_weak_if_range, "Content-Length") ==
                   std::to_string(expected.size()),
           "HEAD weak If-Range must fall back to the full length");
+    Headers head_inm_range_headers = bearer_headers();
+    head_inm_range_headers.emplace_back("Range", "bytes=0-3");
+    head_inm_range_headers.emplace_back(
+        "If-None-Match", header_value(export_response, "ETag"));
+    HttpResponse head_inm_range = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_inm_range_headers, 5000));
+    check(head_inm_range.status == 304 && head_inm_range.body.empty(),
+          "HEAD If-None-Match must take precedence over Range");
+    Headers head_ims_range_headers = bearer_headers();
+    head_ims_range_headers.emplace_back("Range", "bytes=0-3");
+    head_ims_range_headers.emplace_back(
+        "If-Modified-Since", header_value(export_response, "Last-Modified"));
+    HttpResponse head_ims_range = HttpClient::send(
+        make_request(http::verb::head, port, "/api/models/export?name=tiny",
+                     "", head_ims_range_headers, 5000));
+    check(head_ims_range.status == 206 && head_ims_range.body.empty() &&
+              header_value(head_ims_range, "Content-Length") == "4",
+          "HEAD If-Modified-Since must be ignored when Range is present");
     HttpResponse head_unauthorized = HttpClient::send(
         make_request(http::verb::head, port,
                      "/api/models/export?name=tiny", "", {}, 5000));

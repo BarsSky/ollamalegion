@@ -546,6 +546,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
+  is ignored when Range is present (`206`).
 - [x] HEAD If-Range/split Range tests: strong ETag If-Range keeps 206 length,
   weak ETag falls back to full 200; split HEAD Range returns 206 with
   per-part Content-Range.

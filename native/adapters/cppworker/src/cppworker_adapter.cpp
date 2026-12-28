@@ -2221,6 +2221,104 @@ bool read_operator_load_options(const json& body, EngineLoadOptions& options,
     return true;
 }
 
+bool read_slot_plan_options(const json& body, EngineLoadOptions& options,
+                            std::string& error) {
+    if (!body.contains("slotPlan") || body.at("slotPlan").is_null()) return true;
+    const auto& plan = body.at("slotPlan");
+    if (!plan.is_object()) {
+        error = "slotPlan must be an object";
+        return false;
+    }
+    const auto read_int = [&](const json& object, const char* key,
+                              std::int64_t& out, bool required) {
+        if (!object.contains(key) || object.at(key).is_null()) {
+            if (required) {
+                error = std::string("slotPlan.") + key + " is required";
+                return false;
+            }
+            return true;
+        }
+        if (!object.at(key).is_number_integer()) {
+            error = std::string("slotPlan.") + key + " must be an integer";
+            return false;
+        }
+        out = object.at(key).get<std::int64_t>();
+        return true;
+    };
+    std::int64_t version = 0;
+    std::int64_t total_ctx = 0;
+    std::int64_t reserve = 0;
+    if (!read_int(plan, "version", version, true) ||
+        !read_int(plan, "total_ctx", total_ctx, true) ||
+        !read_int(plan, "reserve", reserve, false)) {
+        return false;
+    }
+    if (version != 1) {
+        error = "slotPlan.version must be 1";
+        return false;
+    }
+    if (total_ctx <= 0 || total_ctx % 256 != 0) {
+        error = "slotPlan.total_ctx must be a positive multiple of 256";
+        return false;
+    }
+    if (reserve < 0 || reserve % 256 != 0) {
+        error = "slotPlan.reserve must be a non-negative multiple of 256";
+        return false;
+    }
+    if (!plan.contains("classes") || !plan.at("classes").is_array()) {
+        error = "slotPlan.classes must be an array";
+        return false;
+    }
+    if (plan.at("classes").size() != 1) {
+        error = "native single-slot worker supports only one slotPlan class";
+        return false;
+    }
+    const auto& cls = plan.at("classes").at(0);
+    if (!cls.is_object()) {
+        error = "slotPlan.classes[0] must be an object";
+        return false;
+    }
+    if (!cls.contains("name") || !cls.at("name").is_string() ||
+        cls.at("name").get<std::string>().empty()) {
+        error = "slotPlan.classes[0].name is required";
+        return false;
+    }
+    std::int64_t count = 0;
+    std::int64_t ctx = 0;
+    if (!read_int(cls, "count", count, true) ||
+        !read_int(cls, "ctx", ctx, true)) {
+        return false;
+    }
+    if (count != 1) {
+        error = "native single-slot worker supports only count=1";
+        return false;
+    }
+    if (ctx <= 0 || ctx % 256 != 0 || ctx > total_ctx) {
+        error = "slotPlan.classes[0].ctx must be a positive multiple of 256 and <= total_ctx";
+        return false;
+    }
+    if (static_cast<std::uint64_t>(ctx) +
+            static_cast<std::uint64_t>(reserve) >
+        static_cast<std::uint64_t>(total_ctx)) {
+        error = "slotPlan classes and reserve exceed total_ctx";
+        return false;
+    }
+    if (plan.contains("policy") && !plan.at("policy").is_null()) {
+        if (!plan.at("policy").is_string()) {
+            error = "slotPlan.policy must be a string";
+            return false;
+        }
+        const std::string policy = plan.at("policy").get<std::string>();
+        if (!policy.empty() && policy != "best_fit_no_spill") {
+            error = "slotPlan.policy is unsupported";
+            return false;
+        }
+    }
+    options.n_ctx = static_cast<std::uint32_t>(ctx);
+    options.n_seq_max = 1;
+    return true;
+}
+
 bool read_load_options_body(const json& body, EngineLoadOptions& options,
                             std::string& error) {
     if (body.contains("gpuLayers")) {
@@ -2287,6 +2385,7 @@ bool read_load_options_body(const json& body, EngineLoadOptions& options,
         !read_operator_load_options(body, options, error)) {
         return false;
     }
+    if (!read_slot_plan_options(body, options, error)) return false;
     return true;
 }
 
@@ -9749,7 +9848,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         "path", "plan_id",
         "placementPolicy", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
-        "mmprojPath", "advanced", "slotPlan"};
+        "mmprojPath", "advanced"};
     for (const auto& field : unsupported_fields) {
         if (body.contains(field) && !body.at(field).is_null()) {
             return error_response(
@@ -9825,6 +9924,9 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     }
     if (!read_operator_load_options(body, requested, error)) {
         return operator_load_error_response(error);
+    }
+    if (!read_slot_plan_options(body, requested, error)) {
+        return error_response(http::status::bad_request, error);
     }
     {
         int profile_status = 200;
@@ -10005,7 +10107,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         "plan_id",
         "placementPolicy", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
-        "mmprojPath", "advanced", "slotPlan"};
+        "mmprojPath", "advanced"};
     for (const auto& field : unsupported_fields) {
         if (body.contains(field) && !body.at(field).is_null()) {
             return error_response(

@@ -1698,8 +1698,8 @@ void test_available_engine(const std::string& model_path,
     response = post_json(router, "/api/models/load-with-params",
                          json{{"name", "tiny"}, {"slotPlan", json::object()}},
                          bearer_headers());
-    expect_status(response, http::status::not_implemented,
-                  "load-with-params unsupported field");
+    expect_error(response, http::status::bad_request,
+                 "slotPlan validation", "slotPlan");
     response = post_json(router, "/api/models/unload", json{{"name", "tiny"}},
                          bearer_headers());
     expect_status(response, http::status::ok,

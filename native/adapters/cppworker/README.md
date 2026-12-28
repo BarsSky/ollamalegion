@@ -53,7 +53,7 @@ the native port must eventually preserve:
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
 
-Major parity items (parallel MTP, slots, RPC exclusion/proto gate, HF bundle/advanced flows) remain unimplemented; the current
+Major parity items (parallel MTP, multi-slot scheduler/classes, HF bundle/advanced flows) remain unimplemented; the current
 Stage 2b+ adapter covers health/identity, the single-model engine with lazy
 auto-load, profiles/operatorLoad defaults, managed copy/delete/export, generate/
 chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, non-stream and
@@ -1441,9 +1441,12 @@ Model routes (in addition to the table above):
   ignored (no cached profiles). A successful cache
   is reused for 30 seconds, then the next load/reload/auto-load retries the
   fetch (lazy TTL, no background timer). Lookup tries the request name, `.gguf`
-  stem, configured model file stem, and alias source stem. `slotPlan`,
-  per-model sampling profiles are not consumed. Profile `operatorLoad` is
-  consumed as a load-default subset; `slotPlan` remains unsupported.
+  stem, configured model file stem, and alias source stem. Per-model sampling
+  profiles are not consumed. Profile `operatorLoad` is consumed as a
+  load-default subset. A single-slot `slotPlan` (version 1, one class with
+  `count=1`, 256-token-aligned `ctx`/`total_ctx`) is accepted by load/reload and
+  maps to `n_ctx`/`parallel=1`; multi-slot plans and profile `slotPlan` remain
+  unsupported.
   Profiles also apply to lazy generation auto-load; `/api/models/effective`
   shows the cached profile. Fake-balancer route tests verify load/reload and
   lazy-auto-load defaults via the file-owner profile key.

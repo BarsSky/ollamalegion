@@ -252,8 +252,10 @@ reasoning-сессии. Включение MTP без изменения reasoni
       таблица model operations показывает worker-state/elapsed из `progress`
       (активные R1229 и terminal R1230); R1235: `usage-calls` рендеринг
       active-calls покрыт тестом на phase/stream/slot class#seq/ctx.
-      Отдельная колонка worker prefill/decode для batched-session остаётся
-      открытой.
+      R1241: worker `batchedSessions` (phase/promptTokens/generatedTokens/
+      seqId) проходят через poller в `loadedModels[].batchedSessions` и
+      `/api/v1/cluster`. Отдельная колонка worker prefill/decode в Monitor
+      остаётся открытой.
 - [x] Docs: how to read; Qwen4 target: 2 Cline 80k → 2 agent slots,
       OpenWebUI 12k → chat slots; MTP vs reasoning policy; measured
       prefill/decode before changing slotPlan.
@@ -423,6 +425,7 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - R1238 dirty marker: временный git-репозиторий дал clean `ba3e7fd` (`GitDirty=False`) и dirty `ba3e7fd-dirty` (`GitDirty=True`); `check-image-tags.ps1` parser syntax — pass; docs gates — pass. Полная проверка образа не запускалась.
 - R1239 load-failure cleanup: `gguf-loading-state-r395.test.js` и полный WebUI suite (285/285) — pass; `markLoadFailed` удаляет локальную loading-строку, watcher снят, ошибка остаётся в toast/log/серверной истории.
 - R1240 plan reconciliation: checklist LoadOperation закрыт по R1221–R1239 (terminal/error/progress/requested/applied/applyId); canonical/alias закрыт решением — SessionManager memory-only, R1223 канонизирует входящие ID, заданных legacy-строк для миграции нет. Live-пункты и benchmark остаются открытыми.
+- R1241 batched telemetry transport: targeted `TestR1241`, полный `internal/balancer` (382 с) и `internal/api` targeted — pass; `loadedModels[].batchedSessions` доступны в балансере/кластере; отдельная UI-колонка ещё не добавлена.
 - Полный `go test -tags llama_stub ./...`: affected packages pass; пакет
   `tests` остаётся красным из-за **предсуществующего** structural debt
   (R734 CMake bridge list, R628 разросшиеся native/WebUI-файлы). Наши новые production-файлы

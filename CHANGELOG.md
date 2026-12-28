@@ -1,3 +1,11 @@
+## [Unreleased — R1241: batched-session telemetry through the poller, 2026-12-28]
+
+- The balancer now carries cppworker's per-session `batchedSessions`
+  (seqId, phase, prompt/generated tokens, timing, MTP/reasoning flags) from
+  `/api/models` through the poller into `loadedModels[].batchedSessions` and
+  therefore `/api/v1/cluster` and diagnostics. No prompt text is carried.
+  A dedicated Monitor prefill/decode column remains open.
+
 ## [Unreleased — R1240: plan reconciliation, 2026-12-28]
 
 - Closed the plan's LoadOperation checklist (terminal state/error/progress/

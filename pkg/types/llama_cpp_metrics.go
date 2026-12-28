@@ -1,6 +1,9 @@
 package types
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // Состояния модели в том виде, в каком они уходят КЛИЕНТУ (cppworker `state`
 // в /api/models, `status` модели в /api/v1/gguf/backends, state в /api/ps).
@@ -188,6 +191,23 @@ type MTPStats struct {
 }
 
 // LlamaCppModel - информация о модели llama.cpp
+// BatchedSessionStatus is the balancer-visible copy of cppworker's per-session
+// batched-scheduler telemetry (R1218 worker side, R1241 balancer side).
+type BatchedSessionStatus struct {
+	ID               uint64     `json:"id"`
+	SeqID            int32      `json:"seqId"`
+	Phase            string     `json:"phase"`
+	PromptTokens     int        `json:"promptTokens"`
+	GeneratedTokens  int        `json:"generatedTokens"`
+	MaxTokens        int        `json:"maxTokens"`
+	PrefillDone      bool       `json:"prefillDone"`
+	Reasoning        bool       `json:"reasoning,omitempty"`
+	MTPReady         bool       `json:"mtpReady,omitempty"`
+	StartedAt        *time.Time `json:"startedAt,omitempty"`
+	LastTokenAt      *time.Time `json:"lastTokenAt,omitempty"`
+	LastActivityUnix int64      `json:"lastActivityUnix,omitempty"`
+}
+
 type LlamaCppModel struct {
 	Name          string `json:"name"`
 	Path          string `json:"path,omitempty"`
@@ -224,6 +244,8 @@ type LlamaCppModel struct {
 	// R1101: ручной план слотов разных окон и живая занятость классов из /api/models.
 	SlotPlan    *SlotPlan         `json:"slotPlan,omitempty"`
 	SlotClasses []SlotClassStatus `json:"slotClasses,omitempty"`
+	// R1241: per-session batched telemetry from /api/models (no prompt text).
+	BatchedSessions []BatchedSessionStatus `json:"batchedSessions,omitempty"`
 	// Demand — R1114: измеренные prompt/output/need последних запросов к модели.
 	Demand *SlotDemandSummary `json:"demand,omitempty"`
 	// R1115 A+: operator-only запрос и capability MoE/MTP.

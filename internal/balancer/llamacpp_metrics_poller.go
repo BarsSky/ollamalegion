@@ -408,11 +408,12 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// ограничивать клиентский запрос надо именно этим значением.
 			ContextPerSeq int `json:"context_per_seq,contextPerSeq,omitempty"`
 			// R1101: план классов/слотов и его живая occupancy.
-			SlotPlan          *types.SlotPlan         `json:"slot_plan,omitempty"`
-			SlotClasses       []types.SlotClassStatus `json:"slot_classes,omitempty"`
-			KVUnified         bool                    `json:"kv_unified,omitempty"`
-			BatchSize         int                     `json:"batch_size,omitempty"`
-			GGUFContextLength int                     `json:"gguf_context_length,omitempty"`
+			SlotPlan          *types.SlotPlan              `json:"slot_plan,omitempty"`
+			SlotClasses       []types.SlotClassStatus      `json:"slot_classes,omitempty"`
+			BatchedSessions   []types.BatchedSessionStatus `json:"batchedSessions,omitempty"`
+			KVUnified         bool                         `json:"kv_unified,omitempty"`
+			BatchSize         int                          `json:"batch_size,omitempty"`
+			GGUFContextLength int                          `json:"gguf_context_length,omitempty"`
 			// R1114: спрос из /api/models воркера (snake_case, как и соседние поля).
 			Demand *types.SlotDemandSummary `json:"demand,omitempty"`
 			// R1115 A+: operator-only MoE/MTP и capability (snake_case).
@@ -672,6 +673,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// сюда автолечение и панель видели бы только «загружена».
 			LayoutDegraded:       m.LayoutDegraded,
 			LayoutDegradedReason: m.LayoutDegradedReason,
+			BatchedSessions:      m.BatchedSessions,
 		})
 	}
 

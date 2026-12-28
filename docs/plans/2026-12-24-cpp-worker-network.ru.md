@@ -25,7 +25,9 @@ Go-воркера + C ABI-моста. **2026-12-27:** проведена све�
 standalone composition root `ol_cppworker` (CLI/env host/port/token, model
 catalog, engine options); default CTest 4/4 MinGW; локальный opt-in suite:
 CUDA/Vulkan 8/8, MSVC engine/routes/async 3/3, worker-runtime 11/11;
-Docker parity/build `75;86;120` остаётся заблокированным data disk.
+2026-12-28 Docker engine восстановлен (data disk detached); multiarch
+сборка `r1134` для `75;86;120` запущена; `.dockerignore` теперь исключает
+`native/**/build*` (коммит `5d0d0c8d`). Результат сборки/parity ещё ожидается.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в

@@ -1,5 +1,7 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native handoff now records Docker restoration and the running `r1134`
+  `75;86;120` build instead of claiming the build is blocked.
 - Docker build context now excludes `native/**/build/` and `native/**/build-*`
   trees; they added multi-GB local build artifacts to every image build.
 - Windows MSVC CUDA and Vulkan builds rebuilt after the latest native

@@ -1168,6 +1168,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
   этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
+- 2026-12-29: latest native CPU vs temporary `cppworker:gpu-r1252` parity smoke
+  (Qwen3-4B, `--with-tools`, streaming reasoning/tools) PASSED; temp container
+  удалён, существующий stack не затронут.
 - 2026-12-29: RPC peers measurement: `/api/v1/cppworker/rpc-peers?bench=1`
   отправляет HTTP POST в peer `/api/v1/cppworker/link-bench` и отдаёт
   `linkSpeed` (как Go); live на 13.34 benchPort 18092, 1 MiB → ~62.5 MB/s.

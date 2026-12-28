@@ -1071,6 +1071,18 @@ void test_export_endpoints(const std::string& model_path,
               header_value(head_export, "X-Model-Filename") ==
                   std::filesystem::path(model_path).filename().string(),
           "HEAD export must return file headers without a body");
+    HttpResponse head_unauthorized = HttpClient::send(
+        make_request(http::verb::head, port,
+                     "/api/models/export?name=tiny", "", {}, 5000));
+    check(head_unauthorized.status == 401 &&
+              head_unauthorized.body.empty(),
+          "HEAD export must require authentication");
+    HttpResponse head_missing = HttpClient::send(
+        make_request(http::verb::head, port,
+                     "/api/models/export?name=missing", "",
+                     bearer_headers(), 5000));
+    check(head_missing.status == 404 && head_missing.body.empty(),
+          "HEAD export for unknown model must return 404 without a body");
     check(header_value(export_response, "Last-Modified").find("GMT") !=
               std::string::npos,
           "export must include an HTTP Last-Modified header");
@@ -1190,6 +1202,12 @@ void test_export_endpoints(const std::string& model_path,
             bearer_headers(), 5000);
         check(outside_export.status == 403,
               "export must reject paths outside models_dir");
+        HttpResponse outside_head = HttpClient::send(
+            make_request(http::verb::head, outside_port,
+                         "/api/models/export?name=tiny", "",
+                         bearer_headers(), 5000));
+        check(outside_head.status == 403 && outside_head.body.empty(),
+              "HEAD export must reject paths outside models_dir");
     }
     std::filesystem::remove_all(scratch_dir, std::error_code{});
     Headers range_headers = bearer_headers();

@@ -274,6 +274,8 @@
   catalog, and generates with it.
 - Native import tests now cover size-mismatch temp cleanup, SHA-256 mismatch
   cleanup and overwrite replacement.
+- Native local model import now rejects uploads without a GGUF v1-v3 header
+  before creating/renaming files (`invalid_gguf`).
 - Native `/api/models/import` now accepts local GGUF uploads with filename,
   overwrite, size and SHA-256 validation; route count is 66.
 - Native `/api/gpu` now reports ggml GPU/IGPU devices (name, type, free/total

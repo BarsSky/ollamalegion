@@ -280,6 +280,17 @@ Response ok_json(const json& body) {
     return response;
 }
 
+bool valid_gguf_header(std::string_view body) {
+    if (body.size() < 24 || body.substr(0, 4) != "GGUF") return false;
+    const auto byte = [&](std::size_t index) {
+        return static_cast<std::uint32_t>(
+            static_cast<unsigned char>(body[index]));
+    };
+    const std::uint32_t version = byte(4) | (byte(5) << 8) |
+                                  (byte(6) << 16) | (byte(7) << 24);
+    return version >= 1 && version <= 3;
+}
+
 std::string debug_log_line(std::string value) {
     for (char& ch : value) {
         if (ch == '\n' || ch == '\r') ch = ' ';
@@ -4692,6 +4703,10 @@ Response CppWorkerAdapter::handle_import_model(const Request& request) {
                                    "model \"" + filename +
                                        "\" already exists on this worker"},
                                   {"code", "model_exists"}});
+    }
+    if (!valid_gguf_header(request.body())) {
+        return bad(http::status::bad_request,
+                   "uploaded file is not a valid GGUF header", "invalid_gguf");
     }
     {
         std::ofstream out(temp_path, std::ios::binary | std::ios::trunc);

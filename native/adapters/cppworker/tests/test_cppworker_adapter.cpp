@@ -960,11 +960,14 @@ void test_model_import() {
         request.body() = body;
         return request;
     };
-    const std::string body = "GGUF-test-payload";
+    std::string body = "GGUF";
+    body.append(4, '\0');
+    body[4] = 3;  // version 3
+    body.append(16, '\0');
     const std::string sha =
-        "8738101d2fefdb5adeef54b03b5d66921b9918e20fe849b1e98c93b7e3f71e69";
+        "a4e5e156ddec27e286f75328784d7106b60a4eb1d246e950a001a3f944fbda99";
     Response response = router.handle(post(
-        "/api/models/import?filename=tiny-import.gguf&size=17&sha256=" + sha,
+        "/api/models/import?filename=tiny-import.gguf&size=24&sha256=" + sha,
         body));
     check(response.result() == http::status::ok,
           "POST /api/models/import must return 200");
@@ -983,8 +986,10 @@ void test_model_import() {
               parse_json(response, "duplicate import").at("code") ==
                   "model_exists",
           "duplicate import without overwrite must return 409 model_exists");
+    std::string body2 = body;
+    body2[4] = 2;  // version 2 is also a valid header
     response = router.handle(post(
-        "/api/models/import?filename=bad.gguf", "other"));
+        "/api/models/import?filename=bad.gguf", body2));
     check(response.result() == http::status::ok &&
               std::filesystem::exists(temp_dir / "bad.gguf"),
           "second import must create its own file");
@@ -1011,14 +1016,21 @@ void test_model_import() {
               !std::filesystem::exists(temp_dir / "sha.gguf.importing"),
           "sha mismatch import must remove the temp file");
     response = router.handle(post(
-        "/api/models/import?filename=bad.gguf&overwrite=1", "new"));
+        "/api/models/import?filename=not-gguf.gguf", "not-a-gguf-file"));
+    check(response.result() == http::status::bad_request &&
+              parse_json(response, "invalid gguf import").at("code") ==
+                  "invalid_gguf" &&
+              !std::filesystem::exists(temp_dir / "not-gguf.gguf"),
+          "non-GGUF upload must be rejected before creating a file");
+    response = router.handle(post(
+        "/api/models/import?filename=bad.gguf&overwrite=1", body));
     check(response.result() == http::status::ok,
           "overwrite import must return 200");
     std::ifstream replaced(temp_dir / "bad.gguf", std::ios::binary);
     const std::string replaced_body(
         (std::istreambuf_iterator<char>(replaced)),
         std::istreambuf_iterator<char>());
-    check(replaced_body == "new",
+    check(replaced_body == body,
           "overwrite import must replace the existing file");
     std::filesystem::remove_all(temp_dir, cleanup_error);
 }

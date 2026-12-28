@@ -2634,6 +2634,7 @@ window.I18N_EN = {
   "gguf.mp_operator_moe_share": "CPU miss share, 0..1",
   "gguf.mp_operator_n_cpu_moe": "nCpuMoe — first layers on CPU",
   "gguf.mp_operator_mtp": "MTP",
+  "gguf.mp_operator_mtp_draft": "MTP draft tokens (1..16)",
   "gguf.mp_operator_inherit": "— not set —",
   "gguf.mp_operator_on": "enable",
   "gguf.mp_operator_off": "disable",

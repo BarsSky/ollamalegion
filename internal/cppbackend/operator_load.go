@@ -199,6 +199,10 @@ func AppliedOperatorLoadR1115(op *types.OperatorLoadOptions, enableMoECache, ena
 	if op.MTP != nil && *op.MTP && enableMTP {
 		v := true
 		out.MTP = &v
+		if op.MTPMaxDraft != nil {
+			d := *op.MTPMaxDraft
+			out.MTPMaxDraft = &d
+		}
 	}
 	if out.IsZero() {
 		return nil
@@ -255,6 +259,9 @@ func ApplyOperatorLoadToBridge(op *types.OperatorLoadOptions, cfg *bridge.ModelC
 	}
 	if op.MTP != nil && *op.MTP {
 		cfg.LoadMTP = true
+		if op.MTPMaxDraft != nil {
+			cfg.MTPMaxDraft = *op.MTPMaxDraft
+		}
 		if cfg.MTPMaxDraft <= 0 {
 			cfg.MTPMaxDraft = 3
 		}

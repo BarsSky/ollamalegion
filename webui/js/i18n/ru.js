@@ -2569,6 +2569,7 @@ window.I18N_RU = {
   "gguf.mp_operator_moe_share": "Доля CPU при промахах, 0..1",
   "gguf.mp_operator_n_cpu_moe": "nCpuMoe — первых слоёв на CPU",
   "gguf.mp_operator_mtp": "MTP",
+  "gguf.mp_operator_mtp_draft": "MTP draft-токены (1..16)",
   "gguf.mp_operator_inherit": "— не задано —",
   "gguf.mp_operator_on": "включить",
   "gguf.mp_operator_off": "выключить",

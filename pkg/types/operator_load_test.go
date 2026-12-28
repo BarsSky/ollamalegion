@@ -27,6 +27,23 @@ func TestOperatorLoadOptions_ValidateAndClone(t *testing.T) {
 	if err := badNCpu.Validate(); err == nil {
 		t.Fatal("negative nCpuMoe must be rejected")
 	}
+	draft := 4
+	draftOp := &OperatorLoadOptions{MTP: boolPtr(true), MTPMaxDraft: &draft}
+	if err := draftOp.Validate(); err != nil {
+		t.Fatalf("valid mtpMaxDraft: %v", err)
+	}
+	copiedDraft := draftOp.Clone()
+	*copiedDraft.MTPMaxDraft = 2
+	if *draftOp.MTPMaxDraft != 4 {
+		t.Fatal("Clone must deep-copy mtpMaxDraft")
+	}
+	if err := (&OperatorLoadOptions{MTPMaxDraft: &draft}).Validate(); err == nil {
+		t.Fatal("mtpMaxDraft without mtp=true must be rejected")
+	}
+	badDraft := 17
+	if err := (&OperatorLoadOptions{MTP: boolPtr(true), MTPMaxDraft: &badDraft}).Validate(); err == nil {
+		t.Fatal("mtpMaxDraft >16 must be rejected")
+	}
 	if MergeOperatorLoad(op, &OperatorLoadOptions{NCPUMoe: &one}) == nil {
 		t.Fatal("MergeOperatorLoad must preserve fields")
 	}

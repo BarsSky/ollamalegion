@@ -39,6 +39,9 @@ type OperatorLoadOptions struct {
 	// MTP — явное включение MTP/draft-MTP; дополнительно требуется capability
 	// модели/сборки и feature gate воркера. Default off.
 	MTP *bool `json:"mtp,omitempty"`
+	// MTPMaxDraft — R1219: глубина draft для MTP (1..16). nil = default 3.
+	// Имеет смысл только при MTP=true.
+	MTPMaxDraft *int `json:"mtpMaxDraft,omitempty"`
 }
 
 func (o *OperatorLoadOptions) IsZero() bool {
@@ -46,7 +49,7 @@ func (o *OperatorLoadOptions) IsZero() bool {
 		return true
 	}
 	return o.MoECacheMib == nil && o.MoECacheCPUShare == nil &&
-		o.NCPUMoe == nil && o.MTP == nil
+		o.NCPUMoe == nil && o.MTP == nil && o.MTPMaxDraft == nil
 }
 
 func (o *OperatorLoadOptions) Clone() *OperatorLoadOptions {
@@ -69,6 +72,10 @@ func (o *OperatorLoadOptions) Clone() *OperatorLoadOptions {
 	if o.MTP != nil {
 		v := *o.MTP
 		out.MTP = &v
+	}
+	if o.MTPMaxDraft != nil {
+		v := *o.MTPMaxDraft
+		out.MTPMaxDraft = &v
 	}
 	return out
 }
@@ -102,6 +109,10 @@ func MergeOperatorLoad(base, override *OperatorLoadOptions) *OperatorLoadOptions
 		v := *override.MTP
 		out.MTP = &v
 	}
+	if override.MTPMaxDraft != nil {
+		v := *override.MTPMaxDraft
+		out.MTPMaxDraft = &v
+	}
 	if out.IsZero() {
 		return nil
 	}
@@ -126,6 +137,14 @@ func (o *OperatorLoadOptions) Validate() error {
 	}
 	if o.NCPUMoe != nil && *o.NCPUMoe < 0 {
 		return fmt.Errorf("operatorLoad: nCpuMoe must be >= 0, got %d", *o.NCPUMoe)
+	}
+	if o.MTPMaxDraft != nil {
+		if o.MTP == nil || !*o.MTP {
+			return fmt.Errorf("operatorLoad: mtpMaxDraft requires mtp=true")
+		}
+		if *o.MTPMaxDraft < 1 || *o.MTPMaxDraft > 16 {
+			return fmt.Errorf("operatorLoad: mtpMaxDraft must be in [1,16], got %d", *o.MTPMaxDraft)
+		}
 	}
 	return nil
 }

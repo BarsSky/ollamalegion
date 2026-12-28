@@ -17,7 +17,9 @@
 - MoE/MTP gate checks run in worker preflight before unload/load and return
   HTTP 400 with `code=operator_gate_disabled` instead of a late background 500.
   MTP UI/help texts no longer claim that the helper is unavailable; reasoning
-  vs MTP conflict is stated explicitly.
+  vs MTP conflict is stated explicitly. MTP draft depth is now explicit as
+  `operatorLoad.mtpMaxDraft` (1..16, empty = 3) in the profile/WebUI/worker
+  config; draft reserve stays fixed at 256 MiB/slot.
 - WebUI treats cppworker's terminal `state=failed` load progress as an error,
   stops the loading spinner, and prunes terminal error rows on refresh. The
   R1164 test now matches the R1189 default-on parallel MTP contract.

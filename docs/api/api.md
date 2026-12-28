@@ -544,10 +544,12 @@ http://localhost:18080
 > cannot distinguish two Cline instances. Conversation fingerprint is only a
 > fallback: compaction, the same project start, or re-sending the internal
 > `X-Session-ID` is not isolation. Give each instance a unique `X-Client-ID`
-> (and optionally `X-Tab-ID`) via an adapter/local proxy. Do not echo the
-> balancer's `X-Session-ID` response header as a client identity — it is an
-> internal routing ID. Diagnostics exposes `identity.resolved_session_id`;
-> queue/monitor joins must use it, not `session_key`.
+> (and optionally `X-Tab-ID`) via an adapter/local proxy; if headers cannot be
+> set, use a different `Authorization` token per instance (it enters the client
+> fingerprint). Do not echo the balancer's `X-Session-ID` response header as a
+> client identity — it is an internal routing ID. Diagnostics exposes
+> `identity.resolved_session_id`; queue/monitor joins must use it, not
+> `session_key`.
 
 ### Detailed description of Ollama endpoints
 

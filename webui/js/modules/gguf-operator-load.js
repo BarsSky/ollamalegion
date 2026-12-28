@@ -30,6 +30,7 @@
         if (o.moeCacheCpuShare !== null && o.moeCacheCpuShare !== undefined) parts.push('moeCacheCpuShare=' + o.moeCacheCpuShare);
         if (o.nCpuMoe !== null && o.nCpuMoe !== undefined) parts.push('nCpuMoe=' + o.nCpuMoe);
         if (o.mtp !== null && o.mtp !== undefined) parts.push('mtp=' + (o.mtp ? 'true' : 'false'));
+        if (o.mtpMaxDraft !== null && o.mtpMaxDraft !== undefined) parts.push('mtpMaxDraft=' + o.mtpMaxDraft);
         return parts.join(', ');
     }
     function mtpStatsValue(s) {
@@ -177,7 +178,9 @@
                     '<option value="">' + esc(tr('gguf.mp_operator_inherit', '— не задано —')) + '</option>' +
                     '<option value="true">' + esc(tr('gguf.mp_operator_on', 'включить')) + '</option>' +
                     '<option value="false">' + esc(tr('gguf.mp_operator_off', 'выключить')) + '</option>' +
-                '</select></label>';
+                '</select></label>' +
+                '<label>' + esc(tr('gguf.mp_operator_mtp_draft', 'MTP draft tokens (1..16)')) +
+                    '<input type="number" class="form-control form-control-sm" data-mp-operator="mtpMaxDraft" min="1" max="16" step="1" placeholder="3"></label>';
         } else {
             mtpNote = '<div class="gguf-mp-slotplan-hint" data-mp-mtp-note="unsupported">' +
                 esc(tr(mtpKnown ? 'gguf.mp_operator_mtp_unsupported' : 'gguf.mp_operator_mtp_unknown',
@@ -219,7 +222,7 @@
                         '2. Откройте «Параметры запуска» модели. Заполните только нужные поля: moeCacheMib — размер GPU-кэша экспертов (0 = выкл); moeCacheCpuShare — доля промахов на CPU (0..1); nCpuMoe — сколько первых слоёв держать экспертов в CPU (0 = выкл).\n' +
                         '3. Если nCpuMoe > 0, в расширенных параметрах задайте load_mode=none: при mmap+CPU-экспертах скорость падает (в тестах Q2: 9.1 → 3.4 tok/s; Q4: 1.5 → 0.25 tok/s).\n' +
                         '4. Сохраните профиль и загрузите модель. Проверьте «запрошено / план / применено» и capability; если локально не хватает памяти — используйте RPC-донора.\n' +
-                        '5. MTP-поле появляется только у модели с MTP-слоем (Qwen4); для Nemotron и dense-моделей оно скрыто. Включите enableMTP и mtp=true; параллельный MTP разрешён при CPPWORKER_ENABLE_MTP_PARALLEL (по умолчанию включён). Пока в батче активна reasoning-сессия, MTP отключается для всего батча.')) +
+                        '5. MTP-поле появляется только у модели с MTP-слоем (Qwen4); для Nemotron и dense-моделей оно скрыто. Включите enableMTP и mtp=true; mtpMaxDraft (1..16, пусто = 3) задаёт глубину draft-проверки. Параллельный MTP разрешён при CPPWORKER_ENABLE_MTP_PARALLEL (по умолчанию включён). Пока в батче активна reasoning-сессия, MTP отключается для всего батча.')) +
                 '</div>' +
             '</details>' +
         '</div>';

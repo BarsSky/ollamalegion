@@ -116,8 +116,8 @@ reasoning-сессии. Включение MTP без изменения reasoni
    доказательством версии.
 8. **MTP-настройки.** Обновить устаревшие тексты UI; показывать статус
    `mtpModel`/`mtpFeature`/`mtp`, параллельный гейт и ограничение по
-   reasoning. Если нужны `MTPMaxDraft`/draft reserve — вынести в явную
-   конфигурацию, а не оставлять константой без UI.
+   reasoning. `operatorLoad.mtpMaxDraft` (1..16, пусто = 3) вынесен в
+   профиль и WebUI; draft reserve 256 MiB/slot остаётся фиксированным.
 
 ## 3. Этапы реализации
 
@@ -168,8 +168,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
 - [x] WebUI: gate-контролы показывать рядом с operatorLoad, disabled
       fields при выключенном gate, источник effective-значения; обновить
       устаревшие MTP-тексты и `gguf.moe_help_body`.
-- [ ] `MTPMaxDraft`/draft reserve: либо явная настройка с UI, либо
-      документированная константа; не оставлять «helper unavailable».
+- [x] `MTPMaxDraft` 1..16 (пусто = 3) вынесен в `operatorLoad.mtpMaxDraft`
+      и WebUI-поле; draft reserve остаётся 256 MiB/slot и не масштабируется
+      по глубине; «helper unavailable» убрано.
 - [x] Тесты: gate off + operatorLoad field → preflight error; gate on →
       worker accepts; diagnostics contains gate; no pending profile load.
 - [x] Docs: `feature-switches`, `rpc-layout-rules`, `use-off`, MTP/MoE
@@ -265,10 +266,9 @@ reasoning-сессии. Включение MTP без изменения reasoni
   нужен MTP, либо MTP остаётся off и не считается выигрышем. Замерять
   отдельно `prefill`, `decode` и `reasoning` расход; MTP-выигрыш проверять
   только на одинаковой политике reasoning.
-- `MTPMaxDraft` сейчас по умолчанию 3 и не входит в UI/профиль; draft-резерв
-  оценивается как 256 MiB VRAM + 256 MiB RAM на слот. Если нужна настройка
-  глубины draft — вынести в явную конфигурацию и показать в capability;
-  иначе документировать как фиксированную политику.
+- `operatorLoad.mtpMaxDraft` (1..16, пусто = 3) задаёт глубину draft и
+  доступен в профиле/WebUI; draft-резерв остаётся 256 MiB VRAM + 256 MiB RAM
+  на слот и не масштабируется по глубине (это консервативный резерв).
 
 ### 5.3. MoE и память
 
@@ -324,6 +324,14 @@ reasoning-сессии. Включение MTP без изменения reasoni
   pass; `python scripts/check_docs_claims.py` — «расхождений нет».
 - Live второй стенд не перезапускался: нет отдельного решения и активного
   окна; проверка двух Cline 80k + OpenWebUI 12k остаётся открытой.
+- Read-only проверка локального стенда 2026-12-28: работают старые образы
+  `balancer:r1216`, `webui:r1200`, `cppworker:gpu-r1193`; исходники R1218
+  ещё не задеплоены, поэтому live-подтверждение новых путей не выполнялось.
+- R1219 (MTP draft): добавлены `operatorLoad.mtpMaxDraft` 1..16, UI-поле,
+  worker mapping и тесты `pkg/types`, `internal/cppbackend`, WebUI
+  `gguf-operator-load-mtp-draft-r1219`. Полный affected suite после R1219:
+  `pkg/types`, `internal/balancer`, `internal/cppbackend`, `cmd/cppworker` —
+  pass (balancer ~348 s).
 - В образе WebUI `/app/identity.json` уже есть (R486/R715); в архиве он не
   был подключён к `WEBUI_IDENTITY_FILE`, поэтому `services.webui` показывал
   `latest/dev`. Это operational-настройка диагностики, не отсутствие кода.

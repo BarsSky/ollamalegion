@@ -23,6 +23,10 @@ func preflightOperatorLoadR1161(w http.ResponseWriter, modelName string, op *typ
 	if op == nil || op.IsZero() || backend == nil {
 		return true
 	}
+	if err := op.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, "operator load: "+err.Error())
+		return false
+	}
 	// R1218: feature gates first. Before this check the gate error surfaced only
 	// after the model manager/memory path, often as HTTP 500 from a background
 	// load. Return a structured 400 before any unload/load work.

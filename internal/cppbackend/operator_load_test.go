@@ -75,6 +75,17 @@ func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
 	if !mtpCfg.LoadMTP || mtpCfg.MTPMaxDraft <= 0 {
 		t.Fatalf("MTP bridge mapping: %+v", mtpCfg)
 	}
+	draft := 5
+	draftCfg := bridge.ModelConfig{}
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(true), MTPMaxDraft: &draft}, &draftCfg, false, false, true, false); err != nil {
+		t.Fatalf("enabled MTP draft: %v", err)
+	}
+	if draftCfg.MTPMaxDraft != 5 {
+		t.Fatalf("MTPMaxDraft = %d, want 5", draftCfg.MTPMaxDraft)
+	}
+	if appliedDraft := AppliedOperatorLoadR1115(&types.OperatorLoadOptions{MTP: opPtrBool(true), MTPMaxDraft: &draft}, true, true, true, false); appliedDraft == nil || appliedDraft.MTPMaxDraft == nil || *appliedDraft.MTPMaxDraft != 5 {
+		t.Fatalf("applied mtp draft = %+v", appliedDraft)
+	}
 	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(false)}, &bridge.ModelConfig{}, false, false, false, false); err != nil {
 		t.Fatalf("explicit MTP off should be accepted: %v", err)
 	}

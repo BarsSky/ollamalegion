@@ -280,6 +280,13 @@ Response ok_json(const json& body) {
     return response;
 }
 
+std::string debug_log_line(std::string value) {
+    for (char& ch : value) {
+        if (ch == '\n' || ch == '\r') ch = ' ';
+    }
+    return value;
+}
+
 void append_u16_le(std::string& out, std::uint16_t value) {
     out.push_back(static_cast<char>(value & 0xFFu));
     out.push_back(static_cast<char>((value >> 8) & 0xFFu));
@@ -3588,6 +3595,7 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
             },
             config_.engine.generation_queue_timeout_ms);
     }
+    record_debug_log(std::string(utc_timestamp()) + " worker initialized");
     registration_ = make_registration_session(config_);
 }
 
@@ -3975,9 +3983,37 @@ void CppWorkerAdapter::record_last_prompt(
         }
     }
     {
+        std::ostringstream line;
+        line << snapshot.timestamp << " inference endpoint="
+             << snapshot.endpoint << " model=" << snapshot.model
+             << " status=" << snapshot.status
+             << " prompt_tokens=" << snapshot.prompt_tokens
+             << " generated_tokens=" << snapshot.generated_tokens;
+        if (!snapshot.error.empty()) {
+            line << " error=" << debug_log_line(snapshot.error);
+        }
+        record_debug_log(line.str());
+    }
+    {
         std::lock_guard<std::mutex> lock(last_prompt_mutex_);
         last_prompt_ = std::move(snapshot);
     }
+}
+
+void CppWorkerAdapter::record_debug_log(const std::string& line) const {
+    std::lock_guard<std::mutex> lock(debug_log_mutex_);
+    debug_log_.push_back(debug_log_line(line));
+    while (debug_log_.size() > 256) debug_log_.pop_front();
+}
+
+std::string CppWorkerAdapter::debug_log_text() const {
+    std::lock_guard<std::mutex> lock(debug_log_mutex_);
+    std::string text;
+    for (const auto& line : debug_log_) {
+        text += line;
+        text.push_back('\n');
+    }
+    return text;
 }
 
 const CppWorkerConfig& CppWorkerAdapter::config() const noexcept {
@@ -5247,9 +5283,10 @@ Response CppWorkerAdapter::handle_debug_bundle(
         {"README.txt",
          "cppworker native debug bundle (R1218)\n"
          "Files: info.json, identity.json, flags.json, env.json, gpu.json, "
-         "rpc-server-log.json, config.json, last-prompt.json.\n"
+         "rpc-server-log.json, config.json, last-prompt.json, logs.txt.\n"
          "env.json is filtered/redacted by /api/v1/cppworker/flags.\n"
-         "This native build has no log ring buffer or crash-evidence store.\n"},
+         "logs.txt is a bounded inference/startup event ring, not the Go log "
+         "buffer; crash-evidence is not stored.\n"},
         {"info.json", info.body()},
         {"identity.json", identity.body()},
         {"flags.json", flags.body()},
@@ -5258,6 +5295,7 @@ Response CppWorkerAdapter::handle_debug_bundle(
         {"rpc-server-log.json", rpc_log.body()},
         {"config.json", runtime_config.body()},
         {"last-prompt.json", last_body},
+        {"logs.txt", debug_log_text()},
     };
     Response response{http::status::ok, 11};
     response.set(http::field::content_type, "application/zip");

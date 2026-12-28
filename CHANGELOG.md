@@ -254,6 +254,8 @@
   after the reasoning-default change.
 - Native chat/OpenAI reasoning now defaults off unless requested or supplied
   by a loaded model/profile default, matching Go `EnableReasoning=false`.
+- Native debug bundle now includes a bounded `logs.txt` startup/inference
+  event ring in addition to the JSON artifacts.
 - Native debug bundle now also carries `identity.json`, `gpu.json`,
   `rpc-server-log.json` and `config.json` alongside the existing files.
 - Native `/api/gpu` now reports ggml GPU/IGPU devices (name, type, free/total

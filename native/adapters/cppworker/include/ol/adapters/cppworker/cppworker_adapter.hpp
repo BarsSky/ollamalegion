@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <deque>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -339,6 +340,8 @@ private:
     void record_last_prompt(const EngineGenerateRequest& request,
                             const EngineGenerateResult& result,
                             const char* endpoint);
+    void record_debug_log(const std::string& line) const;
+    std::string debug_log_text() const;
     ol::worker_runtime::AsyncResponse make_async_model_operation(
         ol::worker_runtime::Request request,
         std::function<ol::worker_runtime::Response(
@@ -397,6 +400,8 @@ private:
     };
     mutable std::mutex last_prompt_mutex_;
     LastPrompt last_prompt_;
+    mutable std::mutex debug_log_mutex_;
+    mutable std::deque<std::string> debug_log_;
 
     std::mutex load_threads_mutex_;
     std::vector<std::thread> load_threads_;

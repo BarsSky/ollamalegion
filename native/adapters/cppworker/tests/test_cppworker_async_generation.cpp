@@ -1433,6 +1433,16 @@ void test_export_split_endpoints(const std::string& model_path,
                   header_value(split_part_head, "X-Model-Part") == "2" &&
                   header_value(split_part_head, "X-Model-Parts") == "2",
               "HEAD split export part must return part headers and length");
+        Headers split_head_inm_headers = bearer_headers();
+        split_head_inm_headers.emplace_back(
+            "If-None-Match", header_value(split_part_head, "ETag"));
+        HttpResponse split_head_inm = HttpClient::send(
+            make_request(http::verb::head, port,
+                         "/api/models/export?name=exportsplit&part=2", "",
+                         split_head_inm_headers, 5000));
+        check(split_head_inm.status == 304 &&
+                  split_head_inm.body.empty(),
+              "HEAD split If-None-Match must return 304 without a body");
         Headers split_head_range_headers = bearer_headers();
         split_head_range_headers.emplace_back("Range", "bytes=0-3");
         HttpResponse split_head_range = HttpClient::send(

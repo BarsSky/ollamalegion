@@ -1305,6 +1305,7 @@ window.I18N_RU = {
   "monitor.panel.diskNetwork": "💾 Диск / 🌐 Сеть",
 
   "monitor.table.loading": "Загрузка",
+  "monitor.batched.label": "batched",
   "monitor.table.operation": "Операция",
 
 

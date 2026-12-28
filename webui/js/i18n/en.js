@@ -1114,6 +1114,7 @@ window.I18N_EN = {
   "monitor.dispatch.configDesc": "fallback by backend weights (UseEnhancedScoring=false)",
 
   "monitor.table.loading": "Loading",
+  "monitor.batched.label": "batched",
   "monitor.table.operation": "Operation",
   "monitor.table.model": "Model",
   "monitor.table.backends": "Backends",

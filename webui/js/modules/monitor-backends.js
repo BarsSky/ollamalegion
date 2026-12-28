@@ -777,6 +777,10 @@ const MonitorBackends = (() => {
             '</span>';
         }).join(' ');
         const moreModels = modelsSource.length > 3 ? (' +' + (modelsSource.length - 3)) : '';
+        // R1251: worker batched-session telemetry (R1241) is shown next to the
+        // model badges. A compact P/D badge exposes live batch occupancy; the
+        // tooltip lists per-session seqId/phase/tokens. Absent data = no badge.
+        const batchedBadge = batchedSessionsR1251(b);
 
         return `<tr data-backend="${MA.esc(b.id)}" title="${MA.esc(tooltip)}">
             <td><strong>${MA.esc(b.id)}</strong> ${hasAgent}${imageBadges}${typeBadge}${roleSelect(b)}${rpcNodeBadge(b)}${vramRemoteSourceNote(b)}${rpcLastKnownNote(b)}${donorLayersNote(b)}</td>
@@ -788,10 +792,40 @@ const MonitorBackends = (() => {
             <td class="col-right">${a}/${mr}</td>
             <td class="col-right">${rps > 0 ? rps.toFixed(1) : '-'}</td>
             <td class="col-right">${sc}</td>
-            <td>${modelBadges}${moreModels}</td>
+            <td>${modelBadges}${moreModels}${batchedBadge}</td>
             <td class="col-right">${up}</td>
             ${loadingCell}
         </tr>`;
+    }
+
+    // batchedSessionsR1251 — compact prefill/decode badge + per-session tooltip
+    // for the backend's loaded llama.cpp models. Data comes from the poller's
+    // loadedModels[].batchedSessions (R1241); it is observational only.
+    function batchedSessionsR1251(b) {
+        const models = (b && b.llamaCpp && Array.isArray(b.llamaCpp.loadedModels)) ? b.llamaCpp.loadedModels : [];
+        const sessions = [];
+        models.forEach(function (m) {
+            (Array.isArray(m && m.batchedSessions) ? m.batchedSessions : []).forEach(function (s) {
+                if (s) sessions.push({ model: m.name || '', s: s });
+            });
+        });
+        if (!sessions.length) return '';
+        let prefill = 0, decode = 0;
+        sessions.forEach(function (x) {
+            if (x.s.phase === 'prefill') prefill++;
+            else if (x.s.phase === 'decode') decode++;
+        });
+        const label = window.I18N
+            ? I18N.t('monitor.batched.label', 'batched')
+            : 'batched';
+        const title = sessions.slice(0, 12).map(function (x) {
+            return (x.model || '?') + '#' + String(x.s.seqId == null ? '?' : x.s.seqId) +
+                ' ' + String(x.s.phase || '?') + ' ' +
+                String(x.s.generatedTokens || 0) + '/' + String(x.s.maxTokens || 0);
+        }).join('\n');
+        return ' <span class="badge" style="background:rgba(34,211,238,0.12);color:#22d3ee;border-color:rgba(34,211,238,0.3)" title="' +
+            MA.esc(label + ': prefill=' + prefill + ', decode=' + decode + (title ? '\n' + title : '')) + '">' +
+            '⚡ P' + prefill + '/D' + decode + '</span>';
     }
 
     function bar(value) {
@@ -957,6 +991,7 @@ const MonitorBackends = (() => {
         // R883: последний известный вклад узлов (с возрастом) и слои донора.
         rpcLastKnownNote,
         donorLayersNote,
+        batchedSessionsR1251,
         vramWindowNote,
         // R185: уведомление «архитектура не поддерживается» — для теста
         // (monitor-arch-r185.test.js).

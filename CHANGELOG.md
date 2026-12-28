@@ -1,3 +1,10 @@
+## [Unreleased — R1251: batched prefill/decode badge in Monitor, 2026-12-28]
+
+- The Monitor backend row now shows a compact `⚡ Pn/Dn` badge next to model
+  badges when `llamaCpp.loadedModels[].batchedSessions` is present. Its
+  tooltip lists per-session `model#seqId phase generated/max`. No data means
+  no badge; no separate column was introduced.
+
 ## [Unreleased — R1250: WebUI measurement pool and diagnostic results, 2026-12-28]
 
 - The WebUI Tests page now has a shared measurement pool

@@ -255,8 +255,8 @@ reasoning-сессии. Включение MTP без изменения reasoni
       active-calls покрыт тестом на phase/stream/slot class#seq/ctx.
       R1241: worker `batchedSessions` (phase/promptTokens/generatedTokens/
       seqId) проходят через poller в `loadedModels[].batchedSessions` и
-      `/api/v1/cluster`. Отдельная колонка worker prefill/decode в Monitor
-      остаётся открытой.
+      `/api/v1/cluster`. R1251: Monitor показывает compact badge `⚡ Pn/Dn` и
+      tooltip по сессиям; отдельная колонка не добавлялась.
 - [x] Docs: how to read; Qwen4 target: 2 Cline 80k → 2 agent slots,
       OpenWebUI 12k → chat slots; MTP vs reasoning policy; measured
       prefill/decode before changing slotPlan.

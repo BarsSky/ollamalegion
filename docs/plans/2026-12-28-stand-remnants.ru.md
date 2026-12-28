@@ -78,6 +78,9 @@ gitignored build-деревьев останутся 5 (3 baseline + 2 WebUI); �
 
 ### 3.2. P2 — показать batched prefill/decode в Monitor
 
+**Статус:** реализовано в R1251 — badge `⚡ Pn/Dn` + per-session tooltip в
+ячейке Models; отдельная колонка не добавлялась (рекомендованный вариант).
+
 **Факт.** R1241 уже положил per-session данные в
 `b.llamaCpp.loadedModels[].batchedSessions` (`seqId`, `phase`,
 `promptTokens`, `generatedTokens`, `maxTokens`, `prefillDone`, timing/flags).

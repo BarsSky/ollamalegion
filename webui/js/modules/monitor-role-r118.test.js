@@ -139,4 +139,20 @@ check('R118: смена роли уходит в Api.setBackendRole(bid, role)',
         'смена роли не ушла в Api.setBackendRole: ' + JSON.stringify(calls));
 });
 
+check('R1251: batched prefill/decode badge and tooltip', function () {
+    const html = MB.batchedSessionsR1251({
+        llamaCpp: { loadedModels: [{
+            name: 'qwen4',
+            batchedSessions: [
+                { seqId: 1, phase: 'prefill', generatedTokens: 0, maxTokens: 96 },
+                { seqId: 2, phase: 'decode', generatedTokens: 12, maxTokens: 96 }
+            ]
+        }] }
+    });
+    assert.ok(/P1\/D1/.test(html), 'badge P1/D1 missing: ' + html);
+    assert.ok(/qwen4#1/.test(html) && /qwen4#2/.test(html), 'session tooltip missing: ' + html);
+    assert.strictEqual(MB.batchedSessionsR1251({ llamaCpp: { loadedModels: [] } }), '',
+        'no sessions must render no badge');
+});
+
 console.log('\nOK: ' + checks + ' checks passed');

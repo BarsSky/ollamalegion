@@ -1502,6 +1502,18 @@ void test_export_split_endpoints(const std::string& model_path,
                   header_value(split_head_weak_range, "Content-Length") ==
                       std::to_string(filler.size()),
               "HEAD split weak If-Range must fall back to full part length");
+        Headers split_head_date_range_headers = bearer_headers();
+        split_head_date_range_headers.emplace_back("Range", "bytes=0-3");
+        split_head_date_range_headers.emplace_back(
+            "If-Range", header_value(split_part_head, "Last-Modified"));
+        HttpResponse split_head_date_range = HttpClient::send(
+            make_request(http::verb::head, port,
+                         "/api/models/export?name=exportsplit&part=2", "",
+                         split_head_date_range_headers, 5000));
+        check(split_head_date_range.status == 206 &&
+                  split_head_date_range.body.empty() &&
+                  header_value(split_head_date_range, "Content-Length") == "4",
+              "HEAD split date If-Range must keep the range length");
         Headers split_head_range_headers = bearer_headers();
         split_head_range_headers.emplace_back("Range", "bytes=0-3");
         HttpResponse split_head_range = HttpClient::send(

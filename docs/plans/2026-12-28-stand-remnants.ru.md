@@ -30,7 +30,7 @@ structural/WebUI-ворот и сделать batched-телеметрию ви�
 
 ### 3.1. P1 — закрыть R628 без ослабления ratchet
 
-**Статус:** реализовано в R1252.
+**Статус:** реализовано в R1252 (`e60acd29`).
 
 - `tests/structure_ratchet_r628_test.go` и `scripts/structure_report.ps1` узко
   игнорируют generated build-деревья `native/adapters/*/build-*`.

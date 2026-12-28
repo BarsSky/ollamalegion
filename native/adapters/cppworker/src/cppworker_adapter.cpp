@@ -8758,6 +8758,9 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_ENABLE_MOE_CACHE" ||
             key == "CPPWORKER_ENABLE_N_CPU_MOE" ||
             key == "CPPWORKER_TOOLS_THINKING" ||
+            key == "CPPWORKER_RPC_REQUIRE_VERSION" ||
+            key == "CPPWORKER_RPC_EXPECT_BUILD" ||
+            key == "CPPWORKER_RPC_NODE_HTTP_PORT" ||
             key == "CPPWORKER_MAX_N_CTX" ||
             key == "CPPWORKER_MAX_N_PREDICT" ||
             key == "CPPWORKER_REASONING_TOKEN_BUDGET" ||
@@ -9279,6 +9282,9 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
     json env_effective = json::object();
     for (const char* key : {"CPPWORKER_TOOLS_THINKING", "CPPWORKER_RPC_ENABLE",
                             "CPPWORKER_RPC_SERVERS",
+                            "CPPWORKER_RPC_REQUIRE_VERSION",
+                            "CPPWORKER_RPC_EXPECT_BUILD",
+                            "CPPWORKER_RPC_NODE_HTTP_PORT",
                             "CPPWORKER_ENABLE_MOE_CACHE",
                             "CPPWORKER_ENABLE_N_CPU_MOE",
                             "CPPWORKER_ENABLE_MTP",

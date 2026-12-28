@@ -246,6 +246,8 @@
 
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native identity loader preserves R1238 build `-dirty` stamps; flags tests
+  cover redaction of secret-like environment variables.
 - Native `/api/v1/cppworker/flags` now exposes the R1218 diagnostics snapshot
   (filtered/redacted env, effective native operator gates, models, identity);
   the native route count is 63.

@@ -355,6 +355,12 @@ void test_config_state_and_direct_routes() {
     check(info_body.at("build_identity_digest") == kTestIdentityDigest,
           "/api/info must publish the R1234 build identity digest");
 
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_TEST_SECRET", "secret-value");
+#else
+    setenv("CPPWORKER_TEST_SECRET", "secret-value", 1);
+#endif
+
     const Response flags = router.handle(
         authenticated_request(http::verb::get, "/api/v1/cppworker/flags"));
     check(flags.result() == http::status::ok,
@@ -370,6 +376,15 @@ void test_config_state_and_direct_routes() {
           "flags effective must report native MTP/RPC as disabled");
     check(flags_body.at("env").is_object(),
           "flags env must be an object");
+    check(flags_body.at("env").contains("CPPWORKER_TEST_SECRET") &&
+              flags_body.at("env").at("CPPWORKER_TEST_SECRET") ==
+                  "<redacted len=12>",
+          "flags env must redact secret-like CPPWORKER variables");
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_TEST_SECRET", "");
+#else
+    unsetenv("CPPWORKER_TEST_SECRET");
+#endif
     const Response flags_unauth = router.handle(
         Request{http::verb::get, "/api/v1/cppworker/flags", 11});
     check(flags_unauth.result() == http::status::unauthorized,
@@ -923,6 +938,19 @@ void test_identity_file_loader() {
     check(identity.identity_digest ==
               "sha256:1daec90833e66d0c50c94cc2ea4fd4e243ce81f6dff6636ae23b46fe99be05ad",
           "identity digest must be SHA-256 of the raw manifest bytes");
+    {
+        std::string dirty_payload = payload;
+        dirty_payload.replace(dirty_payload.find("\"commit\":\"abc1234\""),
+                              std::string("\"commit\":\"abc1234\"").size(),
+                              "\"commit\":\"abc1234-dirty\"");
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << dirty_payload;
+    }
+    CppWorkerBuildIdentity dirty;
+    check(load_build_identity_file(path.string(), dirty, &error),
+          "identity loader must accept a dirty commit stamp");
+    check(dirty.commit == "abc1234-dirty",
+          "R1238 dirty commit suffix must be preserved");
     {
         std::ofstream out(path, std::ios::binary | std::ios::trunc);
         out << "{not json";

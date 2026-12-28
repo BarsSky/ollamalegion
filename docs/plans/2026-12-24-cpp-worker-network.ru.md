@@ -182,7 +182,8 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
   auto-stream для OpenAI и Ollama, включая tools+reasoning.
 - [x] R1231/R1234: identity-file manifest loader + SHA-256 digest в
   composition root; adapter/registration и CLI smoke прошли.
-- [ ] R1238/R1231: dirty marker и debug bundle в composition root/упаковке.
+- [x] R1238: identity manifest preserves the build-identity `-dirty` commit
+  stamp (loader + adapter test); debug bundle remains open.
 - [ ] R1221–R1235: operation history/applyId/progress parity там, где native
   отдаёт model lifecycle; balancer-owned поля не дублировать в engine.
 

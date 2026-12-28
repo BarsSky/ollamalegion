@@ -8764,7 +8764,9 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_MAX_N_CTX" ||
             key == "CPPWORKER_MAX_N_PREDICT" ||
             key == "CPPWORKER_REASONING_TOKEN_BUDGET" ||
-            key == "CPPWORKER_REASONING_BUDGET_MESSAGE";
+            key == "CPPWORKER_REASONING_BUDGET" ||
+            key == "CPPWORKER_REASONING_BUDGET_MESSAGE" ||
+            key == "CPPWORKER_HF_ENDPOINT";
         if (!supported) continue;
         if (!set_process_env_value(key.c_str(), value)) continue;
         if (std::find(applied.begin(), applied.end(), key) == applied.end()) {

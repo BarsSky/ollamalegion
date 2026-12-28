@@ -548,6 +548,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Last-prompt docs: README now states embedding routes are not recorded
+  and do not overwrite the snapshot.
 - [x] Embedding aliases preserve test: `/api/embeddings` and `/v1/embeddings`
   after generation also leave the last-prompt endpoint unchanged.
 - [x] Embedding-after-inference test: embeddings do not overwrite an existing

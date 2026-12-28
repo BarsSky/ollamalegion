@@ -1195,7 +1195,9 @@ Service semantics:
   (recorded after the stream completes from the engine's last result). It
   reports counts/model/endpoint/status only: `prompt_chars` is an estimate
   (prompt length or sum of chat message contents), prompt text/head/tail and
-  tokenizer details are deliberately omitted.
+  tokenizer details are deliberately omitted. Embedding routes (`/api/embed`,
+  `/api/embeddings`, `/v1/embeddings`) are not recorded and do not overwrite
+  an existing snapshot.
 - **Link bench.** `/api/v1/cppworker/link-bench` reports received bytes,
   duration and MB/s using the worker-runtime request-read timestamp. The
   timestamp is thread-local and set when the next request read begins; it is

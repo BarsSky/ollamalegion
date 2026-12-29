@@ -314,6 +314,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after `hfEndpoint` config update passed CTest 8/8 each.
 - Latest Vulkan build after `reasoningBudget` config update re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `reasoningBudget` config update passed CTest 8/8 each.
+- Final RPC layout after shadow mode: D Qwen3 + 13.34 donor load 200, chat 200 ("OK.").
 - Pre-pause checkpoint updated to include operatorLoad shadow and the final RPC/13.34 validations.
 - Native-vs-Go `gpu-r1252` parity smoke after operatorLoad shadow mode (Qwen3-4B, tools+reasoning): PASSED; temp container removed.
 - Updated the handoff snapshot to note operatorLoad shadow semantics (validated, dropped before load).

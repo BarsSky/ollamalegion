@@ -2455,6 +2455,13 @@ bool native_tools_thinking_echo(bool client_echo) {
     return client_echo;
 }
 
+bool native_operator_load_shadow_enabled() {
+    const char* raw = std::getenv("CPPWORKER_OPERATOR_LOAD_SHADOW");
+    if (raw == nullptr) return false;
+    const std::string value = lower_trim(raw);
+    return value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
 std::uint32_t native_max_n_ctx_cap() {
     const char* raw = std::getenv("CPPWORKER_MAX_N_CTX");
     if (raw == nullptr) return 0;
@@ -8759,6 +8766,7 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_ENABLE_N_CPU_MOE" ||
             key == "CPPWORKER_TOOLS_THINKING" ||
             key == "CPPWORKER_RPC_REQUIRE_VERSION" ||
+            key == "CPPWORKER_OPERATOR_LOAD_SHADOW" ||
             key == "CPPWORKER_RPC_EXPECT_BUILD" ||
             key == "CPPWORKER_RPC_NODE_HTTP_PORT" ||
             key == "CPPWORKER_MAX_N_CTX" ||
@@ -8864,6 +8872,20 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("enableNCPUMoe");
+        } else if (key == "operatorLoadShadow") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back(
+                    "operatorLoadShadow: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_OPERATOR_LOAD_SHADOW",
+                                       value.get<bool>() ? "1" : "0")) {
+                validation_errors.push_back(
+                    "operatorLoadShadow: cannot update environment");
+                continue;
+            }
+            applied.push_back("operatorLoadShadow");
         } else if (key == "rpcEnabled") {
             if (value.is_null()) continue;
             if (!value.is_boolean()) {
@@ -9360,6 +9382,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_RPC_REQUIRE_VERSION",
                             "CPPWORKER_RPC_EXPECT_BUILD",
                             "CPPWORKER_RPC_NODE_HTTP_PORT",
+                            "CPPWORKER_OPERATOR_LOAD_SHADOW",
                             "CPPWORKER_ENABLE_MOE_CACHE",
                             "CPPWORKER_ENABLE_N_CPU_MOE",
                             "CPPWORKER_ENABLE_MTP",
@@ -9386,7 +9409,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"enable_n_cpu_moe",
          native_env_flag_default_true("CPPWORKER_ENABLE_N_CPU_MOE")},
         {"enable_mtp", native_mtp_feature_enabled()},
-        {"operator_load_shadow", false},
+        {"operator_load_shadow", native_operator_load_shadow_enabled()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
         {"max_n_ctx", native_max_n_ctx_cap()},
@@ -10138,6 +10161,7 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         }
     }
 #endif
+    if (native_operator_load_shadow_enabled()) options.operator_load.reset();
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
@@ -10640,6 +10664,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         }
     }
 #endif
+    if (native_operator_load_shadow_enabled()) effective.operator_load.reset();
 
     const EngineOperationResult unloaded = engine_service_->unload(name);
     if (unloaded.status != EngineServiceStatus::ok) {
@@ -10764,6 +10789,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         }
     }
 #endif
+    if (native_operator_load_shadow_enabled()) options.operator_load.reset();
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,

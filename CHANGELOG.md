@@ -314,6 +314,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after `hfEndpoint` config update passed CTest 8/8 each.
 - Latest Vulkan build after `reasoningBudget` config update re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `reasoningBudget` config update passed CTest 8/8 each.
+- Added `CPPWORKER_OPERATOR_LOAD_SHADOW` / config-update `operatorLoadShadow`: operatorLoad is validated but dropped before load (shadow plan); flags/config-reload/config-update covered.
 - `config/update` now accepts `reasoningBudget` (maps to `CPPWORKER_REASONING_BUDGET`); adapter test covers it.
 - `config/update` now accepts `hfEndpoint` (maps to `CPPWORKER_HF_ENDPOINT`); adapter test covers it.
 - `config/update` now accepts `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`; adapter test covers the resulting env gates.

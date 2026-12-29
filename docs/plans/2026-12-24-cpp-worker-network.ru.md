@@ -1199,6 +1199,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: latest Vulkan после reasoningBudget снова проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после reasoningBudget config update CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: `CPPWORKER_OPERATOR_LOAD_SHADOW`/config/update
+  `operatorLoadShadow`: валидация operatorLoad без применения (shadow plan);
+  flags/model APIs + adapter-тест — passed.
 - 2026-12-29: config/update `reasoningBudget` + adapter-тест — passed.
 - 2026-12-29: config/update `hfEndpoint` + adapter-тест — passed.
 - 2026-12-29: config/update RPC gate поля rpcRequireVersion/rpcExpectBuild/

@@ -40,8 +40,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   reporting and link-speed benchmark are implemented.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
-  `toolsThinking`, reasoning budget/message, HF endpoint, env-file reload; 79
-  method/path routes) are implemented.
+  `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
+  gate, env-file reload; 79 method/path routes) are implemented.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
 parallel MTP/per-seq rollback, a native local `rpc-server` child/log, full memfit,
@@ -187,8 +187,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
 | `GET` | `/api/gpu` | public | `200` `gpuCount` + `devices` from ggml GPU/IGPU backends (`index`, `name`, `description`, `type`, `vramTotalMB`, `vramFreeMB`); CPU build returns `gpuCount:0`; this is backend device telemetry, not NVML |
 | `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets |
-| `PUT` | `/api/v1/cppworker/config/update` | `auth.wrap` | `200` native config-update subset: `enableMTP`, `enableMoECache`, `enableNCPUMoe`, `rpcEnabled`, `rpcServers`, `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`, `hfEndpoint`, `maxNCtx`, `maxNPredict`, `toolsThinking`, `reasoningBudget`, `reasoningTokenBudget`, `reasoningBudgetMessage`; unsupported keys returned in `validation_errors` |
-| `POST` | `/api/v1/cppworker/config/reload` | `auth.wrap` | `200` reads `--env-file`/`CPPWORKER_ENV_FILE` and applies the supported runtime gates (`CPPWORKER_ENABLE_MTP`, MoE gates, `RPC_ENABLE`/`RPC_SERVERS`/`RPC_REQUIRE_VERSION`/`RPC_EXPECT_BUILD`/`RPC_NODE_HTTP_PORT`, `TOOLS_THINKING`, `MAX_N_CTX`, `MAX_N_PREDICT`, `REASONING_BUDGET`/`REASONING_TOKEN_BUDGET`/`REASONING_BUDGET_MESSAGE`, `HF_ENDPOINT`); `404` no file; response `{status:"reloaded",applied,env_file}` |
+| `PUT` | `/api/v1/cppworker/config/update` | `auth.wrap` | `200` native config-update subset: `enableMTP`, `enableMoECache`, `enableNCPUMoe`, `rpcEnabled`, `rpcServers`, `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`, `hfEndpoint`, `maxNCtx`, `maxNPredict`, `toolsThinking`, `reasoningBudget`, `reasoningTokenBudget`, `reasoningBudgetMessage`, `operatorLoadShadow`; unsupported keys returned in `validation_errors` |
+| `POST` | `/api/v1/cppworker/config/reload` | `auth.wrap` | `200` reads `--env-file`/`CPPWORKER_ENV_FILE` and applies the supported runtime gates (`CPPWORKER_ENABLE_MTP`, MoE gates, `RPC_ENABLE`/`RPC_SERVERS`/`RPC_REQUIRE_VERSION`/`RPC_EXPECT_BUILD`/`RPC_NODE_HTTP_PORT`, `TOOLS_THINKING`, `MAX_N_CTX`, `MAX_N_PREDICT`, `REASONING_BUDGET`/`REASONING_TOKEN_BUDGET`/`REASONING_BUDGET_MESSAGE`, `HF_ENDPOINT`, `OPERATOR_LOAD_SHADOW`); `404` no file; response `{status:"reloaded",applied,env_file}` |
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
 | `GET` | `/api/v1/cppworker/flags` | `auth.wrap` | `200` R1218 diagnostics snapshot: filtered/redacted `env` + `env_count`, `version`/`build_identity_digest`, `effective` native config + operator gates + `env_effective`, and per-model runtime facts; authMiddleware-like token required |
 | `GET` | `/api/tags` | public | `200` catalog models with `name`/`model`/`loaded`/`state`/`default`/`size`/`digest`/`modified_at` and GGUF `details` (`format`, `family`/`families` when known, `parameter_size`, `quantization_level`); `digest` is SHA-256 over path+name+size (not model bytes) |
@@ -1219,7 +1219,10 @@ Service semantics:
   `moeCacheCpuShare` without a positive `moeCacheMib` are rejected with `400`;
   `mtp=true` on a non-MTP model is rejected with `operator_gate_disabled`.
   Applied fields are echoed in `applied.operatorLoad`; values are not
-  auto-selected. Native MTP is single-sequence and opt-in.
+  auto-selected. Native MTP is single-sequence and opt-in. With
+  `CPPWORKER_OPERATOR_LOAD_SHADOW=1` (or `operatorLoadShadow` via config/update)
+  the operator block is still validated but is dropped before engine load
+  (shadow plan); `flags.effective.operator_load_shadow` reports the gate.
 - **Runtime configuration.** `/api/v1/cppworker/config` exposes the native
   config subset, model names and uptime (no API token, no node/identity
   secrets); `/api/v1/cppworker/config/runtime` lists loaded models with applied

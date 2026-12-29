@@ -41,6 +41,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
 - Native GPU smoke on node 13.34 after R1253/R1254/R1255: CPU and Vulkan builds ran
   against the node's existing Qwen3 model (`Vulkan0` RTX 5060); full native-only
   smoke (tools+reasoning/streaming): **PASSED**. Temporary files were removed.
+- Latest (after structured parser, auto GPU planner and prefill cancellation) 13.34
+  CPU/Vulkan native-only smokes and RPC layout (D-drive Qwen3 + 13.34 Vulkan donor)
+  were re-run; load/chat returned 200 (`OK`, eval 1); temp donor/files cleaned.
 - RPC client layout after R1253–R1255: current-host D-drive Qwen3 + donor
   `192.168.13.34:50052` (llama.cpp `ggml-rpc-server` Vulkan donor); `/api/models/load`
   200 and chat 200 (`OK`, eval 1). The native build emits

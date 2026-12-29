@@ -41,6 +41,15 @@ struct CppWorkerEngineConfig {
     std::string rpc_llama_build;
     std::string rpc_proto;
 
+    // Optional local llama.cpp rpc-server donor child. Explicitly enabled and
+    // explicitly configured; nothing is inferred from the host. The worker's
+    // RPC client endpoints remain rpc_servers above.
+    bool rpc_server_enabled = false;
+    std::string rpc_server_bin;
+    std::string rpc_server_bind = "0.0.0.0";
+    std::uint16_t rpc_server_port = 50052;
+    std::vector<std::string> rpc_server_devices;
+
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round effective values; /api/show reports the actual ones.
     // Thread counts of 0 leave the llama.cpp defaults in place.

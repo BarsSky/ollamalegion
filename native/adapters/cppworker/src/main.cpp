@@ -205,6 +205,12 @@ void print_usage(std::ostream& out) {
            "  --rpc-enable              enable RPC server registration (env CPPWORKER_RPC_ENABLE)\n"
            "  --rpc-servers <list>      comma-separated host:port RPC endpoints\n"
            "                             (env CPPWORKER_RPC_SERVERS)\n"
+           "  --rpc-server-enable       start local ggml-rpc-server donor\n"
+           "                             (env CPPWORKER_RPC_SERVER_ENABLED)\n"
+           "  --rpc-server-bin <path>   rpc-server binary (env CPPWORKER_RPC_SERVER_BIN)\n"
+           "  --rpc-server-bind <addr>  bind address (env CPPWORKER_RPC_SERVER_BIND; default 0.0.0.0)\n"
+           "  --rpc-server-port <n>     port (env CPPWORKER_RPC_SERVER_PORT; default 50052)\n"
+           "  --rpc-server-devices <l>  comma-separated -d devices (env CPPWORKER_RPC_SERVER_DEVICES)\n"
            "  --threads <n>             n_threads (env CPPWORKER_N_THREADS; default 0)\n"
            "  --threads-batch <n>       n_threads_batch (default 0)\n"
            "  --default-max-tokens <n>  default max tokens when request omits it (default 32)\n"
@@ -245,6 +251,11 @@ struct Options {
     std::uint32_t queue_limit = 0;
     bool rpc_enabled = false;
     std::vector<std::string> rpc_servers;
+    bool rpc_server_enabled = false;
+    std::string rpc_server_bin;
+    std::string rpc_server_bind = "0.0.0.0";
+    std::uint16_t rpc_server_port = 50052;
+    std::vector<std::string> rpc_server_devices;
     std::string identity_file;
     std::string env_file;
     bool help = false;
@@ -313,6 +324,43 @@ void apply_env_defaults(Options& options) {
             const auto last = item.find_last_not_of(" \t\r\n");
             if (first != std::string::npos) {
                 options.rpc_servers.push_back(item.substr(first, last - first + 1));
+            }
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_SERVER_ENABLED"); !v.empty()) {
+        const std::string lower = [&] {
+            std::string out = v;
+            std::transform(out.begin(), out.end(), out.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return out;
+        }();
+        options.rpc_server_enabled = lower == "1" || lower == "true" ||
+                                     lower == "yes" || lower == "on";
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_SERVER_BIN"); !v.empty()) {
+        options.rpc_server_bin = v;
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_SERVER_BIND"); !v.empty()) {
+        options.rpc_server_bind = v;
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_SERVER_PORT"); !v.empty()) {
+        if (!parse_u16(v, options.rpc_server_port)) {
+            throw std::invalid_argument("invalid CPPWORKER_RPC_SERVER_PORT: " + v);
+        }
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_SERVER_DEVICES"); !v.empty()) {
+        std::size_t start = 0;
+        while (start <= v.size()) {
+            const std::size_t comma = v.find(',', start);
+            const std::string item = v.substr(start, comma == std::string::npos
+                                                      ? std::string::npos
+                                                      : comma - start);
+            const auto first = item.find_first_not_of(" \t\r\n");
+            const auto last = item.find_last_not_of(" \t\r\n");
+            if (first != std::string::npos) {
+                options.rpc_server_devices.push_back(item.substr(first, last - first + 1));
             }
             if (comma == std::string::npos) break;
             start = comma + 1;
@@ -411,6 +459,32 @@ Options parse_options(int argc, char** argv) {
             if (!parse_u32(value("--queue-limit"), options.queue_limit)) throw std::invalid_argument("invalid --queue-limit");
         } else if (arg == "--rpc-enable") {
             options.rpc_enabled = true;
+        } else if (arg == "--rpc-server-enable") {
+            options.rpc_server_enabled = true;
+        } else if (arg == "--rpc-server-bin") {
+            options.rpc_server_bin = value("--rpc-server-bin");
+        } else if (arg == "--rpc-server-bind") {
+            options.rpc_server_bind = value("--rpc-server-bind");
+        } else if (arg == "--rpc-server-port") {
+            if (!parse_u16(value("--rpc-server-port"), options.rpc_server_port)) {
+                throw std::invalid_argument("invalid --rpc-server-port");
+            }
+        } else if (arg == "--rpc-server-devices") {
+            const std::string list = value("--rpc-server-devices");
+            std::size_t start = 0;
+            while (start <= list.size()) {
+                const std::size_t comma = list.find(',', start);
+                const std::string item = list.substr(start, comma == std::string::npos
+                                                              ? std::string::npos
+                                                              : comma - start);
+                const auto first = item.find_first_not_of(" \t\r\n");
+                const auto last = item.find_last_not_of(" \t\r\n");
+                if (first != std::string::npos) {
+                    options.rpc_server_devices.push_back(item.substr(first, last - first + 1));
+                }
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
         } else if (arg == "--rpc-servers") {
             const std::string list = value("--rpc-servers");
             std::size_t start = 0;
@@ -485,6 +559,11 @@ int main(int argc, char** argv) {
     config.engine.generation_queue_limit = options.queue_limit;
     config.engine.rpc_enabled = options.rpc_enabled;
     config.engine.rpc_servers = options.rpc_servers;
+    config.engine.rpc_server_enabled = options.rpc_server_enabled;
+    config.engine.rpc_server_bin = options.rpc_server_bin;
+    config.engine.rpc_server_bind = options.rpc_server_bind;
+    config.engine.rpc_server_port = options.rpc_server_port;
+    config.engine.rpc_server_devices = options.rpc_server_devices;
     config.env_file = options.env_file;
     apply_registration_env(config, options.port);
 

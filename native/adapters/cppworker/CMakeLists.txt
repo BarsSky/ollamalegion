@@ -74,6 +74,7 @@ add_library(ol_cppworker_adapter STATIC
     src/hf_client.cpp
     src/hf_download.cpp
     src/sha256/sha256.cpp
+    src/rpc_server_child.cpp
 )
 target_include_directories(ol_cppworker_adapter PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"

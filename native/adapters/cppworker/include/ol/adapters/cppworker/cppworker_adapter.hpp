@@ -5,6 +5,8 @@
 #include "ol/worker_runtime/registration_session.hpp"
 #include "ol/worker_runtime/worker_runtime.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -24,6 +26,7 @@ namespace ol::adapters::cppworker {
 class EngineService;
 class GenerationScheduler;
 class HfDownloadManager;
+class RpcServerChild;
 struct EngineGenerateRequest;
 struct EngineGenerateResult;
 struct EngineLoadOptions;
@@ -391,6 +394,8 @@ private:
     std::unique_ptr<EngineService> engine_service_;
     std::shared_ptr<GenerationScheduler> generation_scheduler_;
     std::unique_ptr<HfDownloadManager> hf_downloads_;
+    std::unique_ptr<RpcServerChild> rpc_server_;
+    nlohmann::json rpc_server_status_json() const;
     struct ModelProfile {
         int context_length = 0;
         int batch_size = 0;

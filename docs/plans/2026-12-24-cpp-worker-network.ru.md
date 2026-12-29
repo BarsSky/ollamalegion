@@ -222,6 +222,13 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 467): native local RPC donor child supervisor added:
+  explicit CLI/env config, `ggml-rpc-server` build target, `/api/info` and
+  `/api/v1/cppworker/models` status, `/api/v1/cppworker/rpc-server/log` live
+  output, stop on adapter stop. Live CPU child: `running/listening=true`,
+  state `running`, 9 lines. Still open: runtime toggle, restart budgets, device
+  manifest parity.
+
 ## 1. Цель
 
 Сделать `cppworker` полноценным **C++-процессом**:

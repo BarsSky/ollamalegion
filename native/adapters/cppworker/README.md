@@ -43,9 +43,11 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   smoke (tools+reasoning/streaming): **PASSED**. Temporary files were removed.
 - RPC client layout after R1253–R1255: current-host D-drive Qwen3 + donor
   `192.168.13.34:50052` (llama.cpp `ggml-rpc-server` Vulkan donor); `/api/models/load`
-  200 and chat 200 (`OK`, eval 1). The native build now also emits
-  `rpc-tools/ggml-rpc-server.exe`; the worker still reports client role until the
-  local child supervisor is wired.
+  200 and chat 200 (`OK`, eval 1). The native build emits
+  `rpc-tools/ggml-rpc-server.exe`; an optional local child supervisor starts the
+  donor, reports `/api/info` and `/api/v1/cppworker/rpc-server/log`, and stops it
+  with the worker. Runtime child config update and crash restart budgets remain
+  open.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
   `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
@@ -54,8 +56,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   batched/multi-slot scheduler; it must be carried into that scheduler when added.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
-parallel MTP/per-seq rollback, a native local `rpc-server` child/log, full memfit,
-P-9 buffered/auto-stream and full R1124/R1126 parser parity, and the final canary.
+parallel MTP/per-seq rollback, full RPC child lifecycle (runtime toggle/restart
+budgets/device manifest), full memfit, P-9 buffered/auto-stream and full
+R1124/R1126 parser parity, and the final canary.
 
 ## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)
 
@@ -580,6 +583,16 @@ The native composition root now maps the Go worker registration variables into
 The outbound `cppWorkerApiToken` is the native inbound API token. Registration
 payload fields and DELETE-on-stop remain owned by the common registration
 session.
+
+### Local RPC donor child
+
+When explicitly enabled (`--rpc-server-enable` / `CPPWORKER_RPC_SERVER_ENABLED`,
+with `CPPWORKER_RPC_SERVER_BIN`, bind/port/devices), `ol_cppworker` starts the
+llama.cpp `ggml-rpc-server` child and exposes its state through `/api/info`,
+`/api/v1/cppworker/models` (`rpc.rpcServer`) and
+`GET /api/v1/cppworker/rpc-server/log`. The child is stopped on adapter stop.
+The worker still reports `rpcRole: "client"` for model loading; local endpoints
+must remain explicit in `--rpc-servers` / `CPPWORKER_RPC_SERVERS`.
 
 ## Config and state
 

@@ -9,6 +9,7 @@
 #include "tool_args_coercion.hpp"
 #include "generation_scheduler.hpp"
 #include "reasoning_parser.hpp"
+#include "rpc_server_child.hpp"
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
 #include "gguf.h"
@@ -4698,6 +4699,15 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
     config_.engine.rpc_llama_build = config_.build_identity.llama_commit;
     config_.engine.rpc_proto = config_.build_identity.rpc_proto;
     engine_service_ = std::make_unique<EngineService>(config_.engine);
+    {
+        RpcServerChildConfig rpc_config;
+        rpc_config.enabled = config_.engine.rpc_server_enabled;
+        rpc_config.binary = config_.engine.rpc_server_bin;
+        rpc_config.bind = config_.engine.rpc_server_bind;
+        rpc_config.port = config_.engine.rpc_server_port;
+        rpc_config.devices = config_.engine.rpc_server_devices;
+        rpc_server_ = std::make_unique<RpcServerChild>(std::move(rpc_config));
+    }
     hf_downloads_ = std::make_unique<HfDownloadManager>(
         config_.engine.models_dir, [this]() {
             if (engine_service_) {
@@ -4782,6 +4792,7 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
 
 CppWorkerAdapter::~CppWorkerAdapter() {
     stopping_.store(true);
+    if (rpc_server_) rpc_server_->stop();
     if (engine_service_) {
         engine_service_->cancel_load();
     }
@@ -4801,6 +4812,9 @@ std::string CppWorkerAdapter::name() const {
 }
 
 void CppWorkerAdapter::start() {
+    if (rpc_server_) {
+        rpc_server_->start();
+    }
     if (registration_) {
         registration_->start();
     }
@@ -4828,6 +4842,9 @@ void CppWorkerAdapter::stop() noexcept {
     }
     if (registration_) {
         registration_->stop();
+    }
+    if (rpc_server_) {
+        rpc_server_->stop();
     }
 }
 
@@ -7433,14 +7450,77 @@ Response CppWorkerAdapter::handle_rpc_peers(
     return ok_json(response);
 }
 
+nlohmann::json CppWorkerAdapter::rpc_server_status_json() const {
+    if (!rpc_server_) {
+        return json{{"configured", false},
+                    {"enabled", false},
+                    {"running", false},
+                    {"listening", false},
+                    {"state", "disabled"}};
+    }
+    const RpcServerStatus status = rpc_server_->status();
+    json out = {
+        {"configured", status.configured},
+        {"enabled", status.enabled},
+        {"running", status.running},
+        {"listening", status.listening},
+        {"state", status.state},
+    };
+    if (!status.binary.empty()) out["bin"] = status.binary;
+    if (!status.bind.empty()) out["bind"] = status.bind;
+    if (status.port != 0) {
+        out["port"] = status.port;
+        out["addr"] = status.bind + ":" + std::to_string(status.port);
+    }
+    if (status.pid != 0) out["pid"] = status.pid;
+    if (!status.started_at.empty()) out["startedAt"] = status.started_at;
+    if (!status.error.empty()) out["lastError"] = status.error;
+    if (!status.log_path.empty()) out["logPath"] = status.log_path;
+    return out;
+}
+
 Response CppWorkerAdapter::handle_rpc_server_log(
-    const Request&) const {
-    return ok_json(json{
-        {"enabled", false},
-        {"state", "disabled"},
-        {"lines", json::array()},
-        {"note", "rpc-server is not configured in the native worker"},
-    });
+    const Request& request) const {
+    if (!rpc_server_) {
+        return ok_json(json{
+            {"enabled", false},
+            {"running", false},
+            {"state", "disabled"},
+            {"lines", json::array()},
+            {"note", "rpc-server is not configured in the native worker"},
+        });
+    }
+    std::size_t max_lines = 200;
+    std::string lines_text;
+    if (query_parameter(request, "lines", lines_text) && !lines_text.empty()) {
+        try {
+            const long long value = std::stoll(lines_text);
+            if (value > 0 && value <= 2000) {
+                max_lines = static_cast<std::size_t>(value);
+            }
+        } catch (...) {
+        }
+    }
+    const RpcServerStatus status = rpc_server_->status();
+    const RpcServerLogSnapshot snapshot =
+        rpc_server_->log_snapshot(max_lines);
+    json lines = json::array();
+    for (const auto& line : snapshot.lines) lines.push_back(line);
+    json out = {
+        {"enabled", status.enabled},
+        {"configured", status.configured},
+        {"running", status.running},
+        {"listening", status.listening},
+        {"state", status.state},
+        {"lines", std::move(lines)},
+        {"logLines", snapshot.total_lines},
+        {"logDropped", snapshot.dropped_lines},
+        {"logPath", snapshot.log_path},
+    };
+    if (status.port != 0) out["port"] = status.port;
+    if (!status.bind.empty()) out["bind"] = status.bind;
+    if (!status.error.empty()) out["lastError"] = status.error;
+    return ok_json(out);
 }
 
 Response CppWorkerAdapter::handle_copy_model(const Request& request) {
@@ -9155,13 +9235,7 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
         {"rpcEnabled", config_.engine.rpc_enabled},
         {"rpcServers", config_.engine.rpc_servers},
         {"rpcRole", "client"},
-        {"rpcServer", json{
-            {"configured", false},
-            {"enabled", false},
-            {"running", false},
-            {"state", "disabled"},
-            {"note", "native worker has no local rpc-server child"},
-        }},
+        {"rpcServer", rpc_server_status_json()},
     };
     return ok_json(json{
         {"config", config},
@@ -10342,12 +10416,7 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
         {"enabled", config_.engine.rpc_enabled},
         {"servers", config_.engine.rpc_servers},
         {"role", "client"},
-        {"rpcServer", json{
-            {"configured", false},
-            {"enabled", false},
-            {"running", false},
-            {"state", "disabled"},
-        }},
+        {"rpcServer", rpc_server_status_json()},
     };
     return ok_json(out);
 }

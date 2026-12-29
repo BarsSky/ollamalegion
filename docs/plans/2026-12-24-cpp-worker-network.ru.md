@@ -1203,6 +1203,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: config/update `hfEndpoint` + adapter-тест — passed.
 - 2026-12-29: config/update RPC gate поля rpcRequireVersion/rpcExpectBuild/
   rpcNodeHttpPort + adapter-тест — passed.
+- 2026-12-29 (pre-pause checkpoint): нативный worker содержит 79 маршрутов;
+  runtime config update/reload покрывает MTP/MoE/RPC gates, limits, toolsThinking,
+  reasoning и HF; проверены CPU/CUDA/Vulkan CTest 8/8, MinGW 4/4, parity native
+  vs `gpu-r1252` (tools+reasoning), Vulkan/CPU smoke на 13.34 и RPC-раскладка с
+  D-моделью текущего хоста. Открыты: multi-slot/full slotPlan, parallel MTP,
+  local RPC child, memfit, P-9 buffered/auto-stream, full R1124/R1126 parser,
+  canary.
 - 2026-12-29: latest Vulkan после route-count теста снова проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после route_count/79-assert CUDA/Vulkan пересобраны, CTest 8/8.

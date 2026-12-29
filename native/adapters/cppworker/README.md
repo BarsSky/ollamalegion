@@ -1222,7 +1222,8 @@ Service semantics:
   auto-selected. Native MTP is single-sequence and opt-in. With
   `CPPWORKER_OPERATOR_LOAD_SHADOW=1` (or `operatorLoadShadow` via config/update)
   the operator block is still validated but is dropped before engine load
-  (shadow plan); `flags.effective.operator_load_shadow` reports the gate.
+  (shadow plan); this also applies to lazy generation loads that inherit profile
+  operatorLoad. `flags.effective.operator_load_shadow` reports the gate.
 - **Runtime configuration.** `/api/v1/cppworker/config` exposes the native
   config subset, model names and uptime (no API token, no node/identity
   secrets); `/api/v1/cppworker/config/runtime` lists loaded models with applied

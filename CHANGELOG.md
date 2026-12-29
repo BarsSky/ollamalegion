@@ -331,6 +331,7 @@
 - Added `Router::route_count()` and a cppworker adapter assertion that keeps the documented 79 method/path routes locked.
 - Corrected documented native route count from 80 to the actual 79 registrations (config update+reload included).
 - Final MSVC CUDA/Vulkan test rebuilds after the config-reload test extensions passed CTest 8/8 each.
+- Final MSVC CUDA/Vulkan test rebuilds after shadow env reload coverage passed CTest 8/8 each.
 - Config-reload adapter test now also covers `CPPWORKER_OPERATOR_LOAD_SHADOW` and effective shadow flag.
 - Config-reload adapter test now covers `CPPWORKER_REASONING_BUDGET` and `CPPWORKER_HF_ENDPOINT` too.
 - Config-reload adapter test now also covers `CPPWORKER_RPC_REQUIRE_VERSION` in the BOM-safe env file.

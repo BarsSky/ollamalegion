@@ -4788,7 +4788,7 @@ json gguf_load_capabilities_json(const GgufCapabilities& caps) {
     } else if (caps.nextn_predict_layers > 0) {
         load["reason"] =
             "mtp helper available (one helper per slot context; n_parallel=1 "
-            "per context; draft reserve 256 MiB in fit)";
+            "per context; draft reserve 256 MiB per slot in fit)";
     } else {
         load["reason"] = "model has no MTP layer";
     }
@@ -11242,12 +11242,28 @@ bool CppWorkerAdapter::check_mtp_draft_reserve(
         mtp = *options.operator_load->mtp;
     }
     if (!mtp) return true;
-    constexpr std::uint64_t kReserve = 256ull * 1024ull * 1024ull;
+    std::uint64_t slots = 1;
+    if (options.slot_plan) {
+        slots = 0;
+        for (const auto& cls : options.slot_plan->classes) {
+            slots += cls.count;
+        }
+        if (slots == 0) slots = 1;
+    }
+    constexpr std::uint64_t kReservePerSlot = 256ull * 1024ull * 1024ull;
+    if (slots > std::numeric_limits<std::uint64_t>::max() /
+                    kReservePerSlot) {
+        error = "MTP draft reserve overflow";
+        return false;
+    }
+    const std::uint64_t reserve = kReservePerSlot * slots;
     const std::uint64_t ram = detect_free_ram_bytes();
     const std::uint64_t vram = detect_free_vram_bytes();
-    if ((ram != 0 && ram < kReserve) ||
-        (vram != 0 && vram < kReserve)) {
-        error = "MTP draft reserve requires at least 256 MiB free RAM and VRAM";
+    if ((ram != 0 && ram < reserve) ||
+        (vram != 0 && vram < reserve)) {
+        error = "MTP draft reserve requires at least " +
+                std::to_string(slots) +
+                " x 256 MiB free RAM and VRAM";
         return false;
     }
 #endif

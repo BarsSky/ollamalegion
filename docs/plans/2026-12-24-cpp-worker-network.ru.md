@@ -1524,8 +1524,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   multi-context MTP (`enable_batched_parallel` remains false). Live
   Qwen3.8-9B slotPlan (2 classes, max_slots=2, scheduler_slots=2): two
   concurrent generate requests returned 200, aggregated mtp_stats
-  requests=2/accepted=2/drafted=6. C-bridge batched decode and per-seq
-  verify/rollback remain open.
+  requests=2/accepted=2/drafted=6. MTP draft reserve now scales by slot count
+  (256 MiB per context). C-bridge batched decode and per-seq verify/rollback
+  remain open.
 - Still pending: C-bridge batched decode, per-seq verify/rollback, full
   memfit, production canary.
 

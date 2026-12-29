@@ -43,6 +43,10 @@ type TruncationEventR790 struct {
 	// (прогрев/health-check): во втором случае done_reason=length — исполнение
 	// контракта, а не нехватка размера.
 	RequestedBudget int `json:"requested_budget,omitempty"`
+	// RequestedNCtx — num_ctx из запроса клиента (R1253). Слот может иметь
+	// большее физическое окно (например chat 16k), но worker работает с
+	// клиентским num_ctx; без этого числа look like "место ещё есть".
+	RequestedNCtx int `json:"requested_n_ctx,omitempty"`
 	// Hint — человеческая подсказка, что именно кончилось.
 	Hint string `json:"hint,omitempty"`
 }

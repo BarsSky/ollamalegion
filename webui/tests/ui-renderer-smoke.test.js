@@ -698,6 +698,39 @@ console.log('ui-renderer smoke (' + path.relative(REPO_ROOT, TARGET) + ')');
     store['ollamalegion_backend_type'] === '', JSON.stringify(store));
 }
 
+// --- R1253: unified processing, low RPS and probe-only recent clients -------
+{
+  const data = sampleData();
+  data.cluster.backends[0].activeRequests = 1;
+  data.cluster.rps = 0.033333;
+  data.cluster.recentClients = [
+    { clientName: 'node', clientIP: '192.0.2.10', model: '', requestCount: 4 },
+    { clientName: 'ai-sdk/provider-utils', clientIP: '192.0.2.11', model: 'Qwen4', requestCount: 1 }
+  ];
+  data.sessions = { sessions: [] };
+  data.queueDetails = { pending_count: 0, processing_count: 0, all: [] };
+  data.queueStats = { current_size: 0, admission: { enabled: true, waiting: 0 } };
+  let topoSessions = null;
+  const { sandbox } = makeSandbox(function (sb, calls) {
+    sb.updateTopology = function (bk, ss) {
+      calls.topology++;
+      topoSessions = ss;
+    };
+  });
+  loadRenderer(sandbox);
+  sandbox.updateUI(data);
+  check('R1253: processing uses active requests when unified queue has no processing_count',
+    String(sandbox.document.getElementById('statProcessing').textContent) === '1',
+    'got ' + sandbox.document.getElementById('statProcessing').textContent);
+  check('R1253: low cluster RPS is not rounded to 0.0',
+    sandbox.document.getElementById('statRPSCluster').textContent === '0.03',
+    'got ' + sandbox.document.getElementById('statRPSCluster').textContent);
+  check('R1253: probe-only recent client without model is not a topology tile',
+    Array.isArray(topoSessions) && topoSessions.some(function (s) { return s.clientName === 'ai-sdk/provider-utils'; }) &&
+    !topoSessions.some(function (s) { return s.clientName === 'node'; }),
+    JSON.stringify(topoSessions && topoSessions.map(function (s) { return s.clientName; })));
+}
+
 console.log('');
 if (failures > 0) {
   console.log('ИТОГ: провалено проверок — ' + failures);

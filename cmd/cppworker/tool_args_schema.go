@@ -529,6 +529,7 @@ func coerceToolCallsToSchema(calls []openAIToolCall, tools []openAITool) []openA
 		return calls
 	}
 	idx := buildToolSchemaIndex(tools)
+	schemaNodes := toolSchemasR1067(tools)
 	out := make([]openAIToolCall, 0, len(calls))
 	for _, call := range calls {
 		args := strings.TrimSpace(call.Function.Arguments)
@@ -556,6 +557,13 @@ func coerceToolCallsToSchema(calls []openAIToolCall, tools []openAITool) []openA
 			continue // вызов отброшен: клиент не сможет его выполнить
 		}
 		call.Function.Arguments = coerced
+		// R1253: coerce nested fields after the top-level object shape is
+		// established (e.g. read_files.files[].start_line "3" → 3 for the
+		// Cline anyOf integer|null schema). Unrecognized/ambiguous values are
+		// left alone and still fail validation explicitly.
+		if node := schemaNodes[strings.ToLower(strings.TrimSpace(call.Function.Name))]; node != nil {
+			call.Function.Arguments = coerceNestedArgumentsR1253(call.Function.Arguments, node)
+		}
 		out = append(out, call)
 	}
 	if len(out) == 0 {

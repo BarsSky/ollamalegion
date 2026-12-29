@@ -496,6 +496,7 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 				EvalTokens:     intFromMap(nativeChunk, "eval_count"),
 				ContentBytes:   len(st.accumulatedPlainContent),
 				ReasoningChars: st.nativeReasoningChars,
+				RequestedNCtx:  ExtractNumCtxFromBody(st.bodyBuf),
 				// R801: бюджет из запроса — отличает прогрев (num_predict=1)
 				// от настоящего обрыва ответа.
 				RequestedBudget: ClientOutputBudget(st.bodyBuf),

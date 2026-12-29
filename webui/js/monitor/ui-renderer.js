@@ -647,6 +647,10 @@
       existingClients[(s.clientIP || '') + '|' + (s.clientName || '')] = true;
     });
     recentClients.forEach(function(rc) {
+      // R1253: probes like `GET /api/tags` have no model. They are recorded in
+      // recentClients (recordRecentClient runs for every HTTP request), but a
+      // topology tile with an empty model is noise next to the real client.
+      if (!rc.model) return;
       var clientKey = (rc.clientIP || '') + '|' + (rc.clientName || '');
       if (!existingClients[clientKey]) {
         existingClients[clientKey] = true;
@@ -665,7 +669,11 @@
         });
       }
     });
-    var pend = q.pending_count || 0, proc = q.processing_count || 0;
+    // R1253: the unified queue has no legacy `processing_count`, so the old
+    // fallback always rendered "Processing 0". When queueDetails has no
+    // processing count, activeInference requests are the processing requests.
+    var pend = q.pending_count || 0, proc = Number(q.processing_count) || 0;
+    if (proc === 0 && act > 0) proc = act;
     // Дедуп по физической GPU (см. MonitorAggregates.aggregateVRAM): несколько
     // бэкендов одной машины читают nvidia-smi ОДНОЙ карты, и наивная сумма
     // показывала удвоенную память (16 GB на карте 8 GB).
@@ -692,8 +700,17 @@
     MA.lastTotalRequests = tr;
     MA.lastTime = now;
 
-    document.getElementById('statRate').textContent = MA.requestRate.toFixed(1);
-    document.getElementById('statRPSCluster').textContent = (data.cluster.rps || 0) > 0 ? data.cluster.rps.toFixed(1) : '0';
+    // R1253: low-traffic rates such as 0.0167 req/s were rounded to "0.0" by
+    // toFixed(1), making the monitor look dead. Keep two decimals below 1.
+    var rateTextR1253 = function(v) {
+      var n = Number(v) || 0;
+      if (n <= 0) return '0';
+      return n < 1 ? n.toFixed(2) : n.toFixed(1);
+    };
+    var rateForHeader = MA.requestRate;
+    if (rateForHeader <= 0 && Number(data.cluster.rps) > 0) rateForHeader = Number(data.cluster.rps);
+    document.getElementById('statRate').textContent = rateTextR1253(rateForHeader);
+    document.getElementById('statRPSCluster').textContent = rateTextR1253(data.cluster.rps);
     document.getElementById('statVRAM').textContent = totV > 0 ? usdV.toFixed(1) + '/' + totV.toFixed(0) + 'G' : '—';
     document.getElementById('statModelsLoaded').textContent = tml;
 

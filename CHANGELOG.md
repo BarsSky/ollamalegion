@@ -11,6 +11,25 @@
 - Native `main` now maps balancer registration env (`CPPWORKER_BALANCER_URL`, token, register name, advertise host/port, retry/heartbeat/max retries/gpu mode, disable) into the common registration session; live fake-balancer POST payload verified.
 - Added `CPPWORKER_TOOLS_STREAM_CONTENT` / config-update `toolsStreamContent` (default on): tools streaming forwards content deltas with tool-call marker holdback on Ollama/OpenAI; `false` restores buffered content. Live Qwen3 `tool_choice=none` stream: deltas `hello`, final content empty.
 - Added `CPPWORKER_CHAT_PARSE` / config-update `chatParseEnabled`: `0` disables the structured llama.cpp chat parse and uses native text/reasoning/fallback tool parsing.
+## [Unreleased — R1253: nested tool-schema coercion and monitor/truncation fixes, 2026-12-29]
+
+- Tool-call argument coercion now descends into nested JSON Schema values.
+  Numeric strings below the top level are converted for declared
+  integer/number types, including `anyOf` branches such as Cline's
+  `read_files.files[].start_line` (`anyOf: integer|null`). Non-numeric strings
+  keep raising the explicit schema error. This removes the false
+  `start_line: не соответствует ни одной ветке anyOf` rejection before the
+  client can apply its own coercion.
+- Monitor: `ОБРАБОТКА` now uses active inference requests when the unified
+  queue has no legacy `processing_count`; low RPS values are shown with two
+  decimals instead of being rounded to `0.0`; probe-only recent clients without
+  a model (`node` / `/api/tags`) no longer create an empty client tile.
+- Truncation events/notifications now carry `requested_n_ctx`. An OpenWebUI
+  request with `num_ctx=12288` on a 16k chat slot is explained by its effective
+  client window, not by the slot capacity.
+- Verified: full `cmd/cppworker`, full `internal/balancer`, WebUI 287/287,
+  targeted R1253 tests.
+
 ## [Unreleased — R1252: close R628 structure guard, 2026-12-28]
 
 - The R628 size guard and `structure_report.ps1` now ignore generated

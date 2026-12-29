@@ -172,6 +172,7 @@ func (p *Proxy) noteTruncationR793(ev TruncationEventR790) {
 			"content_bytes":    ev.ContentBytes,
 			"reasoning_chars":  ev.ReasoningChars,
 			"requested_budget": ev.RequestedBudget,
+			"requested_n_ctx":  ev.RequestedNCtx,
 			"hint":             ev.Hint,
 			"repeats_window":   repeats,
 			"notice_every_sec": int(truncationNoticeEveryR793.Seconds()),
@@ -214,8 +215,12 @@ func truncationHintR793(ev TruncationEventR790) string {
 		return fmt.Sprintf("воркер пометил done_reason=length, но ответ %d < лимита клиента %d: изменять max_tokens не требуется, проверьте окно/профиль и лог backend %s",
 			ev.EvalTokens, ev.RequestedBudget, backend)
 	default:
-		return fmt.Sprintf("воркер пометил done_reason=length; клиентский лимит num_predict/max_tokens не задан — проверьте окно/профиль и лог backend %s; это не подтверждённая нехватка max_tokens",
-			backend)
+		ctx := ""
+		if ev.RequestedNCtx > 0 {
+			ctx = fmt.Sprintf(" (клиентский num_ctx=%d)", ev.RequestedNCtx)
+		}
+		return fmt.Sprintf("воркер пометил done_reason=length; клиентский лимит num_predict/max_tokens не задан%s — проверьте окно/профиль и лог backend %s; это не подтверждённая нехватка max_tokens",
+			ctx, backend)
 	}
 }
 
@@ -238,6 +243,10 @@ func truncationNoticeMessageR793(ev TruncationEventR790) string {
 	if ev.PromptTokens > 0 || ev.EvalTokens > 0 {
 		numbers = fmt.Sprintf("; prompt %d, ответ %d", ev.PromptTokens, ev.EvalTokens)
 	}
+	ctxNote := ""
+	if ev.RequestedNCtx > 0 {
+		ctxNote = fmt.Sprintf("; клиентский num_ctx=%d", ev.RequestedNCtx)
+	}
 
 	switch {
 	case ev.DoneReason != "" && ev.DoneReason != "length":
@@ -257,10 +266,10 @@ func truncationNoticeMessageR793(ev TruncationEventR790) string {
 			"и лог backend %s; если клиент получил полный ответ, это внутренняя пометка воркера.",
 			ev.Model, ev.EvalTokens, ev.RequestedBudget, numbers, where, backend)
 	default:
-		return fmt.Sprintf("Воркер пометил ответ модели %s как обрезанный (done_reason=length), но клиентский лимит num_predict/max_tokens не задан%s; %s. "+
+		return fmt.Sprintf("Воркер пометил ответ модели %s как обрезанный (done_reason=length), но клиентский лимит num_predict/max_tokens не задан%s%s; %s. "+
 			"Это не доказывает нехватку max_tokens: проверьте окно num_ctx/профиль модели и лог backend %s; "+
 			"если клиент получил полный ответ, предупреждение не требует менять параметры.",
-			ev.Model, numbers, where, backend)
+			ev.Model, numbers, ctxNote, where, backend)
 	}
 }
 
@@ -293,6 +302,7 @@ func (p *Proxy) noteTruncationFromBodyR793(body []byte, model, backendID, path s
 		ContentBytes:    contentBytes,
 		ReasoningChars:  reasoningChars,
 		RequestedBudget: ClientOutputBudget(reqBody),
+		RequestedNCtx:   ExtractNumCtxFromBody(reqBody),
 	})
 }
 

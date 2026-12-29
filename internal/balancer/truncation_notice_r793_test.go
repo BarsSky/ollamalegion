@@ -66,6 +66,36 @@ func TestR793_PublishesWarningNotification(t *testing.T) {
 	}
 }
 
+// R1253: уведомление должно называть клиентское num_ctx. Без него оператор
+// видит «prompt 11059, ответ 2329» и не понимает, почему 16k-слот не помог:
+// worker работал с явным num_ctx=12288 из запроса OpenWebUI.
+func TestR1253_TruncationMessageNamesRequestedNCtx(t *testing.T) {
+	resetTruncationsR790()
+	ResetTruncationNoticesR793()
+	truncationNoticeEveryR793 = 0
+	t.Cleanup(func() {
+		truncationNoticeEveryR793 = time.Minute
+		ResetTruncationNoticesR793()
+	})
+	bus, counter := newCountingBus(t)
+	p := &Proxy{eventBus: bus}
+	p.noteTruncationR793(TruncationEventR790{
+		BackendID: "cppworker-gpu-bundled-agent", Model: "Qwen4",
+		Path: "/api/chat", DoneReason: "length",
+		PromptTokens: 11059, EvalTokens: 2329, RequestedNCtx: 12288,
+	})
+	waitEvents(t, counter, 1)
+	counter.mu.Lock()
+	events := append([]types.Event(nil), counter.events...)
+	counter.mu.Unlock()
+	if len(events) == 0 || !strings.Contains(events[0].Message, "num_ctx=12288") {
+		t.Fatalf("в уведомлении нет клиентского num_ctx: %+v", events)
+	}
+	if ev := TruncationFieldsR790()["events"]; ev == nil {
+		t.Fatal("нет событий в truncations")
+	}
+}
+
 // TestR793_MismatchDoesNotBlameMaxTokens — R902-fix: воркер отдал
 // done_reason=length при eval=62 и клиентском лимите 8192. Цифры не
 // подтверждают исчерпание max_tokens, поэтому предупреждение не должно

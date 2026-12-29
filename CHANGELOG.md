@@ -314,6 +314,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after `hfEndpoint` config update passed CTest 8/8 each.
 - Latest Vulkan build after `reasoningBudget` config update re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `reasoningBudget` config update passed CTest 8/8 each.
+- Latest Vulkan build after operatorLoad shadow mode re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after operatorLoad shadow mode passed CTest 8/8 each.
 - Live shadow check: tiny load with `operatorLoad.mtp=false` and shadow enabled returned `applied:{}` (operator block dropped).
 - Added `CPPWORKER_OPERATOR_LOAD_SHADOW` / config-update `operatorLoadShadow`: operatorLoad is validated but dropped before load (shadow plan); flags/config-reload/config-update covered.

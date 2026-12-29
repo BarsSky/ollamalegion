@@ -68,7 +68,10 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   gate, env-file reload; 79 method/path routes) are implemented.
 - Multi-class `slotPlan` profiles are now accepted and exposed in model cards
   (`slot_plan`, `slot_classes`, `slot_plan_active_slots:1`) and `/health`
-  (`slot_plans`); profile `slotPlan` is applied even when the profile sets
+  (`slot_plans`); `GET /api/v1/cppworker/config` now also returns Go-shaped
+  `loaded_models` cards with `context_size`/`parallel`/`slot_plan`/`slot_classes`
+  (existing `models` name list retained), and profile `slotPlan` is applied even
+  when the profile sets
   `ignoreDefaults`. The native scheduler
   still has **one active slot** and sizes the single context to the largest class
   context; parallel slot scheduling remains open (`max_slots` stays `1`).

@@ -354,6 +354,12 @@ void test_profile_multi_slot_plan(const std::string& model_path,
               models.at("models").at(0).at("slot_classes").size() == 2 &&
               models.at("models").at(0).at("slot_plan_active_slots") == 1,
           "model card must expose slotPlan classes but one active native slot");
+    response = call(router, http::verb::get, "/api/v1/cppworker/config");
+    expect_status(response, http::status::ok, "config after multi-class slotPlan");
+    const json runtime = parse_json(response, "config after multi-class slotPlan");
+    check(runtime.contains("loaded_models") &&
+              runtime.at("loaded_models").at(0).at("slot_classes").size() == 2,
+          "runtime config loaded_models must expose slotPlan classes");
     response = call(router, http::verb::get, "/health");
     expect_status(response, http::status::ok, "health after multi-class slotPlan");
     const json health =

@@ -9490,10 +9490,31 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
     const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::steady_clock::now() - started_at_);
     json models = json::array();
+    json loaded_models = json::array();
+    const EngineLoadOptions loaded_options =
+        engine_service_->loaded_load_options();
     if (const auto list = engine_service_->list_models();
         list.status == EngineServiceStatus::ok) {
         for (const auto& entry : list.models) {
             models.push_back(entry.name);
+            json card = {
+                {"name", entry.name},
+                {"path", entry.path},
+                {"state", native_model_state(entry.loaded, entry.unloading)},
+                {"loaded", entry.loaded},
+            };
+            const EngineShowResult shown = engine_service_->show(entry.name);
+            if (shown.status == EngineServiceStatus::ok &&
+                shown.has_metadata) {
+                card["context_size"] = shown.metadata.n_ctx;
+                card["parallel"] = shown.metadata.n_seq_max;
+                card["context_per_seq"] =
+                    shown.metadata.n_seq_max == 0
+                        ? 0
+                        : shown.metadata.n_ctx / shown.metadata.n_seq_max;
+            }
+            append_slot_plan_fields(card, loaded_options);
+            loaded_models.push_back(std::move(card));
         }
     }
     const json config = {
@@ -9517,6 +9538,8 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
     return ok_json(json{
         {"config", config},
         {"models", models},
+        {"loaded_models", loaded_models},
+        {"count", loaded_models.size()},
         {"uptime", std::to_string(uptime.count()) + "s"},
     });
 }

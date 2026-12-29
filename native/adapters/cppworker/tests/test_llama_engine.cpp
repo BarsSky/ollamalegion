@@ -749,6 +749,22 @@ void test_mtp_per_seq_optional() {
           "optional MTP target restore seq 1 failed");
     check(engine.mtp_seq_reset(0) == 0 && engine.mtp_seq_reset(1) == 0,
           "optional MTP reset failed");
+    std::vector<LlamaBatchedGenerationRequest> requests(2);
+    requests[0].tokens = first_tokens;
+    requests[0].max_tokens = 4;
+    requests[1].tokens = second_tokens;
+    requests[1].max_tokens = 4;
+    const LlamaBatchedGenerationResult generated =
+        engine.generate_batch(requests);
+    check(generated.ok,
+          "optional MTP batched generation failed: " + generated.error);
+    check(!generated.tokens[0].empty() && !generated.tokens[1].empty(),
+          "optional MTP batched generation must produce tokens");
+    check(generated.tokens[0].size() <= 4 &&
+              generated.tokens[1].size() <= 4,
+          "optional MTP batched generation must respect max_tokens");
+    check(engine.mtp_stats().requests >= 2,
+          "optional MTP batched generation must update MTP stats");
 }
 
 void test_load_cancelled(const std::string& model_path) {

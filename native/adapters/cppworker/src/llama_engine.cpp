@@ -1670,6 +1670,253 @@ LlamaBatchedGenerationResult LlamaEngine::generate_batch(
         return result;
     }
     result.tokens.assign(requests.size(), {});
+    if (mtp_batch_available()) {
+        // MTP greedy path: mirror the Go batched scheduler's verify/replay
+        // contract. The first token is sampled from the prompt logits, then
+        // each sequence drafts at the next position; verify decodes all
+        // [next_token, draft...] tokens in one batch and partial accepts are
+        // rolled back and replayed.
+        std::vector<std::int32_t> prompt_tokens;
+        std::vector<std::int32_t> prompt_seqs;
+        std::vector<std::int32_t> prompt_positions;
+        for (std::size_t index = 0; index < requests.size(); ++index) {
+            for (std::size_t pos = 0; pos < requests[index].tokens.size();
+                 ++pos) {
+                prompt_tokens.push_back(requests[index].tokens[pos]);
+                prompt_seqs.push_back(static_cast<std::int32_t>(index));
+                prompt_positions.push_back(static_cast<std::int32_t>(pos));
+            }
+        }
+        if (mtp_seq_process_batch(prompt_tokens, prompt_seqs,
+                                  prompt_positions) != 0) {
+            result.error = "MTP prompt process batch failed";
+            return result;
+        }
+        const auto sample_argmax = [&](const std::vector<float>& row) {
+            std::int32_t best = 0;
+            float best_logit = row.empty() ? 0.0f : row[0];
+            for (std::uint32_t vocab = 1; vocab < row.size(); ++vocab) {
+                if (row[vocab] > best_logit) {
+                    best_logit = row[vocab];
+                    best = static_cast<std::int32_t>(vocab);
+                }
+            }
+            return best;
+        };
+        std::vector<bool> active(requests.size(), false);
+        std::vector<std::uint32_t> generated(requests.size(), 0);
+        std::vector<std::int32_t> next_token(requests.size(), 0);
+        std::vector<std::int32_t> next_pos(requests.size(), 0);
+        for (std::size_t index = 0; index < requests.size(); ++index) {
+            next_pos[index] =
+                static_cast<std::int32_t>(requests[index].tokens.size());
+            if (requests[index].max_tokens == 0) continue;
+            if (prefill_result.logits[index].size() != metadata_.n_vocab) {
+                result.error = "MTP prompt logits row is invalid";
+                return result;
+            }
+            const std::int32_t token =
+                sample_argmax(prefill_result.logits[index]);
+            if (llama_vocab_is_eog(vocab_, token)) continue;
+            result.tokens[index].push_back(token);
+            generated[index] = 1;
+            next_token[index] = token;
+            if (generated[index] >= requests[index].max_tokens) continue;
+            if (mtp_seq_begin(static_cast<int>(index),
+                              requests[index].tokens) != 0) {
+                result.error = "MTP per-seq begin failed";
+                return result;
+            }
+            active[index] = true;
+        }
+        const int max_draft = config_.mtp_max_draft > 0
+                                  ? config_.mtp_max_draft
+                                  : 3;
+        while (true) {
+            struct MtpWork {
+                std::size_t index = 0;
+                std::int32_t start_pos = 0;
+                std::int32_t old_next = 0;
+                std::vector<std::int32_t> drafts;
+                std::size_t row_offset = 0;
+            };
+            std::vector<MtpWork> works;
+            std::vector<LlamaBatchedSequence> verify_sequences;
+            std::vector<std::int32_t> verify_tokens;
+            std::vector<std::int32_t> verify_seqs;
+            std::vector<std::int32_t> verify_positions;
+            for (std::size_t index = 0; index < requests.size(); ++index) {
+                if (!active[index]) continue;
+                MtpWork work;
+                work.index = index;
+                work.start_pos = next_pos[index];
+                work.old_next = next_token[index];
+                if (mtp_seq_checkpoint_save(static_cast<int>(index),
+                                            work.start_pos) != 0) {
+                    result.error = "MTP checkpoint save failed";
+                    return result;
+                }
+                const std::uint32_t remaining =
+                    requests[index].max_tokens - generated[index];
+                const int n_max =
+                    remaining > 1
+                        ? std::min<int>(max_draft,
+                                        static_cast<int>(remaining - 1))
+                        : 0;
+                if (n_max > 0) {
+                    const int drafted = mtp_seq_draft(
+                        static_cast<int>(index), work.start_pos,
+                        work.old_next, n_max, work.drafts);
+                    if (drafted < 0) {
+                        result.error = "MTP draft failed";
+                        return result;
+                    }
+                    work.drafts.resize(static_cast<std::size_t>(drafted));
+                    if (mtp_seq_checkpoint_restore_draft(
+                            static_cast<int>(index)) != 0) {
+                        result.error = "MTP draft checkpoint restore failed";
+                        return result;
+                    }
+                } else {
+                    work.drafts.clear();
+                }
+                LlamaBatchedSequence sequence;
+                sequence.seq_id = static_cast<std::int32_t>(index);
+                sequence.start_pos = work.start_pos;
+                sequence.tokens.push_back(work.old_next);
+                sequence.tokens.insert(sequence.tokens.end(),
+                                       work.drafts.begin(), work.drafts.end());
+                work.row_offset = verify_tokens.size();
+                for (std::size_t offset = 0; offset < sequence.tokens.size();
+                     ++offset) {
+                    verify_tokens.push_back(sequence.tokens[offset]);
+                    verify_seqs.push_back(static_cast<std::int32_t>(index));
+                    verify_positions.push_back(work.start_pos +
+                                               static_cast<std::int32_t>(offset));
+                }
+                verify_sequences.push_back(std::move(sequence));
+                works.push_back(std::move(work));
+            }
+            if (works.empty()) break;
+            LlamaBatchedDecodeResult verify = decode_batch_all(verify_sequences);
+            if (!verify.ok) {
+                result.error = "MTP verify decode failed: " + verify.error;
+                return result;
+            }
+            if (mtp_seq_process_batch(verify_tokens, verify_seqs,
+                                      verify_positions) != 0) {
+                result.error = "MTP verify process failed";
+                return result;
+            }
+            for (const MtpWork& work : works) {
+                const std::size_t token_count =
+                    1 + work.drafts.size();
+                std::vector<std::int32_t> samples;
+                samples.reserve(token_count);
+                for (std::size_t row = 0; row < token_count; ++row) {
+                    if (work.row_offset + row >= verify.logits.size() ||
+                        verify.logits[work.row_offset + row].size() !=
+                            metadata_.n_vocab) {
+                        result.error = "MTP verify logits row is invalid";
+                        return result;
+                    }
+                    samples.push_back(
+                        sample_argmax(verify.logits[work.row_offset + row]));
+                }
+                std::size_t accepted = 0;
+                while (accepted < work.drafts.size() &&
+                       accepted < samples.size() &&
+                       samples[accepted] == work.drafts[accepted]) {
+                    ++accepted;
+                }
+                std::int32_t next = 0;
+                if (accepted < work.drafts.size() &&
+                    accepted < samples.size()) {
+                    next = samples[accepted];
+                } else if (samples.size() > work.drafts.size()) {
+                    next = samples[work.drafts.size()];
+                } else if (!samples.empty()) {
+                    next = samples.back();
+                }
+                std::vector<std::int32_t> emitted(
+                    work.drafts.begin(),
+                    work.drafts.begin() +
+                        static_cast<std::ptrdiff_t>(accepted));
+                emitted.push_back(next);
+                if (accepted == work.drafts.size()) {
+                    if (mtp_seq_accept(static_cast<int>(work.index),
+                                       static_cast<int>(accepted)) != 0) {
+                        result.error = "MTP accept failed";
+                        return result;
+                    }
+                } else {
+                    if (mtp_seq_checkpoint_restore_tgt(
+                            static_cast<int>(work.index)) != 0 ||
+                        mtp_seq_checkpoint_restore_draft(
+                            static_cast<int>(work.index)) != 0) {
+                        result.error = "MTP rollback restore failed";
+                        return result;
+                    }
+                    LlamaBatchedSequence replay;
+                    replay.seq_id = static_cast<std::int32_t>(work.index);
+                    replay.start_pos = work.start_pos;
+                    replay.tokens.push_back(work.old_next);
+                    replay.tokens.insert(
+                        replay.tokens.end(), work.drafts.begin(),
+                        work.drafts.begin() +
+                            static_cast<std::ptrdiff_t>(accepted));
+                    LlamaBatchedDecodeResult replayed =
+                        decode_batch({replay});
+                    if (!replayed.ok) {
+                        result.error =
+                            "MTP replay decode failed: " + replayed.error;
+                        return result;
+                    }
+                    std::vector<std::int32_t> replay_seqs(
+                        replay.tokens.size(),
+                        static_cast<std::int32_t>(work.index));
+                    std::vector<std::int32_t> replay_positions;
+                    for (std::size_t offset = 0; offset < replay.tokens.size();
+                         ++offset) {
+                        replay_positions.push_back(
+                            work.start_pos + static_cast<std::int32_t>(offset));
+                    }
+                    if (mtp_seq_process_batch(replay.tokens, replay_seqs,
+                                              replay_positions) != 0) {
+                        result.error = "MTP replay process failed";
+                        return result;
+                    }
+                }
+                int emitted_count = 0;
+                bool stop = false;
+                for (const std::int32_t token : emitted) {
+                    if (generated[work.index] >=
+                        requests[work.index].max_tokens) {
+                        stop = true;
+                        break;
+                    }
+                    if (llama_vocab_is_eog(vocab_, token)) {
+                        stop = true;
+                        break;
+                    }
+                    result.tokens[work.index].push_back(token);
+                    ++generated[work.index];
+                    ++emitted_count;
+                }
+                mtp_seq_generated(emitted_count);
+                if (stop || generated[work.index] >=
+                                requests[work.index].max_tokens) {
+                    active[work.index] = false;
+                    continue;
+                }
+                next_token[work.index] = next;
+                next_pos[work.index] =
+                    work.start_pos + static_cast<std::int32_t>(accepted) + 1;
+            }
+        }
+        result.ok = true;
+        return result;
+    }
     std::vector<std::vector<float>> logits = std::move(prefill_result.logits);
     std::vector<bool> active(requests.size(), true);
     std::vector<std::uint32_t> generated(requests.size(), 0);

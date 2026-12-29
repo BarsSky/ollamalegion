@@ -1555,6 +1555,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   multi-seq helper. Optional `CPPWORKER_TEST_MTP_MODEL` live path exercised
   Qwen3.8-9B prompt decode + per-seq begin/checkpoint/draft/restore/reset;
   normal CTest skips it without the env. Scheduler wiring remains open.
+- Stage C3 progress (round 522): `generate_batch` has an explicit-MTP
+  verify/replay path (first token, per-seq begin, draft, verify via
+  `decode_batch_all`, accept or restore+replay, greedy token assembly).
+  Optional `CPPWORKER_TEST_MTP_MODEL` live test runs two-request batched MTP
+  generation on Qwen3.8-9B and checks MTP request stats. Adapter/scheduler
+  wiring remains open.
 - Still pending: C-bridge batched decode/scheduler wiring, SWA/loop/RAM
   memfit, production canary.
 

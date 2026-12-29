@@ -1784,6 +1784,35 @@ ReasoningSplit parsed_chat_reasoning(const EngineGenerateResult& result) {
                ? split_reasoning_content_implied(result.text)
                : split_reasoning_content(result.text);
 }
+bool native_reasoning_fallback_enabled();
+
+EngineGenerateResult retry_reasoning_without_thinking(
+    EngineService& engine_service, const EngineGenerateRequest& request,
+    EngineGenerateResult result) {
+    if (!native_reasoning_fallback_enabled() || !request.include_reasoning ||
+        !result.tool_calls.empty()) {
+        return result;
+    }
+    const ReasoningSplit original = parsed_chat_reasoning(result);
+    if (original.reasoning.empty() || !trim_ascii(original.content).empty()) {
+        return result;
+    }
+    EngineGenerateRequest retry = request;
+    retry.include_reasoning = false;
+    retry.reasoning_budget.reset();
+    retry.prompt_opens_reasoning.reset();
+    EngineGenerateResult fallback = engine_service.generate(retry);
+    if (fallback.status != EngineServiceStatus::ok) return result;
+    const ReasoningSplit parsed = parsed_chat_reasoning(fallback);
+    if (parsed.reasoning.empty() && trim_ascii(parsed.content).empty() &&
+        fallback.tool_calls.empty()) {
+        return result;
+    }
+    fallback.parsed_chat = true;
+    fallback.reasoning = original.reasoning;
+    return fallback;
+}
+
 bool read_openai_stream_usage(const json& body, bool& include_usage,
                               std::string& error) {
     include_usage = true;
@@ -2873,6 +2902,15 @@ bool history_compact_enabled() {
     // Native has no prefix-reuse observation, so auto is the safe
     // no-compaction mode; operators can force it with "on".
     return history_compact_mode() == "on";
+}
+
+bool native_reasoning_fallback_enabled() {
+    const char* raw = std::getenv(
+        "CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING");
+    if (raw == nullptr) return true;
+    std::string value = lower_trim(raw);
+    return !(value == "0" || value == "false" || value == "off" ||
+             value == "no");
 }
 
 bool history_anchor_key(const std::string& key) {
@@ -9189,7 +9227,8 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_HISTORY_COMPACT" ||
             key == "CPPWORKER_DEFAULT_N_PREDICT_REASONING" ||
             key == "CPPWORKER_REASONING_MIN_N_PREDICT" ||
-            key == "CPPWORKER_TOOL_LOOP_LIMIT";
+            key == "CPPWORKER_TOOL_LOOP_LIMIT" ||
+            key == "CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING";
         if (!supported) continue;
         if (!set_process_env_value(key.c_str(), value)) continue;
         if (std::find(applied.begin(), applied.end(), key) == applied.end()) {
@@ -9493,6 +9532,21 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("toolLoopLimit");
+        } else if (key == "reasoningFallbackWithoutThinking") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back(
+                    "reasoningFallbackWithoutThinking: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value(
+                    "CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING",
+                    value.get<bool>() ? "true" : "false")) {
+                validation_errors.push_back(
+                    "reasoningFallbackWithoutThinking: cannot update environment");
+                continue;
+            }
+            applied.push_back("reasoningFallbackWithoutThinking");
         } else if (key == "historyCompact") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9905,7 +9959,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_HISTORY_COMPACT",
                             "CPPWORKER_DEFAULT_N_PREDICT_REASONING",
                             "CPPWORKER_REASONING_MIN_N_PREDICT",
-                            "CPPWORKER_TOOL_LOOP_LIMIT"}) {
+                            "CPPWORKER_TOOL_LOOP_LIMIT",
+                            "CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }
@@ -9944,6 +9999,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
              try { return std::stoi(raw); } catch (...) { return 1024; }
          }()},
         {"tool_loop_limit", native_tool_loop_limit()},
+        {"reasoning_fallback_without_thinking",
+         native_reasoning_fallback_enabled()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
         {"max_n_ctx", native_max_n_ctx_cap()},
@@ -12640,6 +12697,9 @@ Response CppWorkerAdapter::make_openai_chat_response(
     const std::uint32_t completion_tokens = result.generated_token_count;
     if (!request.tools.empty()) apply_fallback_tool_calls(result);
     result.text = strip_leading_chat_markers(std::move(result.text));
+    result = retry_reasoning_without_thinking(*engine_service_, request,
+                                               std::move(result));
+    result.text = strip_leading_chat_markers(std::move(result.text));
     const ReasoningSplit parsed = parsed_chat_reasoning(result);
     std::string visible_content = parsed.content;
     if (!result.tool_calls.empty() &&
@@ -12689,6 +12749,9 @@ Response CppWorkerAdapter::make_chat_response(
             std::chrono::steady_clock::now() - started)
             .count();
     if (!request.tools.empty()) apply_fallback_tool_calls(result);
+    result.text = strip_leading_chat_markers(std::move(result.text));
+    result = retry_reasoning_without_thinking(*engine_service_, request,
+                                               std::move(result));
     result.text = strip_leading_chat_markers(std::move(result.text));
     const ReasoningSplit parsed = parsed_chat_reasoning(result);
     std::string visible_content = parsed.content;

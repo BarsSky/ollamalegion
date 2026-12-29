@@ -56,6 +56,11 @@ public:
     // Compatibility view for callers that only register regular handlers.
     Response handle(const Request& request) const;
 
+    // Number of exact method/path routes registered so far (diagnostics/tests).
+    std::size_t route_count() const {
+        return routes_.size() + prefix_routes_.size();
+    }
+
 private:
     struct Route {
         boost::beast::http::verb method;

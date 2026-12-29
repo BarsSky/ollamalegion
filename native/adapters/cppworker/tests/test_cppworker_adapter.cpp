@@ -319,6 +319,8 @@ void test_config_state_and_direct_routes() {
 
     Router router;
     adapter.register_routes(router, auth);
+    check(router.route_count() == 79,
+          "cppworker must keep the documented 79 method/path routes");
 
     for (const char* path : {"/health", "/api/health", "/api/v1/cppworker/health"}) {
         const std::string what = std::string("direct GET ") + path;

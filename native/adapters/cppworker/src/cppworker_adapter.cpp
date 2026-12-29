@@ -8912,6 +8912,7 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
         {"rpc_servers_active", rpc_active ? json(config_.engine.rpc_servers)
                                           : json::array()},
         {"rpc_ready", rpc_active},
+        {"rpc_server", rpc_server_status_json()},
     });
 }
 
@@ -10245,6 +10246,15 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_RPC_REQUIRE_VERSION",
                             "CPPWORKER_RPC_EXPECT_BUILD",
                             "CPPWORKER_RPC_NODE_HTTP_PORT",
+                            "CPPWORKER_RPC_SERVER_ENABLE",
+                            "CPPWORKER_RPC_SERVER_BIN",
+                            "CPPWORKER_RPC_SERVER_BIND",
+                            "CPPWORKER_RPC_SERVER_PORT",
+                            "CPPWORKER_RPC_SERVER_DEVICES",
+                            "CPPWORKER_RPC_SERVER_RESTART",
+                            "CPPWORKER_RPC_SERVER_DEBUG",
+                            "CPPWORKER_RPC_SERVER_INCLUDE_CPU",
+                            "CPPWORKER_RPC_EXTERNAL_ADDR",
                             "CPPWORKER_OPERATOR_LOAD_SHADOW",
                             "CPPWORKER_ENABLE_MOE_CACHE",
                             "CPPWORKER_ENABLE_N_CPU_MOE",
@@ -10275,7 +10285,14 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"rpc_enabled", config_.engine.rpc_enabled},
         {"rpc_servers", config_.engine.rpc_servers},
         {"rpc_server_enabled", config_.engine.rpc_server_enabled},
+        {"rpc_server_bin", config_.engine.rpc_server_bin},
+        {"rpc_server_bind", config_.engine.rpc_server_bind},
         {"rpc_server_port", config_.engine.rpc_server_port},
+        {"rpc_server_devices", config_.engine.rpc_server_devices},
+        {"rpc_server_restart", config_.engine.rpc_server_restart},
+        {"rpc_server_debug", config_.engine.rpc_server_debug},
+        {"rpc_server_include_cpu", config_.engine.rpc_server_include_cpu},
+        {"rpc_server_external_addr", config_.engine.rpc_server_external_addr},
         {"enable_moe_cache",
          native_env_flag_default_true("CPPWORKER_ENABLE_MOE_CACHE")},
         {"enable_n_cpu_moe",

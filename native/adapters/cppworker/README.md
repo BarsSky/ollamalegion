@@ -2295,3 +2295,6 @@ Next increments, in the order expected by the adapter architecture:
 This module adds no standalone binary and does not modify Go code, the
 balancer, Docker files, docs/plans, `native/worker-runtime/`, or any other
 adapter.
+
+
+- `/api/models` now includes the top-level `rpc_server` status object, and `/api/v1/cppworker/flags` exposes RPC child configuration in `effective`.

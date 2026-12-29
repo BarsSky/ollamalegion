@@ -222,6 +222,7 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 484): `/api/models` top-level `rpc_server` and `/api/v1/cppworker/flags` RPC child fields added; live checks PASSED.
 - 2026-12-29 (round 483): auto GPU-layer planner includes admitted RPC free
   VRAM; live local-CPU client + 13.34 donor with `gpuLayers:-2` applied `-1`.
 - 2026-12-29 (round 482): latest 13.34 CPU/Vulkan smokes PASSED; RPC layout

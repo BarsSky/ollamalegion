@@ -4537,6 +4537,53 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
     return capabilities;
 }
 
+std::int32_t native_auto_gpu_layers(EngineService& engine_service,
+                                         const std::string& name,
+                                         const std::string& explicit_path,
+                                         std::uint32_t context,
+                                         const std::string& kv_type) {
+    std::string path = explicit_path;
+    std::uint64_t model_bytes = 0;
+    if (path.empty()) {
+        const EngineModelListResult list = engine_service.list_models();
+        if (list.status != EngineServiceStatus::ok) return -1;
+        for (const auto& entry : list.models) {
+            if (entry.name == name) {
+                path = entry.path;
+                if (entry.has_size) model_bytes = entry.size_bytes;
+                break;
+            }
+        }
+    }
+    if (path.empty()) return -1;
+    if (model_bytes == 0) {
+        std::error_code size_error;
+        const auto size = std::filesystem::file_size(path, size_error);
+        if (!size_error) model_bytes = static_cast<std::uint64_t>(size);
+    }
+    const GgufCapabilities caps = read_gguf_capabilities(path);
+    if (!caps.has_capabilities || caps.n_layers == 0 || model_bytes == 0) {
+        return -1;
+    }
+    const std::uint64_t free_vram = detect_free_vram_bytes();
+    if (free_vram == 0) return -1;
+    const json kv = flat_kv_plan_json(caps, context, kv_type);
+    if (kv.is_null()) return -1;
+    const std::uint64_t kv_total =
+        static_cast<std::uint64_t>(std::ceil(kv.at("totalBytes").get<double>()));
+    const std::uint64_t layers = caps.n_layers;
+    const std::uint64_t per_layer_weight = model_bytes / (layers + 1);
+    const std::uint64_t per_layer_kv = kv_total / layers;
+    const std::uint64_t headroom = free_vram * 5 / 100;
+    const std::uint64_t overhead = 512ull * 1024ull * 1024ull;
+    if (free_vram <= headroom + overhead) return 0;
+    const std::uint64_t available = free_vram - headroom - overhead;
+    if (per_layer_weight + per_layer_kv == 0) return -1;
+    const std::uint64_t fit = available / (per_layer_weight + per_layer_kv);
+    if (fit >= layers) return -1;  // llama.cpp convention: all layers
+    return fit == 0 ? 0 : static_cast<std::int32_t>(fit);
+}
+
 bool find_model_capabilities(EngineService& engine_service,
                              const std::string& name,
                              const std::string& explicit_path,
@@ -10972,6 +11019,12 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         }
     }
     apply_max_n_ctx_cap(options, config_.engine);
+    if (options.n_gpu_layers && *options.n_gpu_layers == -2 &&
+        !config_.engine.rpc_enabled) {
+        options.n_gpu_layers = native_auto_gpu_layers(
+            *engine_service_, name, path, options.n_ctx.value_or(config_.engine.n_ctx),
+            options.kv_cache_type.value_or(std::string("f16")));
+    }
     if (!check_mtp_draft_reserve(name, path, options, error)) {
         return error_response(http::status::service_unavailable, error);
     }
@@ -11402,6 +11455,13 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         }
     }
     apply_max_n_ctx_cap(requested, config_.engine);
+    if (requested.n_gpu_layers && *requested.n_gpu_layers == -2 &&
+        !config_.engine.rpc_enabled) {
+        requested.n_gpu_layers = native_auto_gpu_layers(
+            *engine_service_, name, std::string(),
+            requested.n_ctx.value_or(config_.engine.n_ctx),
+            requested.kv_cache_type.value_or(std::string("f16")));
+    }
     if (!check_mtp_draft_reserve(name, "", requested, error)) {
         return error_response(http::status::service_unavailable, error);
     }

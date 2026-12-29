@@ -75,6 +75,11 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   Production stack was not switched; multi-slot/parallel MTP remain blockers
   for final canary.
 
+A flat auto-offload planner now resolves explicit `gpuLayers:-2` loads when RPC
+is disabled: it derives GPU layer count from model size, flat KV plan, free
+VRAM, 5% headroom and 512 MiB overhead; all layers fit → `-1`. Full Go memfit
+(host experts/SWA/remote pools) remains open.
+
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
 parallel MTP/per-seq rollback,
 full memfit, P-9 buffered/auto-stream and the final canary.

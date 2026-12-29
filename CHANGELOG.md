@@ -323,6 +323,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after lazy operatorLoad validation passed CTest 8/8 each.
 - Pre-pause checkpoint notes the lazy profile operatorLoad route test.
 - Latest MSVC CUDA/Vulkan test rebuilds after the lazy profile operator validation test passed CTest 8/8 each.
+- Added a lazy shadow route test: profile operatorLoad is dropped from loaded options when `CPPWORKER_OPERATOR_LOAD_SHADOW=1`.
 - Added a route test for invalid profile operatorLoad on lazy auto-load (dense model + nCpuMoe → 400 with capability mismatch).
 - Lazy generation loads now validate profile-inherited operatorLoad capability gates before applying (same as explicit loads).
 - README now documents that shadow drops profile-inherited operatorLoad on lazy generation loads too.

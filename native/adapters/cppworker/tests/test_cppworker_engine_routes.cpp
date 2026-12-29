@@ -384,6 +384,43 @@ void test_profile_lazy_operator_validation(const std::string& model_path,
     adapter.stop();
 }
 
+void test_profile_lazy_shadow(const std::string& model_path,
+                              const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny_llama":{"operatorLoad":{"mtp":false}}},"total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_OPERATOR_LOAD_SHADOW", "1");
+#else
+    setenv("CPPWORKER_OPERATOR_LOAD_SHADOW", "1", 1);
+#endif
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(
+        router, "/api/generate",
+        json{{"model", "tiny"},
+             {"prompt", "a"},
+             {"stream", false},
+             {"max_tokens", 1}});
+    expect_status(response, http::status::ok,
+                  "lazy shadow profile auto-load generate");
+    response = call(router, http::verb::get, "/api/model?name=tiny");
+    expect_status(response, http::status::ok, "lazy shadow model card");
+    check(!parse_json(response, "lazy shadow model card").contains(
+              "operator_load"),
+          "lazy shadow must drop profile operatorLoad from loaded options");
+    adapter.stop();
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_OPERATOR_LOAD_SHADOW", "");
+#else
+    unsetenv("CPPWORKER_OPERATOR_LOAD_SHADOW");
+#endif
+}
+
 void test_profile_sync(const std::string& model_path,
                        const std::string& eos_path) {
     ProfileFakeServer balancer(
@@ -2636,6 +2673,7 @@ int main(int argc, char** argv) {
     test_profile_slot_plan(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);
     test_profile_lazy_operator_validation(model_path, eos_path);
+    test_profile_lazy_shadow(model_path, eos_path);
     test_profile_disabled(model_path, eos_path);
     test_profile_ignore_defaults(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);

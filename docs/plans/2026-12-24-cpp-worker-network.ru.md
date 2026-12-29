@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 493): debug bundle includes full local RPC child log
+  (`rpc-server-log.json`), endpoint tail remains bounded; R1124 parity.
 - 2026-12-29 (round 492): canary with multi-class slotPlan profile passed through
   temp r1256 balancer; native /health exposed 2 classes; chat 200; cleanup done.
 - 2026-12-29 (round 491): profile `slotPlan` applied even with `ignoreDefaults`;

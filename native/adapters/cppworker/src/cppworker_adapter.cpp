@@ -6981,6 +6981,22 @@ Response CppWorkerAdapter::handle_debug_bundle(
     } catch (...) {
         env_body = "{}";
     }
+    std::string rpc_log_body = rpc_log.body();
+    if (rpc_server_) {
+        try {
+            json rpc_json = json::parse(rpc_log_body);
+            const RpcServerLogSnapshot full =
+                rpc_server_->log_snapshot(std::numeric_limits<std::size_t>::max());
+            json lines = json::array();
+            for (const auto& line : full.lines) lines.push_back(line);
+            rpc_json["lines"] = std::move(lines);
+            rpc_json["logLines"] = full.total_lines;
+            rpc_json["logDropped"] = 0;
+            rpc_log_body = rpc_json.dump();
+        } catch (...) {
+            rpc_log_body = rpc_log.body();
+        }
+    }
     const std::string last_body =
         last_prompt.result() == http::status::ok
             ? last_prompt.body()
@@ -7008,7 +7024,7 @@ Response CppWorkerAdapter::handle_debug_bundle(
         {"env.json", env_body},
         {"gpu.json", gpu.body()},
         {"mtp.json", mtp_body},
-        {"rpc-server-log.json", rpc_log.body()},
+        {"rpc-server-log.json", rpc_log_body},
         {"config.json", runtime_config.body()},
         {"last-prompt.json", last_body},
         {"logs.txt", debug_log_text()},

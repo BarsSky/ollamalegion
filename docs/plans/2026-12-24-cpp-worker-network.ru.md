@@ -1206,6 +1206,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   13.34 donor load/chat 200 ("OK.").
 - 2026-12-29: latest Vulkan после tools streaming проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
+- 2026-12-29: reasoning budget defaults/min:
+  `CPPWORKER_DEFAULT_N_PREDICT_REASONING` (8192) + `REASONING_MIN_N_PREDICT`
+  (1024, 0 disables); live tiny think=true: no budget → eval 1, min=8/max_tokens=1 → eval 8.
 - 2026-12-29: live history compact Qwen3: old 4 KB tool arg body → digest,
   prompt_eval_count 680 → 215.
 - 2026-12-29: `CPPWORKER_HISTORY_COMPACT`/`historyCompact` (auto→off native,

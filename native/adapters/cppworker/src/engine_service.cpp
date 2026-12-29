@@ -28,6 +28,42 @@ namespace ol::adapters::cppworker {
 
 namespace {
 
+std::uint32_t native_reasoning_min_npredict() {
+    const char* raw = std::getenv("CPPWORKER_REASONING_MIN_N_PREDICT");
+    if (raw == nullptr) return 1024;
+    const std::string text(raw);
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return 1024;
+    const auto last = text.find_last_not_of(" \t\r\n");
+    try {
+        std::size_t used = 0;
+        const long long value = std::stoll(
+            text.substr(first, last - first + 1), &used, 10);
+        if (value <= 0 || value > 2147483647LL) return 0;
+        return static_cast<std::uint32_t>(value);
+    } catch (...) {
+        return 1024;
+    }
+}
+
+std::uint32_t native_reasoning_default_npredict() {
+    const char* raw = std::getenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING");
+    if (raw == nullptr) return 8192;
+    const std::string text(raw);
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return 8192;
+    const auto last = text.find_last_not_of(" \t\r\n");
+    try {
+        std::size_t used = 0;
+        const long long value = std::stoll(
+            text.substr(first, last - first + 1), &used, 10);
+        if (value <= 0 || value > 2147483647LL) return 8192;
+        return static_cast<std::uint32_t>(value);
+    } catch (...) {
+        return 8192;
+    }
+}
+
 bool native_chat_parse_enabled() {
     const char* raw = std::getenv("CPPWORKER_CHAT_PARSE");
     if (raw == nullptr) return true;
@@ -1567,8 +1603,18 @@ EngineGenerateResult EngineService::validate_generate(
         return result;
     }
 
-    std::uint32_t max_tokens =
-        request.max_tokens.value_or(impl_->config.default_max_tokens);
+    std::uint32_t max_tokens;
+    if (request.max_tokens) {
+        max_tokens = *request.max_tokens;
+    } else if (request.include_reasoning) {
+        max_tokens = native_reasoning_default_npredict();
+    } else {
+        max_tokens = impl_->config.default_max_tokens;
+    }
+    if (request.include_reasoning) {
+        const std::uint32_t minimum = native_reasoning_min_npredict();
+        if (minimum > 0 && max_tokens < minimum) max_tokens = minimum;
+    }
     const std::uint32_t max_predict_cap = native_max_n_predict_cap();
     if (max_tokens > max_predict_cap) max_tokens = max_predict_cap;
     if (max_tokens == 0) {
@@ -1664,8 +1710,18 @@ EngineGenerateResult EngineService::generate_impl(
         return result;
     }
 
-    std::uint32_t max_tokens =
-        request.max_tokens.value_or(impl_->config.default_max_tokens);
+    std::uint32_t max_tokens;
+    if (request.max_tokens) {
+        max_tokens = *request.max_tokens;
+    } else if (request.include_reasoning) {
+        max_tokens = native_reasoning_default_npredict();
+    } else {
+        max_tokens = impl_->config.default_max_tokens;
+    }
+    if (request.include_reasoning) {
+        const std::uint32_t minimum = native_reasoning_min_npredict();
+        if (minimum > 0 && max_tokens < minimum) max_tokens = minimum;
+    }
     const std::uint32_t max_predict_cap = native_max_n_predict_cap();
     if (max_tokens > max_predict_cap) max_tokens = max_predict_cap;
     if (max_tokens == 0) {

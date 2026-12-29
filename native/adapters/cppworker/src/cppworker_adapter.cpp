@@ -9084,7 +9084,9 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_HF_ENDPOINT" ||
             key == "CPPWORKER_CHAT_PARSE" ||
             key == "CPPWORKER_TOOLS_STREAM_CONTENT" ||
-            key == "CPPWORKER_HISTORY_COMPACT";
+            key == "CPPWORKER_HISTORY_COMPACT" ||
+            key == "CPPWORKER_DEFAULT_N_PREDICT_REASONING" ||
+            key == "CPPWORKER_REASONING_MIN_N_PREDICT";
         if (!supported) continue;
         if (!set_process_env_value(key.c_str(), value)) continue;
         if (std::find(applied.begin(), applied.end(), key) == applied.end()) {
@@ -9341,6 +9343,38 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("toolsStreamContent");
+        } else if (key == "defaultNPredictReasoning") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 1 ||
+                value.get<std::int64_t>() > 1000000LL) {
+                validation_errors.push_back(
+                    "defaultNPredictReasoning: expected integer in [1,1000000]");
+                continue;
+            }
+            if (!set_process_env_value(
+                    "CPPWORKER_DEFAULT_N_PREDICT_REASONING",
+                    std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back(
+                    "defaultNPredictReasoning: cannot update environment");
+                continue;
+            }
+            applied.push_back("defaultNPredictReasoning");
+        } else if (key == "reasoningMinNPredict") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 0 ||
+                value.get<std::int64_t>() > 1000000LL) {
+                validation_errors.push_back(
+                    "reasoningMinNPredict: expected integer in [0,1000000]");
+                continue;
+            }
+            if (!set_process_env_value(
+                    "CPPWORKER_REASONING_MIN_N_PREDICT",
+                    std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back(
+                    "reasoningMinNPredict: cannot update environment");
+                continue;
+            }
+            applied.push_back("reasoningMinNPredict");
         } else if (key == "historyCompact") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9750,7 +9784,9 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_HF_ENDPOINT",
                             "CPPWORKER_CHAT_PARSE",
                             "CPPWORKER_TOOLS_STREAM_CONTENT",
-                            "CPPWORKER_HISTORY_COMPACT"}) {
+                            "CPPWORKER_HISTORY_COMPACT",
+                            "CPPWORKER_DEFAULT_N_PREDICT_REASONING",
+                            "CPPWORKER_REASONING_MIN_N_PREDICT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }
@@ -9778,6 +9814,16 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
          }()},
         {"tools_stream_content", native_tools_stream_content_enabled()},
         {"history_compact", history_compact_mode()},
+        {"default_n_predict_reasoning", [] {
+             const char* raw = std::getenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING");
+             if (raw == nullptr) return 8192;
+             try { return std::stoi(raw); } catch (...) { return 8192; }
+         }()},
+        {"reasoning_min_n_predict", [] {
+             const char* raw = std::getenv("CPPWORKER_REASONING_MIN_N_PREDICT");
+             if (raw == nullptr) return 1024;
+             try { return std::stoi(raw); } catch (...) { return 1024; }
+         }()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
         {"max_n_ctx", native_max_n_ctx_cap()},

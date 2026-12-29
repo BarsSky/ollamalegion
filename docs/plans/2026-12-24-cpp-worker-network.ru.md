@@ -1206,6 +1206,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   13.34 donor load/chat 200 ("OK.").
 - 2026-12-29: latest Vulkan после tools streaming проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
+- 2026-12-29: live history compact Qwen3: old 4 KB tool arg body → digest,
+  prompt_eval_count 680 → 215.
 - 2026-12-29: `CPPWORKER_HISTORY_COMPACT`/`historyCompact` (auto→off native,
   on→stable SHA-256 argument digests, anchors preserved); config/update/reload.
 - 2026-12-29: native self-registration env mapping + live fake-balancer POST

@@ -10829,6 +10829,21 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     out["loadedModels"] = loaded_count;
     out["models"] = models;
     out["max_n_ctx"] = native_max_n_ctx_cap();
+    if (generation_scheduler_) {
+        json in_flight = json::object();
+        std::uint32_t queue_depth = 0;
+        for (const auto& activity : generation_scheduler_->activity_snapshot()) {
+            ++queue_depth;
+            const std::string& model = activity.model;
+            if (!model.empty()) {
+                const std::uint32_t current =
+                    in_flight.value(model, std::uint32_t{0});
+                in_flight[model] = current + 1;
+            }
+        }
+        out["in_flight_requests"] = std::move(in_flight);
+        out["queue_depth"] = queue_depth;
+    }
     if (health.loaded && !health.loaded_model.empty()) {
         const EngineLoadOptions loaded = engine_service_->loaded_load_options();
         if (loaded.slot_plan) {

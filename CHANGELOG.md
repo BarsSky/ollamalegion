@@ -1,3 +1,4 @@
+- `/api/info` now exposes scheduler occupancy: per-model `in_flight_requests` and `queue_depth`; route test checks them. This brings the native info surface closer to Go R1101/R303 observability.
 - `/api/info` now exposes loaded `slot_plans` and `max_n_ctx`; route test covers the multi-class plan.
 - Runtime config now exposes `outputBudget` (reasoningDefault/ceiling and env sources) plus per-loaded-model `default_num_predict`/`output_budget_ceiling`; route test covers defaults 8192/16384.
 - Operator-load advice now adds the Go warning for models with MTP layers: MTP is not included in the recommendation and activates only via explicit operatorLoad.mtp; live Qwen4 advice shows mtpLayers=1 plus the warning.

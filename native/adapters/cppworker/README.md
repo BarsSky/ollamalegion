@@ -144,6 +144,11 @@ the native port must eventually preserve:
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
 - Latest parity after slotPlan/host-expert/debug-bundle changes against
   `cppworker:gpu-r1256` (with tools): **PARITY SMOKE PASSED**.
+- Parity stability note: Go `POST /api/models/load` is asynchronous (202), so a
+  stable harness must poll `/api/models` and `/api/ps` until loaded. A clean CPU
+  run (`CPPWORKER_GPU_LAYERS=0`, `CPPWORKER_AUTO_OFFLOAD=false`) with readiness
+  polling PASSED. Earlier intermittent failures coincided with async Go
+  loading/GPU contention and were not native mismatches.
 - P-9 surface matrix: `tests/surface_matrix.py` sends one tools+think fixture
   through Ollama non-stream/stream and OpenAI Chat Completions non-stream/stream
   and checks assistant payloads plus identical tool-call semantics. Latest run:

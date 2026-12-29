@@ -10830,6 +10830,19 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
         }
         if (load_progress.state == "loading") {
             out["loading"] = true;
+            const double age_sec =
+                load_progress.started_at_unix == 0
+                    ? 0.0
+                    : static_cast<double>(std::max<std::time_t>(
+                          0, std::time(nullptr) -
+                                 static_cast<std::time_t>(
+                                     load_progress.started_at_unix)));
+            out["load_claims"] = json::array(
+                {json{{"model", load_progress.name},
+                      {"age_sec", age_sec},
+                      {"requester", "native"},
+                      {"loading_instance", true},
+                      {"model_loaded", health.loaded}}});
             out["reload_pending"] = json{
                 {"model", load_progress.name},
                 {"startedAt", load_progress.started_at_unix == 0

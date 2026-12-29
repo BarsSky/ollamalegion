@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 507): `/api/info` adds `load_claims` during load/reload
+  (R303 shape).
 - 2026-12-29 (round 506): `/api/info` adds load_progress/loading/reload_pending
   load-state diagnostics.
 - 2026-12-29 (round 505): latest 13.34 CPU/Vulkan smokes PASSED; RPC layout

@@ -1,3 +1,4 @@
+- `/api/info` now exposes `load_claims` during a load/reload, with model, age_sec, requester, loading_instance and model_loaded (Go R303 shape).
 - `/api/info` now exposes native `load_progress` plus `loading`/`reload_pending` while a model load/reload is in progress, aligning load-state diagnostics with Go R303/R1218.
 - Latest 13.34 verification after slotPlan metadata/config/info changes: CPU and Vulkan native-only smokes PASSED; RPC layout (D Qwen3 + 13.34 Vulkan donor) load 200/chat 200 (`OK`, eval 1); temp files/donor cleaned.
 - slotPlan surfaces now report `kv_unified:true` in model cards/config loaded_models, `/health` and `/api/info` slot_plans entries.

@@ -120,6 +120,11 @@ the native port must eventually preserve:
 - R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
+- P-9 surface matrix: `tests/surface_matrix.py` sends one tools+think fixture
+  through Ollama non-stream/stream and OpenAI Chat Completions non-stream/stream
+  and checks assistant payloads plus identical tool-call semantics. Latest run:
+  all four returned `echo {"x":1}`; `SURFACE MATRIX PASSED`. Buffered/auto-stream
+  paths remain balancer-owned.
 
 Major parity items (parallel MTP, multi-slot scheduler/classes, HF bundle/advanced flows) remain unimplemented; the current
 Stage 2b+ adapter covers health/identity, the single-model engine with lazy

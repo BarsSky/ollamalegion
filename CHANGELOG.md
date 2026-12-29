@@ -1,3 +1,4 @@
+- P-9 native surface matrix added (`native/adapters/cppworker/tests/surface_matrix.py`): same tools+think fixture through Ollama non-stream/stream and OpenAI Chat Completions non-stream/stream; all four assistant payloads and tool-call semantics (`echo {"x":1}`) matched. Buffered/auto-stream remain balancer-owned.
 - Latest Vulkan build after tools content streaming passed full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Tools streaming content passed native-vs-Go `gpu-r1252` parity (tools+reasoning) and MSVC CUDA/Vulkan CTest 8/8 each.
 - Live history-compaction check with Qwen3: prompt_eval_count dropped 680 → 215 when an old 4 KB tool argument body was replaced by the SHA-256 digest.

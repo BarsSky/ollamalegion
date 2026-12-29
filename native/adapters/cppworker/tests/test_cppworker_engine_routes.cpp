@@ -365,6 +365,13 @@ void test_profile_multi_slot_plan(const std::string& model_path,
               runtime.at("outputBudget").at("ceiling") == 16384 &&
               runtime.at("loaded_models").at(0).at("default_num_predict") > 0,
           "runtime config must expose outputBudget and per-model budget");
+    response = call(router, http::verb::get, "/api/info");
+    expect_status(response, http::status::ok, "info after multi-class slotPlan");
+    const json info = parse_json(response, "info after multi-class slotPlan");
+    check(info.contains("slot_plans") &&
+              info.at("slot_plans").at("tiny").at("classes").size() == 2 &&
+              info.contains("max_n_ctx"),
+          "info must expose slotPlans and max_n_ctx");
     response = call(router, http::verb::get, "/health");
     expect_status(response, http::status::ok, "health after multi-class slotPlan");
     const json health =

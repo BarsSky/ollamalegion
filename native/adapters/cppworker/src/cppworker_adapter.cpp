@@ -10828,6 +10828,23 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     }
     out["loadedModels"] = loaded_count;
     out["models"] = models;
+    out["max_n_ctx"] = native_max_n_ctx_cap();
+    if (health.loaded && !health.loaded_model.empty()) {
+        const EngineLoadOptions loaded = engine_service_->loaded_load_options();
+        if (loaded.slot_plan) {
+            const EngineSlotPlan& plan = *loaded.slot_plan;
+            json classes = json::array();
+            for (const auto& cls : plan.classes) {
+                classes.push_back(json{{"name", cls.name},
+                                       {"count", cls.count},
+                                       {"ctx", cls.ctx}});
+            }
+            out["slot_plans"] = json{{health.loaded_model,
+                                      json{{"total_ctx", plan.total_ctx},
+                                           {"reserve", plan.reserve},
+                                           {"classes", classes}}}};
+        }
+    }
     out["rpc"] = json{
         {"enabled", config_.engine.rpc_enabled},
         {"servers", config_.engine.rpc_servers},

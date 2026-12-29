@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 501): `/api/info` exposes `slot_plans` and `max_n_ctx`;
+  route test PASSED.
 - 2026-12-29 (round 500): runtime config `outputBudget` and per-model
   default_num_predict/output_budget_ceiling added; route test PASSED.
 - 2026-12-29 (round 499): operator-load advice reports the MTP explicit-gate

@@ -69,7 +69,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   model loaded through the balancer and `/api/chat` returned 200 (`OK`, eval 1).
   Extended dry-run through the same isolated balancer: `/api/chat` non-stream
   and stream, `/v1/chat/completions` stream with `[DONE]`, and `/api/chat` with
-  tools all returned 200. Container, temp state and worker were removed.
+  tools all returned 200. A later run with `think=true` streaming and tool
+  calling returned 200 with tool_calls present. Container, temp state and worker
+  were removed.
   Production stack was not switched; multi-slot/parallel MTP remain blockers
   for final canary.
 

@@ -224,6 +224,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 
 - 2026-12-29 (round 478): structured chat parser enabled for no-tool chat turns
   as well; native fallback remains behind chatParseEnabled. Parity vs gpu-r1256 PASSED.
+- 2026-12-29 (round 479): canary dry-run with think=true streaming and tool calls
+  via temporary r1256 balancer: all 200, tools present; cleanup done.
 - 2026-12-29 (round 477): extended canary surfaces via temporary balancer:
   non-stream/stream chat, OpenAI stream `[DONE]`, tools chat — all 200; cleanup done.
 - 2026-12-29 (round 475): isolated canary dry-run on temporary `balancer:r1256`

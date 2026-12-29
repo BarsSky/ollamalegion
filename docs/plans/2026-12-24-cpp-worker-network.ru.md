@@ -222,6 +222,7 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 481): native prompt-prefill cancellation check between chunks (R1256-adjacent); tests PASSED.
 - 2026-12-29 (round 480): flat auto GPU-layer planner for explicit `gpuLayers:-2`
   (RPC disabled), with free-VRAM/KV/headroom estimate; live Vulkan Qwen3
   applied `gpuLayers=-1`. Full memfit remains open.

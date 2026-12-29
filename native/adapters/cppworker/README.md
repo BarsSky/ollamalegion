@@ -64,6 +64,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   gate, env-file reload; 79 method/path routes) are implemented.
 - R1256 batched-prefill chunk cap is not applicable yet: native still has no
   batched/multi-slot scheduler; it must be carried into that scheduler when added.
+  Native cooperative cancellation is now checked between prompt-prefill chunks,
+  so force-cancel does not wait for the complete prompt decode.
 - Isolated canary dry-run: separate `balancer:r1256` on alternate ports (config
   from stack, temp state) + native worker registered as `native-canary`; native
   model loaded through the balancer and `/api/chat` returned 200 (`OK`, eval 1).

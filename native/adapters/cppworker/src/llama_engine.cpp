@@ -416,7 +416,8 @@ bool decode_prompt(llama_context* context,
                    std::uint32_t n_batch,
                    std::string& error,
                    bool all_outputs = false,
-                   std::uint32_t start_position = 0) {
+                   std::uint32_t start_position = 0,
+                   const std::function<bool()>* should_cancel = nullptr) {
     if (n_batch == 0) {
         error = "context batch size is zero";
         return false;
@@ -425,6 +426,10 @@ bool decode_prompt(llama_context* context,
     std::size_t offset = 0;
     std::uint32_t position = start_position;
     while (offset < tokens.size()) {
+        if (should_cancel != nullptr && *should_cancel && (*should_cancel)()) {
+            error = "generation cancelled";
+            return false;
+        }
         const std::size_t chunk = std::min<std::size_t>(
             static_cast<std::size_t>(n_batch), tokens.size() - offset);
         BatchPtr batch = make_batch(context);
@@ -1624,8 +1629,15 @@ LlamaGenerationResult LlamaEngine::generate(
         result.prompt_tokens.end());
     std::string decode_error;
     if (!decode_prompt(context_, prompt_suffix, metadata_.n_batch,
-                       decode_error, false, static_cast<std::uint32_t>(common))) {
+                       decode_error, false, static_cast<std::uint32_t>(common),
+                       &options.should_cancel)) {
         cached_tokens_.clear();
+        if (decode_error == "generation cancelled" && options.should_cancel &&
+            options.should_cancel()) {
+            result.ok = true;
+            result.stop_reason = LlamaStopReason::cancelled;
+            return result;
+        }
         result.error = decode_error;
         return result;
     }

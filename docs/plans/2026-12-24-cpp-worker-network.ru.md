@@ -1206,6 +1206,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   13.34 donor load/chat 200 ("OK.").
 - 2026-12-29: latest Vulkan после tools streaming проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
+- 2026-12-29: 13.34 unreachable (ping/SSH timeout) during latest verification;
+  balancer also logs RPC donor 192.168.13.34:50052 unavailable. Mandatory
+  13.34 latest smoke/RPC rerun deferred until node returns.
 - 2026-12-29: `REASONING_FALLBACK_WITHOUT_THINKING`/`reasoningFallbackWithoutThinking`
   (default on) — non-stream reasoning-only retry; streaming fallback open.
 - 2026-12-29: live Qwen3 streaming tool-loop: 3 tool-call turns, 4th returns

@@ -28,6 +28,26 @@ namespace ol::adapters::cppworker {
 
 namespace {
 
+bool engine_reasoning_capable(const std::string& architecture,
+                              const std::string& model) {
+    std::string text = architecture + " " + model;
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    static const char* const fragments[] = {
+        "qwen3.5", "qwen3.6", "qwen35", "qwen3.8", "qwen38", "qwen4",
+        "qwen3moe", "qwen3-thinking", "qwen3_thinking", "deepseek-r1",
+        "deepseek_r1", "deepseekr1", "kimi-k2", "kimi_k2", "gemma4",
+        "gemma-4", "seed-oss", "seedoss", "apriel", "smallthinker",
+        "step3.5", "step-3.5", "-thinking", ":thinking", "_thinking",
+        "/thinking", ".thinking", "-reasoning", ":reasoning", "-r1",
+        "_r1", "-instruct-r1"};
+    for (const char* fragment : fragments) {
+        if (text.find(fragment) != std::string::npos) return true;
+    }
+    return false;
+}
+
 std::uint32_t native_reasoning_min_npredict() {
     const char* raw = std::getenv("CPPWORKER_REASONING_MIN_N_PREDICT");
     if (raw == nullptr) return 1024;
@@ -1603,15 +1623,23 @@ EngineGenerateResult EngineService::validate_generate(
         return result;
     }
 
+    bool reasoning_model = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        const std::string model_name =
+            request.model.empty() ? impl_->config.default_model : request.model;
+        reasoning_model = engine_reasoning_capable(
+            impl_->loaded_metadata.architecture, model_name);
+    }
     std::uint32_t max_tokens;
     if (request.max_tokens) {
         max_tokens = *request.max_tokens;
-    } else if (request.include_reasoning) {
+    } else if (reasoning_model) {
         max_tokens = native_reasoning_default_npredict();
     } else {
         max_tokens = impl_->config.default_max_tokens;
     }
-    if (request.include_reasoning) {
+    if (reasoning_model && request.include_reasoning) {
         const std::uint32_t minimum = native_reasoning_min_npredict();
         if (minimum > 0 && max_tokens < minimum) max_tokens = minimum;
     }
@@ -1710,15 +1738,23 @@ EngineGenerateResult EngineService::generate_impl(
         return result;
     }
 
+    bool reasoning_model = false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->state_mutex);
+        const std::string model_name =
+            request.model.empty() ? impl_->config.default_model : request.model;
+        reasoning_model = engine_reasoning_capable(
+            impl_->loaded_metadata.architecture, model_name);
+    }
     std::uint32_t max_tokens;
     if (request.max_tokens) {
         max_tokens = *request.max_tokens;
-    } else if (request.include_reasoning) {
+    } else if (reasoning_model) {
         max_tokens = native_reasoning_default_npredict();
     } else {
         max_tokens = impl_->config.default_max_tokens;
     }
-    if (request.include_reasoning) {
+    if (reasoning_model && request.include_reasoning) {
         const std::uint32_t minimum = native_reasoning_min_npredict();
         if (minimum > 0 && max_tokens < minimum) max_tokens = minimum;
     }

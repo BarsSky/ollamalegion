@@ -1249,10 +1249,12 @@ Service semantics:
   subset; `config/reload` reloads supported `CPPWORKER_*` gates from an explicit
   `--env-file`/`CPPWORKER_ENV_FILE`. `chatParseEnabled`/`CPPWORKER_CHAT_PARSE=0`
   disables the structured llama.cpp chat parse for tool turns and uses the
-  native text/reasoning/fallback-tool parser. Reasoning requests use
-  `CPPWORKER_DEFAULT_N_PREDICT_REASONING` (default 8192) when no output budget
-  is supplied and raise explicit budgets below `CPPWORKER_REASONING_MIN_N_PREDICT`
-  (default 1024; 0 disables), capped by `maxNPredict`. Streaming tool turns
+  native text/reasoning/fallback-tool parser. Reasoning-capable models
+  (architecture/model-name detection) use `CPPWORKER_DEFAULT_N_PREDICT_REASONING`
+  (default 8192) when no output budget is supplied and raise explicit budgets
+  below `CPPWORKER_REASONING_MIN_N_PREDICT` (default 1024; 0 disables), capped
+  by `maxNPredict`. Non-reasoning models keep their plain output budget even
+  when `think` is accepted. Streaming tool turns
   use the Go-compatible consecutive tool-call guard (`CPPWORKER_TOOL_LOOP_LIMIT`,
   default 3; 0 disables) and return the guard text instead of a repeated call.
   Full Go config-file/defaults persistence and reload are not implemented.

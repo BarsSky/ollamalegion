@@ -4,10 +4,12 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -179,6 +181,17 @@ struct RpcServerChild::Impl {
     std::string error;
     std::string started_at;
     std::uint64_t pid = 0;
+    std::vector<std::string> devices;
+    int restarts = 0;
+    bool restarting = false;
+    int restart_in_ms = 0;
+    std::string last_exit;
+    std::string last_exit_at;
+    std::thread monitor_thread;
+    std::condition_variable cv;
+    bool monitor_stop = false;
+    bool monitor_started = false;
+    std::deque<std::chrono::steady_clock::time_point> restart_times;
 #if defined(_WIN32)
     HANDLE process = nullptr;
 #else
@@ -358,10 +371,31 @@ void RpcServerChild::start() {
 #endif
     impl_->state = "starting";
     impl_->started_at = utc_now_text();
+    impl_->devices = impl_->config.devices;
+    impl_->error.clear();
+    if (!impl_->monitor_started) {
+        impl_->monitor_stop = false;
+        impl_->monitor_started = true;
+        impl_->monitor_thread =
+            std::thread([this]() { monitor_loop(); });
+    }
 }
 
 void RpcServerChild::stop() noexcept {
+    std::thread monitor;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->monitor_stop = true;
+        impl_->cv.notify_all();
+        if (impl_->monitor_thread.joinable()) {
+            monitor = std::move(impl_->monitor_thread);
+        }
+    }
+    if (monitor.joinable()) monitor.join();
     std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->monitor_started = false;
+    impl_->restarting = false;
+    impl_->restart_in_ms = 0;
     if (!impl_->process_alive()) {
 #if defined(_WIN32)
         if (impl_->process != nullptr) {
@@ -403,6 +437,82 @@ void RpcServerChild::stop() noexcept {
     impl_->state = "disabled";
 }
 
+void RpcServerChild::monitor_loop() {
+    std::unique_lock<std::mutex> lock(impl_->mutex);
+    while (!impl_->monitor_stop) {
+        impl_->cv.wait_for(lock, std::chrono::milliseconds(250),
+                           [&]() { return impl_->monitor_stop; });
+        if (impl_->monitor_stop) break;
+        if (!impl_->config.enabled) break;
+        if (impl_->process_alive()) {
+            impl_->restarting = false;
+            impl_->restart_in_ms = 0;
+            continue;
+        }
+        if (impl_->restarting) continue;
+        std::string exit_text = "rpc-server process exited";
+#if defined(_WIN32)
+        if (impl_->process != nullptr) {
+            DWORD exit_code = 0;
+            if (GetExitCodeProcess(impl_->process, &exit_code) &&
+                exit_code != STILL_ACTIVE) {
+                exit_text = "rpc-server exited with code " +
+                            std::to_string(static_cast<unsigned long>(exit_code));
+            }
+            CloseHandle(impl_->process);
+            impl_->process = nullptr;
+        }
+#endif
+        impl_->pid = 0;
+        impl_->last_exit = exit_text;
+        impl_->last_exit_at = utc_now_text();
+        impl_->state = "exited";
+        impl_->error = exit_text;
+        if (!impl_->config.restart) {
+            while (!impl_->monitor_stop && impl_->config.enabled &&
+                   !impl_->process_alive()) {
+                impl_->cv.wait_for(lock, std::chrono::milliseconds(250));
+            }
+            continue;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        while (!impl_->restart_times.empty() &&
+               now - impl_->restart_times.front() > std::chrono::hours(1)) {
+            impl_->restart_times.pop_front();
+        }
+        if (impl_->restart_times.size() >= 5) {
+            impl_->state = "failed";
+            impl_->error = "restart budget exhausted";
+            while (!impl_->monitor_stop && impl_->config.enabled &&
+                   !impl_->process_alive()) {
+                impl_->cv.wait_for(lock, std::chrono::milliseconds(250));
+            }
+            continue;
+        }
+        int delay_ms = 500;
+        for (std::size_t i = 0; i < impl_->restart_times.size() && delay_ms < 30000; ++i) {
+            delay_ms *= 2;
+        }
+        if (delay_ms > 30000) delay_ms = 30000;
+        impl_->restarting = true;
+        impl_->restart_in_ms = delay_ms;
+        impl_->state = "restarting";
+        const bool interrupted = impl_->cv.wait_for(
+            lock, std::chrono::milliseconds(delay_ms),
+            [&]() { return impl_->monitor_stop || !impl_->config.enabled; });
+        impl_->restarting = false;
+        impl_->restart_in_ms = 0;
+        if (interrupted || impl_->monitor_stop || !impl_->config.enabled) break;
+        impl_->restart_times.push_back(std::chrono::steady_clock::now());
+        ++impl_->restarts;
+        impl_->state = "starting";
+        impl_->error.clear();
+        lock.unlock();
+        start();
+        lock.lock();
+    }
+}
+
 void RpcServerChild::reconfigure(bool enabled, std::uint16_t port) {
     {
         std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -431,6 +541,13 @@ RpcServerStatus RpcServerChild::status() const {
     value.started_at = impl_->started_at;
     value.error = impl_->error;
     value.state = impl_->state;
+    value.devices = impl_->config.devices;
+    value.restarts = impl_->restarts;
+    value.restarting = impl_->restarting;
+    value.restart_in_ms = impl_->restart_in_ms;
+    value.restart_enabled = impl_->config.restart;
+    value.last_exit = impl_->last_exit;
+    value.last_exit_at = impl_->last_exit_at;
     if (!impl_->config.enabled) {
         value.state = "disabled";
         value.running = false;
@@ -449,8 +566,12 @@ RpcServerStatus RpcServerChild::status() const {
         }
     } else {
         value.running = false;
-        if (impl_->state == "failed") {
+        if (impl_->restarting) {
+            value.state = "restarting";
+        } else if (impl_->state == "failed") {
             value.state = "failed";
+        } else if (impl_->state == "restarting") {
+            value.state = "restarting";
         } else {
             value.state = "exited";
         }

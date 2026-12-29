@@ -49,6 +49,7 @@ struct CppWorkerEngineConfig {
     std::string rpc_server_bind = "0.0.0.0";
     std::uint16_t rpc_server_port = 50052;
     std::vector<std::string> rpc_server_devices;
+    bool rpc_server_restart = true;
 
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round effective values; /api/show reports the actual ones.

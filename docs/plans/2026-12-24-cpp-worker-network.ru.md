@@ -222,6 +222,9 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 469): RPC child restart monitor with exponential backoff and
+  5/hour budget; status adds devices/restarts/lastExit. Live invalid child:
+  `restarts=5`, `state=failed`, `lastExit` code, budget exhausted.
 - 2026-12-29 (round 468): RPC child runtime `rpcServerEnabled`/`rpcServerPort`
   via `config/update` + `RpcServerChild::reconfigure`; live enable/disable child
   transitions PASSED (running/listening → stopped, 0 processes).

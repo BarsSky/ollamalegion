@@ -14,6 +14,7 @@ struct RpcServerChildConfig {
     std::string bind = "0.0.0.0";
     std::uint16_t port = 50052;
     std::vector<std::string> devices;
+    bool restart = true;
 };
 
 struct RpcServerStatus {
@@ -29,6 +30,13 @@ struct RpcServerStatus {
     std::string error;
     std::string log_path;
     std::string started_at;
+    std::vector<std::string> devices;
+    int restarts = 0;
+    bool restarting = false;
+    int restart_in_ms = 0;
+    bool restart_enabled = true;
+    std::string last_exit;
+    std::string last_exit_at;
 };
 
 struct RpcServerLogSnapshot {
@@ -56,6 +64,7 @@ public:
     RpcServerLogSnapshot log_snapshot(std::size_t max_lines = 2000) const;
 
 private:
+    void monitor_loop();
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

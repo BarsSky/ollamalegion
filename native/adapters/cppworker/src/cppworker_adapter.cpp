@@ -4706,6 +4706,7 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
         rpc_config.bind = config_.engine.rpc_server_bind;
         rpc_config.port = config_.engine.rpc_server_port;
         rpc_config.devices = config_.engine.rpc_server_devices;
+        rpc_config.restart = config_.engine.rpc_server_restart;
         rpc_server_ = std::make_unique<RpcServerChild>(std::move(rpc_config));
     }
     hf_downloads_ = std::make_unique<HfDownloadManager>(
@@ -7476,6 +7477,13 @@ nlohmann::json CppWorkerAdapter::rpc_server_status_json() const {
     if (!status.started_at.empty()) out["startedAt"] = status.started_at;
     if (!status.error.empty()) out["lastError"] = status.error;
     if (!status.log_path.empty()) out["logPath"] = status.log_path;
+    if (!status.devices.empty()) out["devices"] = status.devices;
+    if (status.restarts > 0) out["restarts"] = status.restarts;
+    if (status.restarting) out["restarting"] = true;
+    if (status.restart_in_ms > 0) out["restartInMs"] = status.restart_in_ms;
+    if (!status.restart_enabled) out["restartEnabled"] = false;
+    if (!status.last_exit.empty()) out["lastExit"] = status.last_exit;
+    if (!status.last_exit_at.empty()) out["lastExitAt"] = status.last_exit_at;
     return out;
 }
 

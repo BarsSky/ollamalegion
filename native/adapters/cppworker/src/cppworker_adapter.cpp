@@ -10300,13 +10300,20 @@ Response CppWorkerAdapter::handle_operator_load_advice(
         {"estimatedFit", advice.local_fit},
     };
     if (caps.expert_count > 0) out["expertCount"] = caps.expert_count;
-    if (caps.nextn_predict_layers > 0) {
-        out["mtpLayers"] = caps.nextn_predict_layers;
-    }
     if (!caps.architecture.empty()) out["archType"] = caps.architecture;
     if (!advice.reason.empty()) out["reason"] = advice.reason;
     if (!advice.fit_reason.empty()) out["fitReason"] = advice.fit_reason;
     if (!advice.warnings.empty()) out["warnings"] = advice.warnings;
+    if (caps.nextn_predict_layers > 0) {
+        out["mtpLayers"] = caps.nextn_predict_layers;
+        json warnings = out.contains("warnings") && out.at("warnings").is_array()
+                            ? out.at("warnings")
+                            : json::array();
+        warnings.push_back(
+            "model has an MTP layer; MTP is not included in this recommendation "
+            "and activates only with explicit operatorLoad.mtp");
+        out["warnings"] = std::move(warnings);
+    }
     if (!advice.budget.empty()) {
         json budget_json = json::object();
         for (const auto& [key, value] : advice.budget) {

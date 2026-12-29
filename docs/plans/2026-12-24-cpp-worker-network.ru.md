@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 499): operator-load advice reports the MTP explicit-gate
+  warning; live Qwen4 advice shows mtpLayers=1 + warning.
 - 2026-12-29 (round 498): RPC child status `notes` hints added.
 - 2026-12-29 (round 497): final isolated canary dry-run with multi-class slotPlan
   profile: tools+think chat, Ollama stream, OpenAI stream all 200; /health 2

@@ -1203,6 +1203,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: config/update `hfEndpoint` + adapter-тест — passed.
 - 2026-12-29: config/update RPC gate поля rpcRequireVersion/rpcExpectBuild/
   rpcNodeHttpPort + adapter-тест — passed.
+- 2026-12-29: latest Vulkan после route-count теста снова проверен на 13.34:
+  `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после route_count/79-assert CUDA/Vulkan пересобраны, CTest 8/8.
 - 2026-12-29: `Router::route_count()` + adapter assert 79 маршрутов — passed.
 - 2026-12-29: исправлен счётчик маршрутов: фактически 79 (README/архитектура/план).

@@ -321,6 +321,7 @@
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_REQUIRE_VERSION`, `CPPWORKER_RPC_EXPECT_BUILD` and `CPPWORKER_RPC_NODE_HTTP_PORT`; flags env_effective exposes them.
 - `config/reload` env-file reload now also applies `CPPWORKER_RPC_ENABLE` and `CPPWORKER_RPC_SERVERS` to future loads.
 - `config/update` now accepts `rpcEnabled`/`rpcServers`; the change updates future RPC model loads without touching a loaded model; capacity/plan reflects the new config.
+- Latest Vulkan build after the route-count test/accessor re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `Router::route_count()`/79-route assertion passed CTest 8/8 each.
 - Added `Router::route_count()` and a cppworker adapter assertion that keeps the documented 79 method/path routes locked.
 - Corrected documented native route count from 80 to the actual 79 registrations (config update+reload included).

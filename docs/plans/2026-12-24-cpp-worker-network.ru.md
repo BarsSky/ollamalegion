@@ -1200,6 +1200,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после reasoningBudget config update CUDA/Vulkan пересобраны, CTest 8/8.
 - 2026-12-29: после lazy shadow fix CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: latest Vulkan после lazy validation проверен на 13.34:
+  `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после lazy operatorLoad validation CUDA/Vulkan пересобраны, CTest 8/8.
 - 2026-12-29: lazy generation load валидирует profile operatorLoad (capability gates).
 - 2026-12-29: README уточняет lazy generation shadow для profile operatorLoad.

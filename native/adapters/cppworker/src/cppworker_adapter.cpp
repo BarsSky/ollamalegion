@@ -64,6 +64,35 @@ namespace {
 
 using json = nlohmann::json;
 using ol::worker_runtime::AsyncResponse;
+
+std::vector<std::string> native_local_rpc_devices() {
+    std::vector<std::string> result;
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    ggml_backend_load_all();
+    const std::size_t count = ggml_backend_dev_count();
+    for (std::size_t i = 0; i < count; ++i) {
+        ggml_backend_dev_t device = ggml_backend_dev_get(i);
+        if (device == nullptr) continue;
+        const auto type = ggml_backend_dev_type(device);
+        if (type != GGML_BACKEND_DEVICE_TYPE_GPU &&
+            type != GGML_BACKEND_DEVICE_TYPE_IGPU) {
+            continue;
+        }
+        const char* name = ggml_backend_dev_name(device);
+        if (name != nullptr && name[0] != '\0') {
+            const std::string value(name);
+            if (std::find(result.begin(), result.end(), value) == result.end()) {
+                result.push_back(value);
+            }
+        }
+    }
+    if (!result.empty() &&
+        std::find(result.begin(), result.end(), "CPU") == result.end()) {
+        result.push_back("CPU");
+    }
+#endif
+    return result;
+}
 using ol::worker_runtime::DispatchResult;
 using ol::worker_runtime::Request;
 using ol::worker_runtime::Response;
@@ -4742,6 +4771,10 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
         rpc_config.bind = config_.engine.rpc_server_bind;
         rpc_config.port = config_.engine.rpc_server_port;
         rpc_config.devices = config_.engine.rpc_server_devices;
+        if (rpc_config.devices.empty() &&
+            config_.engine.rpc_server_include_cpu) {
+            rpc_config.devices = native_local_rpc_devices();
+        }
         rpc_config.restart = config_.engine.rpc_server_restart;
         rpc_config.external_addr = config_.engine.rpc_server_external_addr;
         rpc_config.debug = config_.engine.rpc_server_debug;

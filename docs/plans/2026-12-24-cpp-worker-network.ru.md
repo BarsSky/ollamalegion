@@ -222,6 +222,7 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 474): RPC child include-CPU discovery (R901) via local GPU names + CPU; live Vulkan child `devices=Vulkan0,CPU`.
 - 2026-12-29 (round 472): RPC child debug env (`GGML_RPC_DEBUG=1`), status `debug`; live child debug status PASSED.
 - 2026-12-29 (round 471): external RPC donor mode (`--rpc-external-addr`/`CPPWORKER_RPC_EXTERNAL_ADDR`); status probes external address, no child spawned. Live up/down status PASSED.
 - 2026-12-29 (round 469): RPC child restart monitor with exponential backoff and

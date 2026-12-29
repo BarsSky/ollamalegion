@@ -54,8 +54,10 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   `--rpc-external-addr` / `CPPWORKER_RPC_EXTERNAL_ADDR` (no child; status probes
   the external address and marks `external=true`/`addr`), and
   `--rpc-server-debug` / `CPPWORKER_RPC_SERVER_DEBUG` (sets `GGML_RPC_DEBUG=1`
-  in the child environment and exposes `debug=true`). Include-CPU device mode
-  and advanced restart telemetry remain open.
+  in the child environment and exposes `debug=true`), and include-CPU device
+  discovery (`CPPWORKER_RPC_SERVER_INCLUDE_CPU`, default on; local GPU names plus
+  `CPU` are passed to `-d` when explicit devices are absent). Advanced restart
+  telemetry remains open.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
   `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
@@ -64,8 +66,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   batched/multi-slot scheduler; it must be carried into that scheduler when added.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
-parallel MTP/per-seq rollback, remaining RPC child include-CPU/advanced
-telemetry, full memfit, P-9 buffered/auto-stream and full
+parallel MTP/per-seq rollback, remaining RPC child advanced telemetry,
+full memfit, P-9 buffered/auto-stream and full
 R1124/R1126 parser parity, and the final canary.
 
 ## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)

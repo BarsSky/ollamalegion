@@ -51,6 +51,9 @@ struct CppWorkerEngineConfig {
     std::vector<std::string> rpc_server_devices;
     bool rpc_server_restart = true;
     bool rpc_server_debug = false;
+    // R901 parity: when no explicit devices are configured, advertise local
+    // GPU devices plus CPU to the local RPC child. Default on.
+    bool rpc_server_include_cpu = true;
     // Optional externally managed donor address (host:port). When set the
     // worker does not spawn a child; status probes this address and marks
     // itself external.

@@ -71,7 +71,7 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   switched; multi-slot/parallel MTP remain blockers for final canary.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
-parallel MTP/per-seq rollback, remaining RPC child advanced telemetry,
+parallel MTP/per-seq rollback,
 full memfit, P-9 buffered/auto-stream and full
 R1124/R1126 parser parity, and the final canary.
 

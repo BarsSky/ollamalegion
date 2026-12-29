@@ -7558,6 +7558,12 @@ nlohmann::json CppWorkerAdapter::rpc_server_status_json() const {
     if (status.debug) out["debug"] = true;
     if (status.external) out["external"] = true;
     if (!status.addr.empty()) out["addr"] = status.addr;
+    if (status.last_exit_pid != 0) out["lastExitPid"] = status.last_exit_pid;
+    if (status.uptime_sec != 0) out["uptimeSec"] = status.uptime_sec;
+    const RpcServerLogSnapshot log = rpc_server_->log_snapshot(5);
+    out["logLines"] = log.total_lines;
+    out["logDropped"] = log.dropped_lines;
+    if (!log.lines.empty()) out["logTail"] = log.lines;
     return out;
 }
 

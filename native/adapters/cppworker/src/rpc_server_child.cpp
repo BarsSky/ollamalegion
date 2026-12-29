@@ -199,6 +199,7 @@ struct RpcServerChild::Impl {
     std::string state = "disabled";
     std::string error;
     std::string started_at;
+    std::uint64_t started_at_unix = 0;
     std::uint64_t pid = 0;
     std::vector<std::string> devices;
     int restarts = 0;
@@ -206,6 +207,7 @@ struct RpcServerChild::Impl {
     int restart_in_ms = 0;
     std::string last_exit;
     std::string last_exit_at;
+    std::uint64_t last_exit_pid = 0;
     std::thread monitor_thread;
     std::condition_variable cv;
     bool monitor_stop = false;
@@ -415,6 +417,7 @@ void RpcServerChild::start() {
 #endif
     impl_->state = "starting";
     impl_->started_at = utc_now_text();
+    impl_->started_at_unix = static_cast<std::uint64_t>(std::time(nullptr));
     impl_->devices = impl_->config.devices;
     impl_->error.clear();
     if (!impl_->monitor_started) {
@@ -507,6 +510,7 @@ void RpcServerChild::monitor_loop() {
             impl_->process = nullptr;
         }
 #endif
+        impl_->last_exit_pid = impl_->pid;
         impl_->pid = 0;
         impl_->last_exit = exit_text;
         impl_->last_exit_at = utc_now_text();
@@ -595,6 +599,14 @@ RpcServerStatus RpcServerChild::status() const {
     value.debug = impl_->config.debug;
     value.last_exit = impl_->last_exit;
     value.last_exit_at = impl_->last_exit_at;
+    value.last_exit_pid = impl_->last_exit_pid;
+    if (impl_->started_at_unix != 0) {
+        const std::uint64_t now =
+            static_cast<std::uint64_t>(std::time(nullptr));
+        if (now >= impl_->started_at_unix) {
+            value.uptime_sec = now - impl_->started_at_unix;
+        }
+    }
     if (!impl_->config.external_addr.empty()) {
         value.configured = true;
         std::string host;

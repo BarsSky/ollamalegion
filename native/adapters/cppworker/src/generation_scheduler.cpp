@@ -120,15 +120,26 @@ void StreamSink::finish() noexcept {
 GenerationScheduler::GenerationScheduler(std::uint32_t queue_limit,
                                          GenerateFunction generate,
                                          StreamFunction stream,
-                                         std::uint32_t queue_timeout_ms)
+                                         std::uint32_t queue_timeout_ms,
+                                         std::size_t max_active_slots)
     : generate_(std::move(generate)),
       stream_(std::move(stream)),
+      max_active_slots_(std::max<std::size_t>(1, max_active_slots)),
       queue_timeout_ms_(queue_timeout_ms) {
-    max_outstanding_ = static_cast<std::size_t>(queue_limit) + 1u;
+    max_outstanding_ =
+        static_cast<std::size_t>(queue_limit) + max_active_slots_;
     if (max_outstanding_ == 0) {
         max_outstanding_ = std::numeric_limits<std::size_t>::max();
     }
-    worker_ = std::thread([this] { run(); });
+    active_cancel_.resize(max_active_slots_);
+    active_model_.resize(max_active_slots_);
+    active_request_id_.resize(max_active_slots_);
+    active_user_id_.resize(max_active_slots_);
+    active_started_at_.resize(max_active_slots_);
+    workers_.reserve(max_active_slots_);
+    for (std::size_t slot = 0; slot < max_active_slots_; ++slot) {
+        workers_.emplace_back([this, slot] { run(slot); });
+    }
     if (queue_timeout_ms_ > 0) {
         timeout_worker_ = std::thread([this] { run_timeouts(); });
     }
@@ -316,15 +327,21 @@ std::vector<GenerationScheduler::Activity>
 GenerationScheduler::activity_snapshot() {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<Activity> result;
-    result.reserve((active_cancel_ ? 1u : 0u) + queue_.size());
+    std::size_t active_count = 0;
+    for (const auto& active : active_cancel_) {
+        if (active) ++active_count;
+    }
+    result.reserve(active_count + queue_.size());
     const auto now = std::chrono::steady_clock::now();
-    if (active_cancel_) {
+    for (std::size_t slot = 0; slot < active_cancel_.size(); ++slot) {
+        if (!active_cancel_[slot]) continue;
         const double age =
-            active_started_at_ == std::chrono::steady_clock::time_point{}
+            active_started_at_[slot] == std::chrono::steady_clock::time_point{}
                 ? 0.0
-                : std::chrono::duration<double>(now - active_started_at_).count();
-        result.push_back(Activity{active_request_id_, active_user_id_,
-                                  active_model_, true, age});
+                : std::chrono::duration<double>(now - active_started_at_[slot]).count();
+        result.push_back(Activity{active_request_id_[slot],
+                                  active_user_id_[slot], active_model_[slot],
+                                  true, age});
     }
     for (const auto& job : queue_) {
         const double age =
@@ -345,9 +362,11 @@ std::size_t GenerationScheduler::cancel_by_id(
     std::lock_guard<std::mutex> lock(mutex_);
     if (request_id.empty()) return 0;
     std::size_t matched = 0;
-    if (active_cancel_ && active_request_id_ == request_id) {
-        active_cancel_->store(true, std::memory_order_relaxed);
-        ++matched;
+    for (std::size_t slot = 0; slot < active_cancel_.size(); ++slot) {
+        if (active_cancel_[slot] && active_request_id_[slot] == request_id) {
+            active_cancel_[slot]->store(true, std::memory_order_relaxed);
+            ++matched;
+        }
     }
     for (auto& job : queue_) {
         if (job.request.request_id != request_id ||
@@ -364,13 +383,14 @@ std::size_t GenerationScheduler::cancel_by_user(
     const std::string& user_id, const std::string& model) {
     std::lock_guard<std::mutex> lock(mutex_);
     std::size_t matched = 0;
-    if (active_cancel_) {
+    for (std::size_t slot = 0; slot < active_cancel_.size(); ++slot) {
+        if (!active_cancel_[slot]) continue;
         const bool user_matches =
-            user_id.empty() || active_user_id_ == user_id;
+            user_id.empty() || active_user_id_[slot] == user_id;
         const bool model_matches =
-            model.empty() || active_model_ == model;
+            model.empty() || active_model_[slot] == model;
         if (user_matches && model_matches) {
-            active_cancel_->store(true, std::memory_order_relaxed);
+            active_cancel_[slot]->store(true, std::memory_order_relaxed);
             ++matched;
         }
     }
@@ -404,7 +424,7 @@ void GenerationScheduler::release_reservation(
     }
 }
 
-void GenerationScheduler::run() {
+void GenerationScheduler::run(std::size_t slot_id) {
     for (;;) {
         Job job;
         {
@@ -423,13 +443,14 @@ void GenerationScheduler::run() {
             active_cancel = std::make_shared<std::atomic<bool>>(false);
         }
         job.request.cancelled = active_cancel;
+        job.request.slot_id = static_cast<std::uint32_t>(slot_id);
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            active_cancel_ = active_cancel;
-            active_model_ = job.request.model;
-            active_request_id_ = job.request.request_id;
-            active_user_id_ = job.request.user_id;
-            active_started_at_ = std::chrono::steady_clock::now();
+            active_cancel_[slot_id] = active_cancel;
+            active_model_[slot_id] = job.request.model;
+            active_request_id_[slot_id] = job.request.request_id;
+            active_user_id_[slot_id] = job.request.user_id;
+            active_started_at_[slot_id] = std::chrono::steady_clock::now();
         }
 
 #if defined(OL_CPPWORKER_TEST_HOOKS)
@@ -459,12 +480,12 @@ void GenerationScheduler::run() {
             sink.finish();
             {
                 std::lock_guard<std::mutex> lock(mutex_);
-                if (active_cancel_ == active_cancel) {
-                    active_cancel_.reset();
-                    active_model_.clear();
-                    active_request_id_.clear();
-                    active_user_id_.clear();
-                    active_started_at_ = {};
+                if (active_cancel_[slot_id] == active_cancel) {
+                    active_cancel_[slot_id].reset();
+                    active_model_[slot_id].clear();
+                    active_request_id_[slot_id].clear();
+                    active_user_id_[slot_id].clear();
+                    active_started_at_[slot_id] = {};
                 }
             }
         } else {
@@ -486,12 +507,12 @@ void GenerationScheduler::run() {
 
             {
                 std::lock_guard<std::mutex> lock(mutex_);
-                if (active_cancel_ == active_cancel) {
-                    active_cancel_.reset();
-                    active_model_.clear();
-                    active_request_id_.clear();
-                    active_user_id_.clear();
-                    active_started_at_ = {};
+                if (active_cancel_[slot_id] == active_cancel) {
+                    active_cancel_[slot_id].reset();
+                    active_model_[slot_id].clear();
+                    active_request_id_[slot_id].clear();
+                    active_user_id_[slot_id].clear();
+                    active_started_at_[slot_id] = {};
                 }
             }
             // The engine work is complete before the HTTP completion callback
@@ -621,8 +642,10 @@ void GenerationScheduler::stop() noexcept {
         });
     }
 
-    if (worker_.joinable()) {
-        worker_.join();
+    for (std::thread& worker : workers_) {
+        if (worker.joinable()) {
+            worker.join();
+        }
     }
     if (timeout_worker_.joinable()) {
         timeout_worker_.join();

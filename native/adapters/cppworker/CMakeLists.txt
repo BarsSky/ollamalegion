@@ -219,6 +219,15 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
         PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     add_test(NAME ol_cppworker_adapter COMMAND ol_cppworker_adapter_tests)
 
+    add_executable(ol_cppworker_slot_scheduler_tests
+        tests/test_slot_scheduler.cpp)
+    target_link_libraries(ol_cppworker_slot_scheduler_tests
+        PRIVATE ol_cppworker_adapter)
+    target_include_directories(ol_cppworker_slot_scheduler_tests
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    add_test(NAME ol_cppworker_slot_scheduler
+        COMMAND ol_cppworker_slot_scheduler_tests)
+
     add_executable(ol_cppworker_reasoning_tests
         tests/test_reasoning_parser.cpp
         src/reasoning_parser.cpp)

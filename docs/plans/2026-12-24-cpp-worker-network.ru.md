@@ -1504,8 +1504,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   model-affecting config; extra engine instances share weights and create
   independent contexts. Regression test: two contexts load/generate, first
   unloads, second remains usable.
-- Still pending: multi-worker `GenerationScheduler`, EngineService slot contexts,
-  slotPlan class admission, C-bridge batched decode, parallel MTP wiring.
+- Stage A (round 513): multi-worker `GenerationScheduler` added with bounded
+  `max_active_slots`, per-slot active/cancel/activity state and
+  `EngineGenerateRequest.slot_id`; default adapter path remains max_active_slots=1.
+  `ol_cppworker_slot_scheduler` regression test proves two overlapping jobs and
+  distinct slot ids.
+- Still pending: EngineService slot contexts, slotPlan class admission,
+  C-bridge batched decode, parallel MTP wiring, adapter scheduler wiring.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

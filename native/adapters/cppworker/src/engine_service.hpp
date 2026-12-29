@@ -229,6 +229,9 @@ struct EngineTokenLogprob {
 struct EngineGenerateRequest {
     // Empty uses CppWorkerEngineConfig::default_model.
     std::string model;
+    // Scheduler-assigned logical slot for multi-slot generation. Single-slot
+    // callers leave the default 0.
+    std::uint32_t slot_id = 0;
     std::string prompt;
     // Non-empty selects the chat prompt formatter instead of prompt. The
     // formatter runs on the serialized generation worker while the engine is

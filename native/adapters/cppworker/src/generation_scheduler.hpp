@@ -59,8 +59,9 @@ private:
     std::shared_ptr<std::atomic<bool>> finished_;
 };
 
-// One worker thread owns all engine generation. The queue is bounded by the
-// configured waiting limit plus the one active request. Load/unload model
+// Worker pool owns engine generation. The queue is bounded by the configured
+// waiting limit plus max_active_slots; each active job receives a scheduler
+// slot_id (the single-slot path remains max_active_slots=1). Load/unload model
 // operations and generation are mutually exclusive: the handlers use
 // try_begin_admin(), and submissions are rejected with admin_busy while an
 // admin operation is in progress.
@@ -105,7 +106,8 @@ public:
 
     GenerationScheduler(std::uint32_t queue_limit, GenerateFunction generate,
                         StreamFunction stream,
-                        std::uint32_t queue_timeout_ms = 0);
+                        std::uint32_t queue_timeout_ms = 0,
+                        std::size_t max_active_slots = 1);
     ~GenerationScheduler();
 
     GenerationScheduler(const GenerationScheduler&) = delete;
@@ -132,6 +134,8 @@ public:
     GenerationAdminStatus begin_admin_wait(
         std::chrono::milliseconds timeout);
     void end_admin() noexcept;
+
+    std::size_t max_active_slots() const noexcept { return max_active_slots_; }
 
     // Request cooperative cancellation of the active generation. Empty model
     // requests cancel whichever request is active; a non-empty model only
@@ -180,14 +184,15 @@ private:
         StreamReservation& reservation, EngineGenerateRequest request,
         ol::worker_runtime::StreamWriter writer);
     void release_reservation(StreamReservation& reservation) noexcept;
-    void run();
+    void run(std::size_t slot_id);
     void run_timeouts();
 
     GenerateFunction generate_;
     StreamFunction stream_;
     std::size_t max_outstanding_ = 1;
+    std::size_t max_active_slots_ = 1;
     std::uint32_t queue_timeout_ms_ = 0;
-    std::thread worker_;
+    std::vector<std::thread> workers_;
     std::thread timeout_worker_;
     std::mutex mutex_;
     std::condition_variable cv_;
@@ -195,11 +200,11 @@ private:
     std::deque<Job> queue_;
     std::size_t outstanding_ = 0;
     std::size_t reserved_ = 0;
-    std::shared_ptr<std::atomic<bool>> active_cancel_;
-    std::string active_model_;
-    std::string active_request_id_;
-    std::string active_user_id_;
-    std::chrono::steady_clock::time_point active_started_at_{};
+    std::vector<std::shared_ptr<std::atomic<bool>>> active_cancel_;
+    std::vector<std::string> active_model_;
+    std::vector<std::string> active_request_id_;
+    std::vector<std::string> active_user_id_;
+    std::vector<std::chrono::steady_clock::time_point> active_started_at_;
     bool stopping_ = false;
     bool admin_busy_ = false;
     bool stop_started_ = false;

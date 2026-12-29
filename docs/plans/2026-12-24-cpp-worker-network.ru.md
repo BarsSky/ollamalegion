@@ -1549,8 +1549,14 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   verify-oriented batched decode (one logits row per batch token, matching
   C-bridge `bridge_batched_decode_all`); two-sequence test added. Scheduler
   wiring and per-seq MTP verify/rollback remain open.
-- Still pending: C-bridge batched decode/scheduler wiring, per-seq
-  verify/rollback, SWA/loop/RAM memfit, production canary.
+- Stage C3 progress (round 521): `LlamaEngine` exposes per-seq MTP
+  primitives (begin/process_batch/draft/accept/reset/checkpoint
+  save/restore target+draft); explicit MTP with n_seq_max>1 creates a
+  multi-seq helper. Optional `CPPWORKER_TEST_MTP_MODEL` live path exercised
+  Qwen3.8-9B prompt decode + per-seq begin/checkpoint/draft/restore/reset;
+  normal CTest skips it without the env. Scheduler wiring remains open.
+- Still pending: C-bridge batched decode/scheduler wiring, SWA/loop/RAM
+  memfit, production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

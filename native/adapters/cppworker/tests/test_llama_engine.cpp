@@ -667,6 +667,90 @@ void test_batched_decode_all(const std::string& model_path) {
     }
 }
 
+void test_mtp_per_seq_optional() {
+    const char* mtp_model = std::getenv("CPPWORKER_TEST_MTP_MODEL");
+    if (mtp_model == nullptr || mtp_model[0] == '\0') return;
+    LlamaEngineConfig config;
+    config.model_path = mtp_model;
+    config.n_gpu_layers = 0;
+    config.n_ctx = 256;
+    config.n_batch = 64;
+    config.n_ubatch = 32;
+    config.n_seq_max = 2;
+    config.n_threads = 8;
+    config.n_threads_batch = 8;
+    config.mtp_enabled = true;
+    config.mtp_auto = false;
+    config.mtp_max_draft = 2;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "optional MTP fixture failed to load: " + error);
+    check(engine.mtp_batch_available(),
+          "optional MTP fixture must expose per-seq MTP primitives");
+    std::vector<std::int32_t> first_tokens;
+    std::vector<std::int32_t> second_tokens;
+    check(engine.tokenize("a", first_tokens, error),
+          "optional MTP tokenize a: " + error);
+    check(engine.tokenize("b", second_tokens, error),
+          "optional MTP tokenize b: " + error);
+    LlamaBatchedSequence first;
+    first.seq_id = 0;
+    first.tokens = first_tokens;
+    first.start_pos = 0;
+    LlamaBatchedSequence second;
+    second.seq_id = 1;
+    second.tokens = second_tokens;
+    second.start_pos = 0;
+    const auto decoded = engine.decode_batch_all({first, second});
+    check(decoded.ok, "optional MTP prompt decode failed: " + decoded.error);
+    std::vector<std::int32_t> batch_tokens;
+    std::vector<std::int32_t> batch_seqs;
+    std::vector<std::int32_t> batch_positions;
+    for (std::size_t i = 0; i < first_tokens.size(); ++i) {
+        batch_tokens.push_back(first_tokens[i]);
+        batch_seqs.push_back(0);
+        batch_positions.push_back(static_cast<std::int32_t>(i));
+    }
+    for (std::size_t i = 0; i < second_tokens.size(); ++i) {
+        batch_tokens.push_back(second_tokens[i]);
+        batch_seqs.push_back(1);
+        batch_positions.push_back(static_cast<std::int32_t>(i));
+    }
+    check(engine.mtp_seq_process_batch(batch_tokens, batch_seqs,
+                                       batch_positions) == 0,
+          "optional MTP prompt process failed");
+    check(engine.mtp_seq_begin(0, first_tokens) == 0,
+          "optional MTP begin seq 0 failed");
+    check(engine.mtp_seq_begin(1, second_tokens) == 0,
+          "optional MTP begin seq 1 failed");
+    check(engine.mtp_seq_checkpoint_save(
+              0, static_cast<std::int64_t>(first_tokens.size())) == 0,
+          "optional MTP checkpoint seq 0 failed");
+    check(engine.mtp_seq_checkpoint_save(
+              1, static_cast<std::int64_t>(second_tokens.size())) == 0,
+          "optional MTP checkpoint seq 1 failed");
+    std::vector<std::int32_t> first_draft;
+    std::vector<std::int32_t> second_draft;
+    check(engine.mtp_seq_draft(
+              0, static_cast<int>(first_tokens.size()), first_tokens.back(), 2,
+              first_draft) >= 0,
+          "optional MTP draft seq 0 failed");
+    check(engine.mtp_seq_draft(
+              1, static_cast<int>(second_tokens.size()), second_tokens.back(), 2,
+              second_draft) >= 0,
+          "optional MTP draft seq 1 failed");
+    check(engine.mtp_seq_checkpoint_restore_draft(0) == 0,
+          "optional MTP draft restore seq 0 failed");
+    check(engine.mtp_seq_checkpoint_restore_draft(1) == 0,
+          "optional MTP draft restore seq 1 failed");
+    check(engine.mtp_seq_checkpoint_restore_tgt(0) == 0,
+          "optional MTP target restore seq 0 failed");
+    check(engine.mtp_seq_checkpoint_restore_tgt(1) == 0,
+          "optional MTP target restore seq 1 failed");
+    check(engine.mtp_seq_reset(0) == 0 && engine.mtp_seq_reset(1) == 0,
+          "optional MTP reset failed");
+}
+
 void test_load_cancelled(const std::string& model_path) {
     LlamaEngineConfig config = test_config(model_path);
     config.load_cancel = std::make_shared<std::atomic<bool>>(true);
@@ -707,6 +791,7 @@ int main(int argc, char** argv) {
     test_batched_decode(model_path);
     test_batched_generation(model_path);
     test_batched_decode_all(model_path);
+    test_mtp_per_seq_optional();
     test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";

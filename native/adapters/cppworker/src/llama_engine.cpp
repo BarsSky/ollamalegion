@@ -910,7 +910,12 @@ bool LlamaEngine::load(std::string& error) {
         const std::int32_t draft =
             config_.mtp_max_draft > 0 ? config_.mtp_max_draft : 3;
         char* mtp_error = nullptr;
-        mtp_ = bridge_mtp_create_nseq(model, context, draft, 1, &mtp_error);
+        const int mtp_sequences =
+            config_.mtp_enabled && config_.n_seq_max > 1
+                ? static_cast<int>(config_.n_seq_max)
+                : 1;
+        mtp_ = bridge_mtp_create_nseq(model, context, draft, mtp_sequences,
+                                      &mtp_error);
         if (mtp_ == nullptr) {
             error = mtp_error != nullptr
                         ? mtp_error
@@ -1086,6 +1091,68 @@ void fill_common_chat_inputs(
 }
 
 }  // namespace
+
+bool LlamaEngine::mtp_batch_available() const noexcept {
+    return mtp_ != nullptr && metadata_.n_seq_max > 1;
+}
+
+int LlamaEngine::mtp_seq_begin(
+    int seq_id, const std::vector<std::int32_t>& prompt) {
+    if (mtp_ == nullptr) return -1;
+    return bridge_mtp_seq_begin(mtp_, seq_id, prompt.data(),
+                               static_cast<int>(prompt.size()));
+}
+
+int LlamaEngine::mtp_seq_process_batch(
+    const std::vector<std::int32_t>& tokens,
+    const std::vector<std::int32_t>& seq_ids,
+    const std::vector<std::int32_t>& positions) {
+    if (mtp_ == nullptr || tokens.size() != seq_ids.size() ||
+        tokens.size() != positions.size()) {
+        return -1;
+    }
+    return bridge_mtp_seq_process_batch(
+        mtp_, tokens.data(), seq_ids.data(), positions.data(),
+        static_cast<int>(tokens.size()));
+}
+
+int LlamaEngine::mtp_seq_draft(int seq_id, int pos0, std::int32_t id_last,
+                               int n_max,
+                               std::vector<std::int32_t>& out_tokens) {
+    if (mtp_ == nullptr || n_max <= 0) return -1;
+    out_tokens.assign(static_cast<std::size_t>(n_max), 0);
+    return bridge_mtp_seq_draft(mtp_, seq_id, pos0, id_last, n_max,
+                                out_tokens.data(), n_max);
+}
+
+int LlamaEngine::mtp_seq_accept(int seq_id, int n_accepted) {
+    if (mtp_ == nullptr) return -1;
+    return bridge_mtp_seq_accept(mtp_, seq_id, n_accepted);
+}
+
+int LlamaEngine::mtp_seq_reset(int seq_id) {
+    if (mtp_ == nullptr) return -1;
+    return bridge_mtp_seq_reset(mtp_, seq_id);
+}
+
+int LlamaEngine::mtp_seq_checkpoint_save(int seq_id, std::int64_t n_tokens) {
+    if (mtp_ == nullptr) return -1;
+    return bridge_mtp_seq_ckpt_save(mtp_, seq_id, n_tokens);
+}
+
+int LlamaEngine::mtp_seq_checkpoint_restore_tgt(int seq_id) {
+    if (mtp_ == nullptr) return -1;
+    return bridge_mtp_seq_ckpt_restore_tgt(mtp_, seq_id);
+}
+
+int LlamaEngine::mtp_seq_checkpoint_restore_draft(int seq_id) {
+    if (mtp_ == nullptr) return -1;
+    return bridge_mtp_seq_ckpt_restore_dft(mtp_, seq_id);
+}
+
+void LlamaEngine::mtp_seq_generated(int n_generated) {
+    if (mtp_ != nullptr) bridge_mtp_seq_generated(mtp_, n_generated);
+}
 
 bool LlamaEngine::has_chat_template() const {
     if (!is_loaded()) return false;

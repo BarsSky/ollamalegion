@@ -299,6 +299,24 @@ public:
     LlamaEngineMetadata metadata() const;
     LlamaMtpStats mtp_stats() const;
 
+    // R1168/R1171 per-sequence MTP primitives. Available when the engine was
+    // loaded with explicit MTP and n_seq_max > 1. The caller must decode the
+    // target tokens with decode_batch/decode_batch_all first and keep batches
+    // grouped by sequence id.
+    bool mtp_batch_available() const noexcept;
+    int mtp_seq_begin(int seq_id, const std::vector<std::int32_t>& prompt);
+    int mtp_seq_process_batch(const std::vector<std::int32_t>& tokens,
+                              const std::vector<std::int32_t>& seq_ids,
+                              const std::vector<std::int32_t>& positions);
+    int mtp_seq_draft(int seq_id, int pos0, std::int32_t id_last, int n_max,
+                      std::vector<std::int32_t>& out_tokens);
+    int mtp_seq_accept(int seq_id, int n_accepted);
+    int mtp_seq_reset(int seq_id);
+    int mtp_seq_checkpoint_save(int seq_id, std::int64_t n_tokens);
+    int mtp_seq_checkpoint_restore_tgt(int seq_id);
+    int mtp_seq_checkpoint_restore_draft(int seq_id);
+    void mtp_seq_generated(int n_generated);
+
     // Formats chat messages using the model's embedded chat template when
     // llama.cpp supports it; otherwise uses the Go-compatible manual fallback.
     // The caller must hold engine serialization.

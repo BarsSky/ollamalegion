@@ -45,7 +45,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   primitive (`decode_batch`/`clear_sequence`) with a two-sequence isolation
   test, plus `generate_batch` batched greedy generation (two requests,
   per-request max_tokens) and `decode_batch_all` verify-oriented token
-  logits; none are yet wired to the scheduler. Hybrid
+  logits; none are yet wired to the scheduler. Per-seq MTP primitives
+  (begin/process/draft/accept/reset/checkpoint+restore) are exposed and
+  live-tested on Qwen3.8 with `CPPWORKER_TEST_MTP_MODEL`. Hybrid
   Qwen35/Qwen4/Qwen3Next KV plans now count only attention layers (Qwen4
   QSA K-only indexer included); Qwen3.8-9B reports 8/33 KV layers with
   source=plan.

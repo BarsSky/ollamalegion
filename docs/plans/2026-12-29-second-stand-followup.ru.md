@@ -320,5 +320,9 @@ Live-refresh по HTTP не добавлял: CUDA-вызов в `/api/gpu` мо
   `TestR1256PlanPrefillCapGenerationFirst`,
   `TestR1256SchedulerPrefillChunkDefaultsAndOverride`,
   `TestR1256PrefillChunkEnv` + прежние R909/R1254/R1255.
-- [ ] Сборка r1256 (75;86;120) и пакет переноса.
+- [x] Сборка r1256 (75;86;120) из clean `7af19fe6`; пакет
+  `dist/second-stand-r1256/`; экспорт tar — пользователь.
+- [x] `CPPWORKER_BATCHED_PREFILL_CHUNK` внесён в `.env.example`,
+  `feature-switches.ru/.md`, `env-vars.ru/.md`; иначе R499/R387-сторожа
+  закономерно требовали документацию.
 

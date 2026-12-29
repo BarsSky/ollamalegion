@@ -1538,8 +1538,15 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   two-request regression test (max_tokens per request, token isolation).
   Sampling/tools/reasoning/MTP and scheduler wiring remain outside this
   primitive; C-bridge layer and per-seq MTP rollback remain open.
+- Stage D partial (round 519): GGUF scan reads `full_attention_interval`,
+  `attention.recurrent_layers`, and `attention.indexer.key_length`; hybrid
+  Qwen35/Qwen4/Qwen3Next KV plans count only attention layers and the Qwen4
+  QSA K-only indexer cache. Live Qwen3.8-9B card: `source=plan`,
+  `exact=true`, `kvLayers=8/33`, `recurrentLayers=25`, 32768 B/token
+  (the flat rule would report 135168). SWA/loop and RAM-side memfit remain
+  open.
 - Still pending: C-bridge batched decode/scheduler wiring, per-seq
-  verify/rollback, full memfit, production canary.
+  verify/rollback, SWA/loop/RAM memfit, production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

@@ -4392,6 +4392,10 @@ struct GgufCapabilities {
     std::uint64_t expert_count = 0;
     std::uint64_t expert_used_count = 0;
     std::uint64_t nextn_predict_layers = 0;
+    std::uint64_t full_attention_interval = 0;
+    bool has_recurrent_layers = false;
+    std::uint64_t explicit_kv_layers = 0;
+    std::uint64_t indexer_key_length = 0;
     std::uint64_t n_embd = 0;
     std::uint64_t n_heads = 0;
     std::uint64_t n_kv_heads = 0;
@@ -4427,17 +4431,68 @@ json flat_kv_plan_json(const GgufCapabilities& caps,
     if (key_dim == 0) return nullptr;
     std::uint64_t value_dim = caps.value_length;
     if (value_dim == 0) value_dim = key_dim;
-    const double bytes_per_token =
-        static_cast<double>(caps.n_layers) *
-        static_cast<double>(kv_heads) *
+
+    std::string arch = caps.architecture;
+    std::transform(arch.begin(), arch.end(), arch.begin(),
+                   [](unsigned char ch) {
+                       return static_cast<char>(std::tolower(ch));
+                   });
+    const bool hybrid_arch = arch == "qwen35" || arch == "qwen35moe" ||
+                             arch == "qwen3next" || arch == "qwen4exp";
+    std::uint64_t kv_layers = caps.n_layers;
+    bool exact = false;
+    if (hybrid_arch) {
+        std::uint64_t trunk = caps.n_layers;
+        if (caps.nextn_predict_layers > 0 &&
+            trunk > caps.nextn_predict_layers) {
+            trunk -= caps.nextn_predict_layers;
+        }
+        if (caps.has_recurrent_layers && caps.explicit_kv_layers > 0) {
+            kv_layers = std::min(caps.explicit_kv_layers, caps.n_layers);
+            exact = true;
+        } else if (caps.full_attention_interval > 0) {
+            std::uint64_t counted = 0;
+            for (std::uint64_t layer = 0; layer < trunk; ++layer) {
+                if ((layer + 1) % caps.full_attention_interval == 0) {
+                    ++counted;
+                }
+            }
+            kv_layers = counted;
+            exact = true;
+        }
+    }
+    if (kv_layers == 0) return nullptr;
+    double bytes_per_token =
+        static_cast<double>(kv_layers) * static_cast<double>(kv_heads) *
         static_cast<double>(key_dim + value_dim) * bytes_per_element;
+    std::uint64_t indexer_layers = 0;
+    std::uint64_t indexer_head_dim = 0;
+    std::uint64_t indexer_row_slots = 0;
+    if (arch == "qwen4exp" && caps.indexer_key_length > 0) {
+        indexer_layers = kv_layers;
+        indexer_head_dim = caps.indexer_key_length;
+        indexer_row_slots = 3;
+        bytes_per_token += static_cast<double>(indexer_layers) *
+                           static_cast<double>(indexer_head_dim) *
+                           static_cast<double>(indexer_row_slots) *
+                           bytes_per_element;
+    }
+    const std::uint64_t recurrent_layers =
+        caps.n_layers > kv_layers ? caps.n_layers - kv_layers : 0;
     return json{
-        {"estimated", true},          {"source", "flat"},
-        {"exact", false},             {"layers", caps.n_layers},
-        {"slots", caps.n_layers},     {"kvHeads", kv_heads},
-        {"headDimK", key_dim},        {"headDimV", value_dim},
+        {"estimated", true},
+        {"source", exact ? "plan" : "flat"},
+        {"exact", exact},
+        {"layers", caps.n_layers},
+        {"slots", caps.n_layers},
+        {"kvLayers", kv_layers},
+        {"recurrentLayers", recurrent_layers},
+        {"kvHeads", kv_heads},
+        {"headDimK", key_dim},
+        {"headDimV", value_dim},
         {"cacheType", effective_type},
-        {"contextSize", context},     {"bytesPerToken", bytes_per_token},
+        {"contextSize", context},
+        {"bytesPerToken", bytes_per_token},
         {"totalBytes", bytes_per_token * static_cast<double>(context)},
     };
 }
@@ -4543,6 +4598,28 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
                        capabilities.expert_used_count);
         gguf_read_uint(context, prefix + "nextn_predict_layers",
                        capabilities.nextn_predict_layers);
+        gguf_read_uint(context, prefix + "full_attention_interval",
+                       capabilities.full_attention_interval);
+        gguf_read_uint(context, prefix + "attention.indexer.key_length",
+                       capabilities.indexer_key_length);
+        if (const std::int64_t recurrent_key =
+                gguf_find_key(context,
+                              (prefix + "attention.recurrent_layers").c_str());
+            recurrent_key >= 0 &&
+            gguf_get_kv_type(context, recurrent_key) == GGUF_TYPE_ARRAY &&
+            gguf_get_arr_type(context, recurrent_key) == GGUF_TYPE_BOOL) {
+            capabilities.has_recurrent_layers = true;
+            const std::size_t count = gguf_get_arr_n(context, recurrent_key);
+            const auto* values = static_cast<const std::uint8_t*>(
+                gguf_get_arr_data(context, recurrent_key));
+            if (values != nullptr) {
+                for (std::size_t index = 0; index < count; ++index) {
+                    if (values[index] == 0) {
+                        ++capabilities.explicit_kv_layers;
+                    }
+                }
+            }
+        }
         gguf_read_uint(context, prefix + "embedding_length",
                        capabilities.n_embd);
         gguf_read_uint(context, prefix + "attention.head_count",

@@ -1565,6 +1565,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   SWA pattern; KV plan separates global/SWA layers and caps SWA cache at the
   window. New tiny SWA fixture + route test (source=plan, exact=true, 1 SWA
   layer, totalBytes=window-bound). Loop/RAM remain open.
+- Remote verification (round 524, node 13.34, native Vulkan): gemma-4-E4B
+  SWA KV plan reports 42 layers / 7 global / 35 SWA, window 512, source=plan,
+  exact=true, totalBytes=25,690,112 at ctx=256. RPC layout with the current
+  host's D-drive Qwen3-4B and donor 192.168.13.34:50052 loaded 200 and
+  `/api/chat` returned OK; temporary processes/files were removed.
 - Still pending: C-bridge batched decode/scheduler wiring, loop/RAM memfit,
   production canary.
 

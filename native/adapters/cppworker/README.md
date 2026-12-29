@@ -58,6 +58,11 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
   with `retryAfterMs` while unload is active; serialization already comes from the
   scheduler admin gate plus engine operation mutex.
+- Node 13.34 remote check after the SWA plan: native Vulkan build loaded
+  gemma-4-E4B and reported SWA KV plan (7 global + 35 SWA layers, window
+  512, source=plan, total 25,690,112 bytes at ctx 256). RPC layout with
+  D-drive Qwen3-4B and donor `192.168.13.34:50052` loaded 200 and
+  `/api/chat` returned `OK`; temp donor/worker removed.
 - Native GPU smoke on node 13.34 after R1253/R1254/R1255: CPU and Vulkan builds ran
   against the node's existing Qwen3 model (`Vulkan0` RTX 5060); full native-only
   smoke (tools+reasoning/streaming): **PASSED**. Temporary files were removed.

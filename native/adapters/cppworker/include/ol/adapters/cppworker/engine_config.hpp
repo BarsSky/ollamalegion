@@ -50,6 +50,10 @@ struct CppWorkerEngineConfig {
     std::uint16_t rpc_server_port = 50052;
     std::vector<std::string> rpc_server_devices;
     bool rpc_server_restart = true;
+    // Optional externally managed donor address (host:port). When set the
+    // worker does not spawn a child; status probes this address and marks
+    // itself external.
+    std::string rpc_server_external_addr;
 
     // Context parameters. n_ctx == 0 uses the model's training context.
     // llama.cpp may round effective values; /api/show reports the actual ones.

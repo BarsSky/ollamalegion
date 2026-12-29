@@ -50,7 +50,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   updates through `config/update`, exposes the explicit `-d` device manifest in
   status, and restarts an exited child with exponential backoff and a 5 restarts
   per-hour budget (CLI `--rpc-server-restart` / `--rpc-server-no-restart`,
-  `CPPWORKER_RPC_SERVER_RESTART`). Debug env, external-node mode and full
+  `CPPWORKER_RPC_SERVER_RESTART`), and supports external-node mode via
+  `--rpc-external-addr` / `CPPWORKER_RPC_EXTERNAL_ADDR` (no child; status probes
+  the external address and marks `external=true`/`addr`). Debug env and full
   restart telemetry remain open.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
@@ -60,8 +62,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   batched/multi-slot scheduler; it must be carried into that scheduler when added.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
-parallel MTP/per-seq rollback, remaining RPC child lifecycle (debug env,
-external-node mode), full memfit, P-9 buffered/auto-stream and full
+parallel MTP/per-seq rollback, remaining RPC child debug env/full telemetry,
+full memfit, P-9 buffered/auto-stream and full
 R1124/R1126 parser parity, and the final canary.
 
 ## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)

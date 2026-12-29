@@ -212,6 +212,8 @@ void print_usage(std::ostream& out) {
            "  --rpc-server-port <n>     port (env CPPWORKER_RPC_SERVER_PORT; default 50052)\n"
            "  --rpc-server-devices <l>  comma-separated -d devices (env CPPWORKER_RPC_SERVER_DEVICES)\n"
            "  --rpc-server-restart      restart child after exit (default on; env CPPWORKER_RPC_SERVER_RESTART)\n"
+           "  --rpc-external-addr <a>   manage external donor addr host:port instead of spawning child\n"
+           "                             (env CPPWORKER_RPC_EXTERNAL_ADDR)\n"
            "  --threads <n>             n_threads (env CPPWORKER_N_THREADS; default 0)\n"
            "  --threads-batch <n>       n_threads_batch (default 0)\n"
            "  --default-max-tokens <n>  default max tokens when request omits it (default 32)\n"
@@ -258,6 +260,7 @@ struct Options {
     std::uint16_t rpc_server_port = 50052;
     std::vector<std::string> rpc_server_devices;
     bool rpc_server_restart = true;
+    std::string rpc_external_addr;
     std::string identity_file;
     std::string env_file;
     bool help = false;
@@ -367,6 +370,9 @@ void apply_env_defaults(Options& options) {
             if (comma == std::string::npos) break;
             start = comma + 1;
         }
+    }
+    if (const std::string v = env_string("CPPWORKER_RPC_EXTERNAL_ADDR"); !v.empty()) {
+        options.rpc_external_addr = v;
     }
     if (const std::string v = env_string("CPPWORKER_RPC_SERVER_RESTART"); !v.empty()) {
         const std::string lower = [&] {
@@ -481,6 +487,8 @@ Options parse_options(int argc, char** argv) {
             if (!parse_u16(value("--rpc-server-port"), options.rpc_server_port)) {
                 throw std::invalid_argument("invalid --rpc-server-port");
             }
+        } else if (arg == "--rpc-external-addr") {
+            options.rpc_external_addr = value("--rpc-external-addr");
         } else if (arg == "--rpc-server-restart") {
             options.rpc_server_restart = true;
         } else if (arg == "--rpc-server-no-restart") {
@@ -581,6 +589,7 @@ int main(int argc, char** argv) {
     config.engine.rpc_server_port = options.rpc_server_port;
     config.engine.rpc_server_devices = options.rpc_server_devices;
     config.engine.rpc_server_restart = options.rpc_server_restart;
+    config.engine.rpc_server_external_addr = options.rpc_external_addr;
     config.env_file = options.env_file;
     apply_registration_env(config, options.port);
 

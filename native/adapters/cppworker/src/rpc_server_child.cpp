@@ -157,6 +157,24 @@ bool tcp_probe(const std::string& bind, std::uint16_t port) {
 #endif
 }
 
+bool split_host_port(const std::string& addr, std::string& host,
+                     std::uint16_t& port) {
+    const std::size_t separator = addr.rfind(':');
+    if (separator == std::string::npos || separator + 1 >= addr.size()) {
+        return false;
+    }
+    host = addr.substr(0, separator);
+    if (host.empty()) host = "127.0.0.1";
+    try {
+        const int value = std::stoi(addr.substr(separator + 1));
+        if (value <= 0 || value > 65535) return false;
+        port = static_cast<std::uint16_t>(value);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 std::string make_log_path() {
     std::error_code error;
     std::filesystem::path directory =
@@ -260,6 +278,11 @@ void RpcServerChild::start() {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     if (!impl_->config.enabled) {
         impl_->state = "disabled";
+        impl_->error.clear();
+        return;
+    }
+    if (!impl_->config.external_addr.empty()) {
+        impl_->state = "external";
         impl_->error.clear();
         return;
     }
@@ -542,12 +565,40 @@ RpcServerStatus RpcServerChild::status() const {
     value.error = impl_->error;
     value.state = impl_->state;
     value.devices = impl_->config.devices;
+    value.external = !impl_->config.external_addr.empty();
+    value.addr = impl_->config.external_addr;
     value.restarts = impl_->restarts;
     value.restarting = impl_->restarting;
     value.restart_in_ms = impl_->restart_in_ms;
     value.restart_enabled = impl_->config.restart;
     value.last_exit = impl_->last_exit;
     value.last_exit_at = impl_->last_exit_at;
+    if (!impl_->config.external_addr.empty()) {
+        value.configured = true;
+        std::string host;
+        std::uint16_t port = 0;
+        if (split_host_port(impl_->config.external_addr, host, port)) {
+            value.bind = host;
+            value.port = port;
+        }
+        value.running = false;
+        value.listening = false;
+        value.pid = 0;
+        if (!impl_->config.enabled) {
+            value.state = "disabled";
+            return value;
+        }
+        if (value.port != 0 && tcp_probe(value.bind, value.port)) {
+            value.running = true;
+            value.listening = true;
+            value.state = "running";
+        } else {
+            value.state = "external_unavailable";
+            value.error = "external RPC node is not reachable: " +
+                          impl_->config.external_addr;
+        }
+        return value;
+    }
     if (!impl_->config.enabled) {
         value.state = "disabled";
         value.running = false;

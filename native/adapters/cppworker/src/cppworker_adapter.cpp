@@ -4708,6 +4708,7 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
         rpc_config.devices = config_.engine.rpc_server_devices;
         rpc_config.restart = config_.engine.rpc_server_restart;
         rpc_config.external_addr = config_.engine.rpc_server_external_addr;
+        rpc_config.debug = config_.engine.rpc_server_debug;
         rpc_server_ = std::make_unique<RpcServerChild>(std::move(rpc_config));
     }
     hf_downloads_ = std::make_unique<HfDownloadManager>(
@@ -7485,6 +7486,7 @@ nlohmann::json CppWorkerAdapter::rpc_server_status_json() const {
     if (!status.restart_enabled) out["restartEnabled"] = false;
     if (!status.last_exit.empty()) out["lastExit"] = status.last_exit;
     if (!status.last_exit_at.empty()) out["lastExitAt"] = status.last_exit_at;
+    if (status.debug) out["debug"] = true;
     if (status.external) out["external"] = true;
     if (!status.addr.empty()) out["addr"] = status.addr;
     return out;

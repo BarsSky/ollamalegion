@@ -50,6 +50,7 @@ struct CppWorkerEngineConfig {
     std::uint16_t rpc_server_port = 50052;
     std::vector<std::string> rpc_server_devices;
     bool rpc_server_restart = true;
+    bool rpc_server_debug = false;
     // Optional externally managed donor address (host:port). When set the
     // worker does not spawn a child; status probes this address and marks
     // itself external.

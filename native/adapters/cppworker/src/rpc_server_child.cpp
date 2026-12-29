@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cwchar>
 #include <cstring>
 #include <ctime>
 #include <deque>
@@ -332,10 +333,29 @@ void RpcServerChild::start() {
     std::wstring command = impl_->command_line();
     std::vector<wchar_t> mutable_command(command.begin(), command.end());
     mutable_command.push_back(L'\0');
+    std::vector<wchar_t> child_environment;
+    if (impl_->config.debug) {
+        wchar_t* environment = GetEnvironmentStringsW();
+        if (environment != nullptr) {
+            for (wchar_t* entry = environment; *entry != L'\0';
+                 entry += std::wcslen(entry) + 1) {
+                child_environment.insert(child_environment.end(), entry,
+                                         entry + std::wcslen(entry) + 1);
+            }
+            FreeEnvironmentStringsW(environment);
+            const wchar_t debug_entry[] = L"GGML_RPC_DEBUG=1";
+            child_environment.insert(child_environment.end(), debug_entry,
+                                     debug_entry + std::wcslen(debug_entry) + 1);
+            child_environment.push_back(L'\0');
+        }
+    }
+    DWORD creation_flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+    if (!child_environment.empty()) creation_flags |= CREATE_UNICODE_ENVIRONMENT;
     const BOOL created = CreateProcessW(
         nullptr, mutable_command.data(), nullptr, nullptr, TRUE,
-        CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, nullptr, nullptr,
-        &startup, &info);
+        creation_flags,
+        child_environment.empty() ? nullptr : child_environment.data(),
+        nullptr, &startup, &info);
     CloseHandle(log_handle);
     if (nul_handle != INVALID_HANDLE_VALUE) CloseHandle(nul_handle);
     if (!created) {
@@ -382,6 +402,7 @@ void RpcServerChild::start() {
             args.push_back("-d");
             args.push_back(devices);
         }
+        if (impl_->config.debug) setenv("GGML_RPC_DEBUG", "1", 1);
         std::vector<char*> argv;
         argv.reserve(args.size() + 1);
         for (auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
@@ -571,6 +592,7 @@ RpcServerStatus RpcServerChild::status() const {
     value.restarting = impl_->restarting;
     value.restart_in_ms = impl_->restart_in_ms;
     value.restart_enabled = impl_->config.restart;
+    value.debug = impl_->config.debug;
     value.last_exit = impl_->last_exit;
     value.last_exit_at = impl_->last_exit_at;
     if (!impl_->config.external_addr.empty()) {

@@ -15,6 +15,7 @@ struct RpcServerChildConfig {
     std::uint16_t port = 50052;
     std::vector<std::string> devices;
     bool restart = true;
+    bool debug = false;
     std::string external_addr;
 };
 
@@ -36,6 +37,7 @@ struct RpcServerStatus {
     bool restarting = false;
     int restart_in_ms = 0;
     bool restart_enabled = true;
+    bool debug = false;
     std::string last_exit;
     std::string last_exit_at;
     bool external = false;

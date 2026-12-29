@@ -8793,7 +8793,8 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_REASONING_TOKEN_BUDGET" ||
             key == "CPPWORKER_REASONING_BUDGET" ||
             key == "CPPWORKER_REASONING_BUDGET_MESSAGE" ||
-            key == "CPPWORKER_HF_ENDPOINT";
+            key == "CPPWORKER_HF_ENDPOINT" ||
+            key == "CPPWORKER_CHAT_PARSE";
         if (!supported) continue;
         if (!set_process_env_value(key.c_str(), value)) continue;
         if (std::find(applied.begin(), applied.end(), key) == applied.end()) {
@@ -9009,6 +9010,20 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("maxNPredict");
+        } else if (key == "chatParseEnabled") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back(
+                    "chatParseEnabled: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_CHAT_PARSE",
+                                       value.get<bool>() ? "1" : "0")) {
+                validation_errors.push_back(
+                    "chatParseEnabled: cannot update environment");
+                continue;
+            }
+            applied.push_back("chatParseEnabled");
         } else if (key == "hfEndpoint") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9410,7 +9425,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_REASONING_BUDGET_MESSAGE",
                             "CPPWORKER_MAX_N_CTX",
                             "CPPWORKER_MAX_N_PREDICT",
-                            "CPPWORKER_HF_ENDPOINT"}) {
+                            "CPPWORKER_HF_ENDPOINT",
+                            "CPPWORKER_CHAT_PARSE"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }
@@ -9429,6 +9445,13 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
          native_env_flag_default_true("CPPWORKER_ENABLE_N_CPU_MOE")},
         {"enable_mtp", native_mtp_feature_enabled()},
         {"operator_load_shadow", native_operator_load_shadow_enabled()},
+        {"chat_parse_enabled", [] {
+             const char* raw = std::getenv("CPPWORKER_CHAT_PARSE");
+             if (raw == nullptr) return true;
+             const std::string value = lower_trim(raw);
+             return !(value == "0" || value == "off" || value == "false" ||
+                      value == "no" || value == "legacy");
+         }()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
         {"max_n_ctx", native_max_n_ctx_cap()},

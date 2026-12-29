@@ -1,3 +1,4 @@
+- Added `CPPWORKER_CHAT_PARSE` / config-update `chatParseEnabled`: `0` disables the structured llama.cpp chat parse and uses native text/reasoning/fallback tool parsing.
 ## [Unreleased — R1252: close R628 structure guard, 2026-12-28]
 
 - The R628 size guard and `structure_report.ps1` now ignore generated

@@ -1204,6 +1204,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: финальная RPC-раскладка после lazy validation: D Qwen3 +
   13.34 donor load/chat 200 ("OK.").
+- 2026-12-29: `CPPWORKER_CHAT_PARSE`/config/update `chatParseEnabled`:
+  legacy text/reasoning/fallback tool parser; config update/reload + adapter-тест.
 - 2026-12-29: parity smoke native vs `gpu-r1252` после lazy validation —
   PASSED; temp container удалён.
 - 2026-12-29: latest Vulkan после lazy validation проверен на 13.34:

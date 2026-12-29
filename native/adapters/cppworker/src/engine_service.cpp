@@ -28,6 +28,19 @@ namespace ol::adapters::cppworker {
 
 namespace {
 
+bool native_chat_parse_enabled() {
+    const char* raw = std::getenv("CPPWORKER_CHAT_PARSE");
+    if (raw == nullptr) return true;
+    std::string value(raw);
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return true;
+    const auto last = value.find_last_not_of(" \t\r\n");
+    value = value.substr(first, last - first + 1);
+    for (char& ch : value) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return !(value == "0" || value == "off" || value == "false" ||
+             value == "no" || value == "legacy");
+}
+
 std::uint32_t native_max_n_predict_cap() {
     const char* raw = std::getenv("CPPWORKER_MAX_N_PREDICT");
     if (raw == nullptr) return 16384;
@@ -1918,7 +1931,7 @@ EngineGenerateResult EngineService::generate_impl(
     }
 
     result.text = generated.text;
-    if (!chat_tools.empty()) {
+    if (!chat_tools.empty() && native_chat_parse_enabled()) {
         const LlamaChatParseResult parsed = impl_->engine->parse_chat(
             chat_messages, generated.text, request.include_reasoning,
             chat_tools, request.tool_choice_mode, request.tool_choice_name,

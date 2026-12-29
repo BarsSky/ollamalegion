@@ -314,6 +314,7 @@
 - Latest MSVC CUDA/Vulkan rebuilds after `hfEndpoint` config update passed CTest 8/8 each.
 - Latest Vulkan build after `reasoningBudget` config update re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `reasoningBudget` config update passed CTest 8/8 each.
+- Lazy generation loads now honor `operatorLoadShadow` too (profile-inherited operatorLoad is validated/dropped before load).
 - Shadow comparison: non-shadow tiny load with `operatorLoad.mtp=false` returned `{"operatorLoad":{"mtp":false}}`; shadow returned `applied:{}`.
 - Final RPC layout after shadow mode: D Qwen3 + 13.34 donor load 200, chat 200 ("OK.").
 - Pre-pause checkpoint updated to include operatorLoad shadow and the final RPC/13.34 validations.

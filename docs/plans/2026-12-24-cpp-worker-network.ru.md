@@ -1199,6 +1199,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: latest Vulkan после reasoningBudget снова проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после reasoningBudget config update CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: shadow-гейт распространён на lazy generation load (profile operatorLoad).
 - 2026-12-29: сравнение shadow: non-shadow tiny load вернул applied.operatorLoad
   {"mtp":false}; shadow — applied:{}.
 - 2026-12-29: финальная RPC-раскладка после shadow mode: D Qwen3 + 13.34

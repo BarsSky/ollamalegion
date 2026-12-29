@@ -4707,6 +4707,9 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
         return false;
     }
     apply_max_n_ctx_cap(options, config_.engine);
+    // Lazy loads inherit profile operatorLoad; honor the shadow gate here too
+    // so a shadowed operator block is never applied on the generation path.
+    if (native_operator_load_shadow_enabled()) options.operator_load.reset();
     if (!check_mtp_draft_reserve(model, "", options, error)) {
         http_status = static_cast<int>(http::status::service_unavailable);
         return false;

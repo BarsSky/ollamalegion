@@ -1498,6 +1498,15 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   проверке не менялся, native-тесты не перезапускались; Go worker остаётся
   fallback.
 
+## 0.5. Multi-slot foundation (2026-12-29)
+
+- `LlamaEngine` leases `llama_model` from a process-wide cache keyed by
+  model-affecting config; extra engine instances share weights and create
+  independent contexts. Regression test: two contexts load/generate, first
+  unloads, second remains usable.
+- Still pending: multi-worker `GenerationScheduler`, EngineService slot contexts,
+  slotPlan class admission, C-bridge batched decode, parallel MTP wiring.
+
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 
 Реализовано и проверено:

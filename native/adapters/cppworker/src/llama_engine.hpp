@@ -16,6 +16,8 @@ struct bridge_mtp_handle;
 
 namespace ol::adapters::cppworker {
 
+struct LlamaModelLease;
+
 // Maps to llama_load_mode in llama.h. Values are kept in sync by a
 // static_assert in llama_engine.cpp.
 enum class LlamaModelLoadMode : std::int32_t {
@@ -332,6 +334,7 @@ public:
 private:
     LlamaEngineConfig config_;
     llama_model* model_ = nullptr;
+    std::shared_ptr<LlamaModelLease> model_lease_;
     llama_context* context_ = nullptr;
     const llama_vocab* vocab_ = nullptr;
     bridge_mtp_handle* mtp_ = nullptr;

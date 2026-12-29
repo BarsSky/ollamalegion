@@ -20,14 +20,48 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace ol::adapters::cppworker {
 
+struct LlamaModelLease {
+    llama_model* model = nullptr;
+    ~LlamaModelLease() {
+        if (model != nullptr) llama_model_free(model);
+    }
+};
+
 namespace {
+
+std::mutex g_shared_model_mutex;
+std::map<std::string, std::weak_ptr<LlamaModelLease>> g_shared_models;
+
+std::string shared_model_key(const LlamaEngineConfig& config) {
+    std::string key = config.model_path;
+    const auto append = [&key](const std::string& value) {
+        key.push_back('\x1f');
+        key += value;
+    };
+    append(std::to_string(config.n_gpu_layers));
+    append(std::to_string(static_cast<int>(config.load_mode)));
+    append(config.use_mmap.has_value() ? (*config.use_mmap ? "1" : "0") : "-");
+    append(config.check_tensors ? "1" : "0");
+    append(std::to_string(config.split_mode));
+    append(std::to_string(config.n_cpu_moe));
+    append(config.mtp_enabled ? "1" : "0");
+    append(config.mtp_auto ? "1" : "0");
+    append(std::to_string(config.n_seq_max));
+    for (const float value : config.tensor_split) {
+        append(std::to_string(value));
+    }
+    for (const auto& server : config.rpc_servers) append(server);
+    return key;
+}
 
 std::uint32_t native_prefill_chunk_cap() {
     const char* raw = std::getenv("CPPWORKER_BATCHED_PREFILL_CHUNK");
@@ -751,35 +785,53 @@ bool LlamaEngine::load(std::string& error) {
         model_params.devices = rpc_devices.data();
     }
 
-    llama_model* model =
-        llama_model_load_from_file(config_.model_path.c_str(), model_params);
-    if (model == nullptr) {
-        if (load_progress.cancelled ||
-            (config_.load_cancel &&
-             config_.load_cancel->load(std::memory_order_relaxed))) {
-            error = "model load cancelled";
-        } else {
-            error = load_progress.timed_out
-                        ? "model load timed out after " +
-                              std::to_string(config_.load_timeout_ms) + " ms"
-                        : "failed to load model from '" + config_.model_path + "'";
+    std::shared_ptr<LlamaModelLease> model_lease;
+    const std::string model_key = shared_model_key(config_);
+    {
+        std::lock_guard<std::mutex> lock(g_shared_model_mutex);
+        const auto found = g_shared_models.find(model_key);
+        if (found != g_shared_models.end()) {
+            model_lease = found->second.lock();
         }
-        return false;
     }
-    if ((load_progress.cancelled ||
-         (config_.load_cancel &&
-          config_.load_cancel->load(std::memory_order_relaxed)))) {
-        llama_model_free(model);
-        error = "model load cancelled";
-        return false;
-    }
-    if (config_.load_timeout_ms > 0 &&
-        std::chrono::steady_clock::now() - load_progress.started >=
-            std::chrono::milliseconds(config_.load_timeout_ms)) {
-        llama_model_free(model);
-        error = "model load timed out after " +
-                std::to_string(config_.load_timeout_ms) + " ms";
-        return false;
+    llama_model* model = nullptr;
+    if (model_lease) {
+        model = model_lease->model;
+    } else {
+        model = llama_model_load_from_file(config_.model_path.c_str(),
+                                           model_params);
+        if (model == nullptr) {
+            if (load_progress.cancelled ||
+                (config_.load_cancel &&
+                 config_.load_cancel->load(std::memory_order_relaxed))) {
+                error = "model load cancelled";
+            } else {
+                error = load_progress.timed_out
+                            ? "model load timed out after " +
+                                  std::to_string(config_.load_timeout_ms) + " ms"
+                            : "failed to load model from '" + config_.model_path + "'";
+            }
+            return false;
+        }
+        if ((load_progress.cancelled ||
+             (config_.load_cancel &&
+              config_.load_cancel->load(std::memory_order_relaxed)))) {
+            llama_model_free(model);
+            error = "model load cancelled";
+            return false;
+        }
+        if (config_.load_timeout_ms > 0 &&
+            std::chrono::steady_clock::now() - load_progress.started >=
+                std::chrono::milliseconds(config_.load_timeout_ms)) {
+            llama_model_free(model);
+            error = "model load timed out after " +
+                    std::to_string(config_.load_timeout_ms) + " ms";
+            return false;
+        }
+        model_lease = std::make_shared<LlamaModelLease>();
+        model_lease->model = model;
+        std::lock_guard<std::mutex> lock(g_shared_model_mutex);
+        g_shared_models[model_key] = model_lease;
     }
 
     const bool mtp_active =
@@ -799,7 +851,7 @@ bool LlamaEngine::load(std::string& error) {
     }
     llama_context* context = llama_init_from_model(model, context_params);
     if (context == nullptr) {
-        llama_model_free(model);
+        model_lease.reset();
         error = "failed to create llama context for '" + config_.model_path + "'";
         return false;
     }
@@ -807,7 +859,7 @@ bool LlamaEngine::load(std::string& error) {
     const llama_vocab* vocab = llama_model_get_vocab(model);
     if (vocab == nullptr) {
         llama_free(context);
-        llama_model_free(model);
+        model_lease.reset();
         error = "model has no vocabulary";
         return false;
     }
@@ -822,7 +874,7 @@ bool LlamaEngine::load(std::string& error) {
     const std::uint32_t n_seq_max = llama_n_seq_max(context);
     if (n_vocab <= 0 || n_ctx == 0 || n_batch == 0 || n_ubatch == 0) {
         llama_free(context);
-        llama_model_free(model);
+        model_lease.reset();
         error = "loaded model/context has invalid metadata";
         return false;
     }
@@ -865,12 +917,13 @@ bool LlamaEngine::load(std::string& error) {
                         : "MTP helper initialization failed";
             std::free(mtp_error);
             llama_free(context);
-            llama_model_free(model);
+            model_lease.reset();
             return false;
         }
         std::free(mtp_error);
     }
     model_ = model;
+    model_lease_ = std::move(model_lease);
     context_ = context;
     vocab_ = vocab;
     metadata_ = std::move(metadata);
@@ -893,10 +946,8 @@ void LlamaEngine::unload() noexcept {
         llama_free(context_);
         context_ = nullptr;
     }
-    if (model_ != nullptr) {
-        llama_model_free(model_);
-        model_ = nullptr;
-    }
+    model_lease_.reset();
+    model_ = nullptr;
     vocab_ = nullptr;
     metadata_ = {};
 }

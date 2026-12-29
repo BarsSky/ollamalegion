@@ -526,6 +526,27 @@ void test_prefix_cache_reuse(const std::string& model_path) {
           "prefix reuse must not change deterministic generation");
 }
 
+void test_shared_model_contexts(const std::string& model_path) {
+    const LlamaEngineConfig config = test_config(model_path);
+    LlamaEngine first(config);
+    LlamaEngine second(config);
+    std::string error;
+    check(first.load(error), "shared-model first load: " + error);
+    check(second.load(error), "shared-model second load: " + error);
+    LlamaGenerationOptions options;
+    options.max_tokens = 1;
+    const LlamaGenerationResult first_result = first.generate("a", options);
+    const LlamaGenerationResult second_result = second.generate("a", options);
+    check(first_result.ok && second_result.ok,
+          "both shared-model contexts must generate");
+    check(first_result.text == second_result.text,
+          "shared model must not change deterministic generation");
+    first.unload();
+    const LlamaGenerationResult after_unload = second.generate("a", options);
+    check(after_unload.ok,
+          "second context must remain usable after first context unloads");
+}
+
 void test_load_cancelled(const std::string& model_path) {
     LlamaEngineConfig config = test_config(model_path);
     config.load_cancel = std::make_shared<std::atomic<bool>>(true);
@@ -562,6 +583,7 @@ int main(int argc, char** argv) {
     test_chat_template_override(model_path);
     test_fallback_thinking_soft_prompt(model_path);
     test_prefix_cache_reuse(model_path);
+    test_shared_model_contexts(model_path);
     test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";

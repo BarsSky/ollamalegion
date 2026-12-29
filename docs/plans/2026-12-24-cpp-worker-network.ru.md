@@ -1238,7 +1238,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29 (pre-pause checkpoint): нативный worker содержит 79 маршрутов;
   runtime config update/reload покрывает MTP/MoE/RPC gates, limits, toolsThinking,
   reasoning, HF и operatorLoad shadow; lazy generation load валидирует
-  profile operatorLoad; проверены CPU/CUDA/Vulkan CTest 8/8, MinGW 4/4,
+  profile operatorLoad (route-тест nCpuMoe на dense → 400); проверены
+  CPU/CUDA/Vulkan CTest 8/8, MinGW 4/4,
   parity native vs `gpu-r1252` (tools+reasoning), Vulkan/CPU smoke на 13.34 и
   RPC-раскладка с D-моделью текущего хоста. Открыты: multi-slot/full
   slotPlan, parallel MTP,

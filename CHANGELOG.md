@@ -321,6 +321,7 @@
 - Native-vs-Go `gpu-r1252` parity smoke after lazy operatorLoad validation (Qwen3-4B, tools+reasoning): PASSED; temp container removed.
 - Latest Vulkan build after lazy operatorLoad validation re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after lazy operatorLoad validation passed CTest 8/8 each.
+- Pre-pause checkpoint notes the lazy profile operatorLoad route test.
 - Latest MSVC CUDA/Vulkan test rebuilds after the lazy profile operator validation test passed CTest 8/8 each.
 - Added a route test for invalid profile operatorLoad on lazy auto-load (dense model + nCpuMoe → 400 with capability mismatch).
 - Lazy generation loads now validate profile-inherited operatorLoad capability gates before applying (same as explicit loads).

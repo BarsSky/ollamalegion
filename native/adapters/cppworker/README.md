@@ -75,8 +75,7 @@ implicit host/GPU/model defaults. The default build exposes health/version and
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
 parallel MTP/per-seq rollback,
-full memfit, P-9 buffered/auto-stream and full
-R1124/R1126 parser parity, and the final canary.
+full memfit, P-9 buffered/auto-stream and the final canary.
 
 ## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)
 
@@ -176,7 +175,7 @@ Explicitly out of scope in this increment:
   `operatorLoad.nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`);
   unsupported semantic fields return `501`, invalid/unsupported operatorLoad
   values return `400`;
-- full Go cppworker parity, full R1124/R1126 structured chat parsing,
+- full Go cppworker parity,
   OpenAI
   logprobs,
   grammars;

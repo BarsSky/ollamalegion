@@ -2049,7 +2049,7 @@ EngineGenerateResult EngineService::generate_impl(
     }
 
     result.text = generated.text;
-    if (!chat_tools.empty() && native_chat_parse_enabled()) {
+    if (!chat_messages.empty() && native_chat_parse_enabled()) {
         const LlamaChatParseResult parsed = impl_->engine->parse_chat(
             chat_messages, generated.text, request.include_reasoning,
             chat_tools, request.tool_choice_mode, request.tool_choice_name,

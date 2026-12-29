@@ -1069,13 +1069,16 @@ EngineMtpStats EngineService::mtp_stats() const {
     EngineMtpStats result;
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     std::lock_guard<std::mutex> lock(impl_->tokenize_mutex);
-    if (impl_->engine) {
-        const LlamaMtpStats stats = impl_->engine->mtp_stats();
-        result.active = stats.active;
-        result.requests = stats.requests;
-        result.drafted = stats.drafted;
-        result.accepted = stats.accepted;
-        result.generated = stats.generated;
+    const auto add = [&result](const LlamaMtpStats& stats) {
+        result.active = result.active || stats.active;
+        result.requests += stats.requests;
+        result.drafted += stats.drafted;
+        result.accepted += stats.accepted;
+        result.generated += stats.generated;
+    };
+    if (impl_->engine) add(impl_->engine->mtp_stats());
+    for (const auto& slot_engine : impl_->slot_engines) {
+        if (slot_engine) add(slot_engine->mtp_stats());
     }
 #endif
     return result;

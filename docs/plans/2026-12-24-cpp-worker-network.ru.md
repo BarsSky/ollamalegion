@@ -1518,8 +1518,16 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `scheduler_slots`; multi-class route test verifies 2 slots, 2 max_slots and
   scheduler_slots=2. Slot contexts are independent contexts, not yet the
   C-bridge batched decode path.
-- Still pending: C-bridge batched decode, parallel MTP wiring/per-seq verify
-  rollback, full memfit, production canary.
+- Stage C partial (round 515): each multi-slot context creates its own MTP
+  helper on the shared model; `EngineService::mtp_stats` sums stats across
+  all slot contexts; advisor wording and `flags.mtp_parallel` reflect active
+  multi-context MTP (`enable_batched_parallel` remains false). Live
+  Qwen3.8-9B slotPlan (2 classes, max_slots=2, scheduler_slots=2): two
+  concurrent generate requests returned 200, aggregated mtp_stats
+  requests=2/accepted=2/drafted=6. C-bridge batched decode and per-seq
+  verify/rollback remain open.
+- Still pending: C-bridge batched decode, per-seq verify/rollback, full
+  memfit, production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

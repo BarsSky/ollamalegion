@@ -36,6 +36,11 @@ implicit host/GPU/model defaults. The default build exposes health/version and
 - R1253 native nested tool-argument coercion (`tool_args_coercion.hpp`, anyOf/oneOf,
   integer/number/boolean, schema properties/items) has unit coverage; live
   `read_files.start_line` returned integer `3`.
+- Parallel MTP verified live on Qwen3.8-9B with a 2-class slotPlan
+  (`max_slots=2`, `scheduler_slots=2`): two concurrent generate requests
+  returned 200; aggregated `mtp_stats` showed requests=2, accepted=2,
+  drafted=6 and `flags.mtp_parallel=true`. This is per-context MTP, not yet
+  C-bridge batched decode.
 - R1254/R1255 native unloading state: `/health` and `/api/models` expose
   `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
   with `retryAfterMs` while unload is active; serialization already comes from the
@@ -120,7 +125,8 @@ those first blocks are excluded from the GPU weight pool; model cards expose
 remain open.
 
 Still open before the Go worker can be retired: C-bridge batched decode,
-parallel MTP/per-seq rollback, full memfit and the final canary. P-9 buffered and balancer auto-stream paths
+per-seq verify/rollback, full memfit and the final canary. Parallel MTP per
+slot context is verified; C-bridge batched decode is not yet wired. P-9 buffered and balancer auto-stream paths
 have been verified separately.
 
 ## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)

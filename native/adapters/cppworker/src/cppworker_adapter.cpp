@@ -4787,8 +4787,8 @@ json gguf_load_capabilities_json(const GgufCapabilities& caps) {
             "mtp feature is disabled (CPPWORKER_ENABLE_MTP=false)";
     } else if (caps.nextn_predict_layers > 0) {
         load["reason"] =
-            "mtp helper available (single sequence, n_parallel=1, no slotPlan; "
-            "draft reserve 256 MiB in fit)";
+            "mtp helper available (one helper per slot context; n_parallel=1 "
+            "per context; draft reserve 256 MiB in fit)";
     } else {
         load["reason"] = "model has no MTP layer";
     }
@@ -10551,7 +10551,10 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"reasoning_fallback_without_thinking",
          native_reasoning_fallback_enabled()},
         {"enable_batched_parallel", false},
-        {"mtp_parallel", false},
+        {"mtp_parallel",
+         native_mtp_feature_enabled() && engine_service_ &&
+             engine_service_->slot_count() > 1 &&
+             engine_service_->mtp_stats().active},
         {"batched_prefill_chunk", [] {
              const char* raw = std::getenv("CPPWORKER_BATCHED_PREFILL_CHUNK");
              if (raw == nullptr || raw[0] == '\0') return 128;

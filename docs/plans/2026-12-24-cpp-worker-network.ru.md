@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 477): extended canary surfaces via temporary balancer:
+  non-stream/stream chat, OpenAI stream `[DONE]`, tools chat — all 200; cleanup done.
 - 2026-12-29 (round 475): isolated canary dry-run on temporary `balancer:r1256`
   (alternate ports, stack config copy, temp state): native registered as
   `native-canary`, model loaded via balancer, `/api/chat` 200 `OK` (eval 1).

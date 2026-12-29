@@ -1525,4 +1525,3 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - parallel MTP и per-seq verify/rollback;
 - полный Go memfit (SWA/loop/QSA и RAM-side accounting);
 - production canary и перевод ролей; Go-воркер остаётся fallback.
-

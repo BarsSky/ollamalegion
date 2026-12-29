@@ -1199,6 +1199,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: latest Vulkan после reasoningBudget снова проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: после reasoningBudget config update CUDA/Vulkan пересобраны, CTest 8/8.
+- 2026-12-29: parity smoke native vs `gpu-r1252` после shadow mode — PASSED;
+  temp container удалён.
 - 2026-12-29: handoff-снимок дополнен operatorLoad shadow semantics.
 - 2026-12-29: latest Vulkan после shadow mode проверен на 13.34:
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.

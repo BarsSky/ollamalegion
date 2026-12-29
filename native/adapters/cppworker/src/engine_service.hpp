@@ -241,6 +241,7 @@ struct EngineGenerateRequest {
     // X-User-Id headers, matching the Go tracker's inputs).
     std::string request_id;
     std::string user_id;
+    std::string session_id;
     // OpenAI stream_options.include_usage; Go defaults to true when the option
     // is absent or null.
     bool include_usage = true;

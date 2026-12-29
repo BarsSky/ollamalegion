@@ -2969,6 +2969,96 @@ void apply_history_compaction(std::vector<EngineChatMessage>& messages) {
     }
 }
 
+int native_tool_loop_limit() {
+    const char* raw = std::getenv("CPPWORKER_TOOL_LOOP_LIMIT");
+    if (raw == nullptr) return 3;
+    try {
+        const int value = std::stoi(lower_trim(raw));
+        if (value < 0) return 3;
+        return value;
+    } catch (...) {
+        return 3;
+    }
+}
+
+struct ToolLoopState {
+    std::string signature;
+    int count = 0;
+    std::chrono::steady_clock::time_point updated;
+};
+
+std::mutex g_tool_loop_mutex;
+std::map<std::string, ToolLoopState> g_tool_loop_states;
+
+std::string tool_loop_signature(const std::string& name,
+                                const std::string& arguments) {
+    std::string normalized = arguments;
+    json parsed = json::parse(arguments, nullptr, false);
+    if (!parsed.is_discarded()) normalized = parsed.dump();
+    std::string material = name;
+    material.push_back('\0');
+    material += normalized;
+    unsigned char digest[SHA256_DIGEST_SIZE] = {};
+    sha256_hash(digest,
+                reinterpret_cast<const unsigned char*>(material.data()),
+                material.size());
+    return name + ":" + hex_bytes(digest, 6);
+}
+
+bool apply_tool_loop_guard(EngineGenerateResult& result,
+                           const EngineGenerateRequest& request,
+                           const std::string& model) {
+    const int limit = native_tool_loop_limit();
+    if (limit <= 0 || result.tool_calls.empty()) return false;
+    const std::string key =
+        model + '\0' + (request.session_id.empty() ? std::string()
+                                                    : request.session_id);
+    const auto now = std::chrono::steady_clock::now();
+    std::lock_guard<std::mutex> lock(g_tool_loop_mutex);
+    for (auto it = g_tool_loop_states.begin(); it != g_tool_loop_states.end();) {
+        if (now - it->second.updated > std::chrono::minutes(30)) {
+            it = g_tool_loop_states.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (g_tool_loop_states.size() > 64 && !g_tool_loop_states.empty()) {
+        auto oldest = g_tool_loop_states.begin();
+        for (auto it = g_tool_loop_states.begin(); it != g_tool_loop_states.end();
+             ++it) {
+            if (it->second.updated < oldest->second.updated) oldest = it;
+        }
+        g_tool_loop_states.erase(oldest);
+    }
+    ToolLoopState& state = g_tool_loop_states[key];
+    for (const EngineToolCall& call : result.tool_calls) {
+        const std::string signature = tool_loop_signature(call.name, call.arguments);
+        if (signature == state.signature) {
+            ++state.count;
+        } else {
+            state.signature = signature;
+            state.count = 1;
+        }
+        state.updated = now;
+        if (state.count > limit) {
+            result.tool_calls.clear();
+            const std::string tool_name =
+                call.name.empty() ? std::string("tool") : call.name;
+            result.text =
+                "Инструмент «" + tool_name +
+                "» вызван с теми же аргументами " +
+                std::to_string(limit) +
+                " раза подряд; следующая попытка остановлена. Результат не "
+                "изменится, дальнейшие вызовы остановлены. Измените аргументы, "
+                "выберите другой способ проверки или завершите ответ объяснением.";
+            result.done_reason = "stop";
+            result.parsed_chat = true;
+            return true;
+        }
+    }
+    return false;
+}
+
 std::time_t file_modified_time(const std::string& path) {
     std::error_code error;
     const auto file_time =
@@ -3359,7 +3449,7 @@ void stream_chat_tools_response(EngineService& engine_service,
         line.push_back('\n');
         sink.write(std::move(line));
     };
-    const bool stream_content = native_tools_stream_content_enabled();
+    bool stream_content = native_tools_stream_content_enabled();
     ReasoningStreamState parser;
     ToolContentStreamGuard content_guard;
     bool initial_written = false;
@@ -3415,6 +3505,12 @@ void stream_chat_tools_response(EngineService& engine_service,
         }
         apply_fallback_tool_calls(result);
         result.text = strip_leading_chat_markers(std::move(result.text));
+        const std::string guard_model = result.model.empty() ? model : result.model;
+        const bool loop_tripped = apply_tool_loop_guard(result, request, guard_model);
+        if (loop_tripped && stream_content) {
+            (void)content_guard.finish(false);
+            stream_content = false;
+        }
         const ReasoningSplit parsed = parsed_chat_reasoning(result);
         std::string content = parsed.content;
         if (!result.tool_calls.empty() && trim_ascii(content).empty()) {
@@ -3619,7 +3715,7 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
         sink.write(std::move(line));
     };
     const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
-    const bool stream_content = native_tools_stream_content_enabled();
+    bool stream_content = native_tools_stream_content_enabled();
     ReasoningStreamState parser;
     ToolContentStreamGuard content_guard;
     bool role_written = false;
@@ -3685,6 +3781,12 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
         }
         apply_fallback_tool_calls(result);
         result.text = strip_leading_chat_markers(std::move(result.text));
+        const std::string guard_model = result.model.empty() ? model : result.model;
+        const bool loop_tripped = apply_tool_loop_guard(result, request, guard_model);
+        if (loop_tripped && stream_content) {
+            (void)content_guard.finish(false);
+            stream_content = false;
+        }
         const ReasoningSplit parsed = parsed_chat_reasoning(result);
         std::string content = parsed.content;
         if (!result.tool_calls.empty() && trim_ascii(content).empty()) {
@@ -9086,7 +9188,8 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_TOOLS_STREAM_CONTENT" ||
             key == "CPPWORKER_HISTORY_COMPACT" ||
             key == "CPPWORKER_DEFAULT_N_PREDICT_REASONING" ||
-            key == "CPPWORKER_REASONING_MIN_N_PREDICT";
+            key == "CPPWORKER_REASONING_MIN_N_PREDICT" ||
+            key == "CPPWORKER_TOOL_LOOP_LIMIT";
         if (!supported) continue;
         if (!set_process_env_value(key.c_str(), value)) continue;
         if (std::find(applied.begin(), applied.end(), key) == applied.end()) {
@@ -9375,6 +9478,21 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("reasoningMinNPredict");
+        } else if (key == "toolLoopLimit") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 0 ||
+                value.get<std::int64_t>() > 1000LL) {
+                validation_errors.push_back(
+                    "toolLoopLimit: expected integer in [0,1000]");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_TOOL_LOOP_LIMIT",
+                                       std::to_string(value.get<std::int64_t>()))) {
+                validation_errors.push_back(
+                    "toolLoopLimit: cannot update environment");
+                continue;
+            }
+            applied.push_back("toolLoopLimit");
         } else if (key == "historyCompact") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9786,7 +9904,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_TOOLS_STREAM_CONTENT",
                             "CPPWORKER_HISTORY_COMPACT",
                             "CPPWORKER_DEFAULT_N_PREDICT_REASONING",
-                            "CPPWORKER_REASONING_MIN_N_PREDICT"}) {
+                            "CPPWORKER_REASONING_MIN_N_PREDICT",
+                            "CPPWORKER_TOOL_LOOP_LIMIT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }
@@ -9824,6 +9943,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
              if (raw == nullptr) return 1024;
              try { return std::stoi(raw); } catch (...) { return 1024; }
          }()},
+        {"tool_loop_limit", native_tool_loop_limit()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
         {"max_n_ctx", native_max_n_ctx_cap()},
@@ -11637,6 +11757,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.model = model;
     engine_request.request_id = request_id_for(request, "gen");
     engine_request.user_id = request_header_value(request, "X-User-Id");
+    engine_request.session_id = request_header_value(request, "X-Session-ID");
     engine_request.prompt = prompt;
     engine_request.generate_system = generate_system;
     engine_request.generate_raw = generate_raw;
@@ -11864,6 +11985,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.model = model;
     engine_request.request_id = request_id_for(request, "chat");
     engine_request.user_id = request_header_value(request, "X-User-Id");
+    engine_request.session_id = request_header_value(request, "X-Session-ID");
     apply_history_compaction(messages);
     engine_request.chat_messages = std::move(messages);
     engine_request.chat_template = chat_template;
@@ -12107,6 +12229,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.model = model;
     engine_request.request_id = request_id_for(request, "oai");
     engine_request.user_id = request_header_value(request, "X-User-Id");
+    engine_request.session_id = request_header_value(request, "X-Session-ID");
     apply_history_compaction(messages);
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
@@ -12339,6 +12462,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.model = model;
     engine_request.request_id = request_id_for(request, "oai-cmpl");
     engine_request.user_id = request_header_value(request, "X-User-Id");
+    engine_request.session_id = request_header_value(request, "X-Session-ID");
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
     engine_request.include_usage = include_usage;

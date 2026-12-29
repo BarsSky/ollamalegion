@@ -422,14 +422,14 @@ void test_config_state_and_direct_routes() {
         Request update = authenticated_request(
             http::verb::put, "/api/v1/cppworker/config/update");
         update.set(http::field::content_type, "application/json");
-        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","toolsStreamContent":false,"historyCompact":"on","defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","reasoningBudget":64,"operatorLoadShadow":true,"chatParseEnabled":false,"unknownField":1})";
+        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","toolsStreamContent":false,"historyCompact":"on","defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"toolLoopLimit":7,"rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","reasoningBudget":64,"operatorLoadShadow":true,"chatParseEnabled":false,"unknownField":1})";
         update.prepare_payload();
         const Response updated = router.handle(update);
         check(updated.result() == http::status::ok,
               "PUT config/update must return 200");
         const json updated_body =
             parse_json(updated, "PUT config/update");
-        check(updated_body.at("applied").size() == 14 &&
+        check(updated_body.at("applied").size() == 15 &&
                   updated_body.contains("validation_errors") &&
                   updated_body.at("validation_errors").size() == 1,
               "config/update must apply MoE/toolsThinking/RPC gates and report unknown fields");
@@ -464,8 +464,9 @@ void test_config_state_and_direct_routes() {
                   updated_flags.at("effective").at("default_n_predict_reasoning") ==
                       12000 &&
                   updated_flags.at("effective").at("reasoning_min_n_predict") ==
-                      2048,
-              "config/update must update effective MoE/toolsThinking/RPC/HF/reasoning/shadow/chat-parse/tools-stream/history-compact/reasoning-budget gates");
+                      2048 &&
+                  updated_flags.at("effective").at("tool_loop_limit") == 7,
+              "config/update must update effective MoE/toolsThinking/RPC/HF/reasoning/shadow/chat-parse/tools-stream/history-compact/reasoning-budget/tool-loop gates");
     }
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_ENABLE_MOE_CACHE", "");
@@ -482,6 +483,7 @@ void test_config_state_and_direct_routes() {
     _putenv_s("CPPWORKER_HISTORY_COMPACT", "");
     _putenv_s("CPPWORKER_DEFAULT_N_PREDICT_REASONING", "");
     _putenv_s("CPPWORKER_REASONING_MIN_N_PREDICT", "");
+    _putenv_s("CPPWORKER_TOOL_LOOP_LIMIT", "");
 #else
     unsetenv("CPPWORKER_ENABLE_MOE_CACHE");
     unsetenv("CPPWORKER_ENABLE_N_CPU_MOE");
@@ -497,6 +499,7 @@ void test_config_state_and_direct_routes() {
     unsetenv("CPPWORKER_HISTORY_COMPACT");
     unsetenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING");
     unsetenv("CPPWORKER_REASONING_MIN_N_PREDICT");
+    unsetenv("CPPWORKER_TOOL_LOOP_LIMIT");
 #endif
     const Response flags_unauth = router.handle(
         Request{http::verb::get, "/api/v1/cppworker/flags", 11});
@@ -715,6 +718,7 @@ void test_config_reload() {
         output << "CPPWORKER_HISTORY_COMPACT=on\n";
         output << "CPPWORKER_DEFAULT_N_PREDICT_REASONING=12000\n";
         output << "CPPWORKER_REASONING_MIN_N_PREDICT=2048\n";
+        output << "CPPWORKER_TOOL_LOOP_LIMIT=7\n";
     }
     CppWorkerConfig config;
     config.api_token = kTestToken;
@@ -728,7 +732,7 @@ void test_config_reload() {
     check(response.result() == http::status::ok,
           "POST config/reload must return 200");
     const json body = parse_json(response, "POST config/reload");
-    check(body.at("applied").size() == 11,
+    check(body.at("applied").size() == 12,
           "config/reload must apply all supported env keys (BOM-safe)");
     const json flags = parse_json(
         router.handle(authenticated_request(http::verb::get,
@@ -754,8 +758,9 @@ void test_config_reload() {
               flags.at("effective").at("tools_stream_content") == false &&
               flags.at("effective").at("history_compact") == "on" &&
               flags.at("effective").at("default_n_predict_reasoning") == 12000 &&
-              flags.at("effective").at("reasoning_min_n_predict") == 2048,
-          "config/reload must update effective runtime/RPC/reasoning/HF/shadow/chat-parse/tools-stream/history-compact/budget gates");
+              flags.at("effective").at("reasoning_min_n_predict") == 2048 &&
+              flags.at("effective").at("tool_loop_limit") == 7,
+          "config/reload must update effective runtime/RPC/reasoning/HF/shadow/chat-parse/tools-stream/history-compact/budget/tool-loop gates");
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_MAX_N_CTX", "");
     _putenv_s("CPPWORKER_TOOLS_THINKING", "");
@@ -768,6 +773,7 @@ void test_config_reload() {
     _putenv_s("CPPWORKER_HISTORY_COMPACT", "");
     _putenv_s("CPPWORKER_DEFAULT_N_PREDICT_REASONING", "");
     _putenv_s("CPPWORKER_REASONING_MIN_N_PREDICT", "");
+    _putenv_s("CPPWORKER_TOOL_LOOP_LIMIT", "");
 #else
     unsetenv("CPPWORKER_MAX_N_CTX");
     unsetenv("CPPWORKER_TOOLS_THINKING");
@@ -780,6 +786,7 @@ void test_config_reload() {
     unsetenv("CPPWORKER_HISTORY_COMPACT");
     unsetenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING");
     unsetenv("CPPWORKER_REASONING_MIN_N_PREDICT");
+    unsetenv("CPPWORKER_TOOL_LOOP_LIMIT");
 #endif
     std::error_code remove_error;
     std::filesystem::remove(env_file, remove_error);

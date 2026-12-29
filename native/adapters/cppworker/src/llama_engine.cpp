@@ -29,6 +29,18 @@ namespace ol::adapters::cppworker {
 
 namespace {
 
+std::uint32_t native_prefill_chunk_cap() {
+    const char* raw = std::getenv("CPPWORKER_BATCHED_PREFILL_CHUNK");
+    if (raw == nullptr || raw[0] == '\0') return 128;
+    try {
+        const long value = std::strtol(raw, nullptr, 10);
+        if (value < 0 || value > 8192) return 128;
+        return value == 0 ? 0 : static_cast<std::uint32_t>(value);
+    } catch (...) {
+        return 128;
+    }
+}
+
 static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::auto_detect) ==
                   static_cast<std::int32_t>(LLAMA_LOAD_MODE_AUTO),
               "LlamaModelLoadMode::auto_detect must match llama_load_mode");
@@ -417,7 +429,8 @@ bool decode_prompt(llama_context* context,
                    std::string& error,
                    bool all_outputs = false,
                    std::uint32_t start_position = 0,
-                   const std::function<bool()>* should_cancel = nullptr) {
+                   const std::function<bool()>* should_cancel = nullptr,
+                   std::uint32_t chunk_cap = 0) {
     if (n_batch == 0) {
         error = "context batch size is zero";
         return false;
@@ -430,8 +443,11 @@ bool decode_prompt(llama_context* context,
             error = "generation cancelled";
             return false;
         }
-        const std::size_t chunk = std::min<std::size_t>(
+        std::size_t chunk = std::min<std::size_t>(
             static_cast<std::size_t>(n_batch), tokens.size() - offset);
+        if (chunk_cap > 0) {
+            chunk = std::min<std::size_t>(chunk, chunk_cap);
+        }
         BatchPtr batch = make_batch(context);
         if (!batch) {
             error = "llama_batch_ext_init failed";
@@ -1630,7 +1646,7 @@ LlamaGenerationResult LlamaEngine::generate(
     std::string decode_error;
     if (!decode_prompt(context_, prompt_suffix, metadata_.n_batch,
                        decode_error, false, static_cast<std::uint32_t>(common),
-                       &options.should_cancel)) {
+                       &options.should_cancel, native_prefill_chunk_cap())) {
         cached_tokens_.clear();
         if (decode_error == "generation cancelled" && options.should_cancel &&
             options.should_cancel()) {

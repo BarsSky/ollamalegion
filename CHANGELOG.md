@@ -8,6 +8,7 @@
 - Canary dry-run after structured parser: `/api/chat` and OpenAI streaming with `think=true` returned 200; `/api/chat` tools returned 200 with `tool_calls` present. Temporary balancer/data/worker removed.
 - Extended isolated canary surfaces: `/api/chat` non-stream/stream, `/v1/chat/completions` stream with `[DONE]`, and `/api/chat` with tools all returned 200 through temporary `balancer:r1256`; temp container/data/worker removed.
 - Latest 13.34 verification after structured parser/auto GPU planner/prefill cancellation: CPU and Vulkan native-only smokes PASSED; RPC layout with D-drive Qwen3 + 13.34 Vulkan donor returned load 200/chat 200 (`OK`, eval 1); temp files cleaned.
+- R1256 prefill cap applied to native decode: `CPPWORKER_BATCHED_PREFILL_CHUNK` (default 128, 0 disables) bounds prompt chunks; exposed as `batched_prefill_chunk` in flags. Multi-slot batched scheduler remains open.
 - Native cooperative cancellation is checked between prompt-prefill chunks (R1256-adjacent): force-cancel/timeout can stop before the whole prompt is decoded; decode returns cancelled instead of error. Full batched prefill-chunk scheduler remains open.
 - `/api/models` now returns top-level `rpc_server` status (Go parity); `/api/v1/cppworker/flags` exposes RPC child bin/bind/port/devices/restart/debug/include-CPU/external fields and env keys; live checks passed.
 - Flat auto-offload planner now adds free VRAM of admitted RPC endpoints when RPC is enabled; live RPC auto test (local CPU client + 13.34 Vulkan donor, Qwen3) with `gpuLayers:-2` applied `-1`.

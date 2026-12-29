@@ -10271,7 +10271,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_DEFAULT_N_PREDICT_REASONING",
                             "CPPWORKER_REASONING_MIN_N_PREDICT",
                             "CPPWORKER_TOOL_LOOP_LIMIT",
-                            "CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING"}) {
+                            "CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING",
+                            "CPPWORKER_BATCHED_PREFILL_CHUNK"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }
@@ -10323,6 +10324,11 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
          native_reasoning_fallback_enabled()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
+        {"batched_prefill_chunk", [] {
+             const char* raw = std::getenv("CPPWORKER_BATCHED_PREFILL_CHUNK");
+             if (raw == nullptr || raw[0] == '\0') return 128;
+             try { return std::stoi(raw); } catch (...) { return 128; }
+         }()},
         {"max_n_ctx", native_max_n_ctx_cap()},
         {"env_effective", env_effective},
     };

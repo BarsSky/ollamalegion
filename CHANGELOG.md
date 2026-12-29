@@ -1,3 +1,4 @@
+- P-9 completed across buffered and auto-stream paths: native buffered tools run (`CPPWORKER_TOOLS_STREAM_CONTENT=0`) passed surface matrix (`echo {"x":1}`); temporary `balancer:r1256` with `LB_OPENAI_AUTO_STREAM=true` returned 200 JSON for plain and tools+think non-stream requests. Temp balancer/data/worker removed.
 - P-9 native surface matrix added (`native/adapters/cppworker/tests/surface_matrix.py`): same tools+think fixture through Ollama non-stream/stream and OpenAI Chat Completions non-stream/stream; all four assistant payloads and tool-call semantics (`echo {"x":1}`) matched. Buffered/auto-stream remain balancer-owned.
 - Latest Vulkan build after tools content streaming passed full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Tools streaming content passed native-vs-Go `gpu-r1252` parity (tools+reasoning) and MSVC CUDA/Vulkan CTest 8/8 each.

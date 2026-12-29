@@ -92,7 +92,8 @@ VRAM of admitted RPC endpoints, 5% headroom and 512 MiB overhead; all layers fit
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
 parallel MTP/per-seq rollback,
-full memfit, P-9 buffered/auto-stream and the final canary.
+full memfit and the final canary. P-9 buffered and balancer auto-stream paths
+have been verified separately.
 
 ## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)
 
@@ -123,8 +124,10 @@ the native port must eventually preserve:
 - P-9 surface matrix: `tests/surface_matrix.py` sends one tools+think fixture
   through Ollama non-stream/stream and OpenAI Chat Completions non-stream/stream
   and checks assistant payloads plus identical tool-call semantics. Latest run:
-  all four returned `echo {"x":1}`; `SURFACE MATRIX PASSED`. Buffered/auto-stream
-  paths remain balancer-owned.
+  all four returned `echo {"x":1}`; `SURFACE MATRIX PASSED`. Buffered run
+  (`CPPWORKER_TOOLS_STREAM_CONTENT=0`) passed the same matrix. Balancer
+  auto-stream (`LB_OPENAI_AUTO_STREAM=true`) returned 200 JSON for plain and
+  tools+think non-stream requests.
 
 Major parity items (parallel MTP, multi-slot scheduler/classes, HF bundle/advanced flows) remain unimplemented; the current
 Stage 2b+ adapter covers health/identity, the single-model engine with lazy

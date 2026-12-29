@@ -190,11 +190,11 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
   helper execution is now wired for MTP-capable models (single-sequence,
   opt-in); Qwen4-35B-A3B manual smoke loaded with `mtp=true` and generated one
   token. Parallel/default-on MTP and MTP advice remain open.
-- [ ] R1220/P-9: единая surface-fidelity матрица direct/buffered/non-stream/
-  auto-stream для OpenAI и Ollama, включая tools+reasoning. Native parity smoke
-  now checks `think=true` tools reasoning field presence across Ollama/OpenAI,
-  native/Go, non-stream and streaming; parity против `gpu-r1252` (with tools)
-  PASSED. Buffered/auto-stream paths remain balancer-owned and open.
+- [x] R1220/P-9: matrix direct/buffered/non-stream/auto-stream для OpenAI и
+  Ollama, включая tools+reasoning. `tests/surface_matrix.py` PASSED across
+  Ollama/OpenAI non-stream+stream (`echo {"x":1}` identical); buffered
+  (`CPPWORKER_TOOLS_STREAM_CONTENT=0`) PASSED; balancer auto-stream
+  (`LB_OPENAI_AUTO_STREAM=true`) returned 200 JSON for plain and tools+think.
 - [x] R1231/R1234: identity-file manifest loader + SHA-256 digest в
   composition root; adapter/registration и CLI smoke прошли.
 - [x] R1238: identity manifest preserves the build-identity `-dirty` commit
@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 488): buffered native tools and balancer auto-stream P-9
+  paths PASSED; temp balancer/data/worker removed.
 - 2026-12-29 (round 487): P-9 surface matrix script added and PASSED for
   Ollama non-stream/stream + OpenAI non-stream/stream with tools+think; identical
   tool-call semantics; buffered/auto-stream balancer-owned.

@@ -4,7 +4,9 @@ package cppbackend
 // counters; reading them must not take inst.mu, otherwise /api/models would
 // block behind an active long generation.
 func fillModelInfoMTPStatsR1154(inst *modelInstance, info *ModelInfo) {
-	if inst == nil || inst.handle == nil || info == nil {
+	// R1254: handle снимается во время unloading; не трогаем его из
+	// lock-free снимка, пока запись ещё видна в /api/models.
+	if inst == nil || inst.unloading.Load() || inst.handle == nil || info == nil {
 		return
 	}
 	st, err := inst.handle.GetMTPStats()

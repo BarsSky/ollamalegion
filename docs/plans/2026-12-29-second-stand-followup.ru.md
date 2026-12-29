@@ -275,3 +275,29 @@ unload при активном запросе штатно возвращает 
   `cppworker:gpu-r1254` содержит CUDA_ARCH=75;86;120; пакет
   `dist/second-stand-r1254/`; экспорт tar — пользователь.
 
+## 6. R1255 — остаточные дефекты unloading (продолжение)
+
+- [x] Lock-free снимки `/api/models` не читают scheduler/handle, пока модель
+  в `StateUnloading`: `fillModelInfoBatchedSessionsR1218` и
+  `fillModelInfoMTPStatsR1154` проверяют `inst.unloading`.
+- [x] `load`/`reload`/повторный `unload` во время unloading получают
+  структурированный 409 `model_unloading` с `retryAfterMs` и подсказкой,
+  а не 404/422 или попытку влезть в чужой `FreeModel`.
+- [x] `GetGPUDevices`/`GetGPUMetrics` копируют `b.gpuDevices` под `b.mu.RLock`
+  — refresh после load/unload пишет тот же срез.
+- [x] Тесты `TestR1255_HandleUnloadModel_WhileUnloading_409`,
+  `TestR1255_HandleReloadModel_WhileUnloading_409`, `TestR1254_UnloadingStateVisible`.
+- [ ] Сборка r1255 (75;86;120) и пакет переноса.
+
+### 6.1. `stale` GPU-снимок: что проверено
+
+`/api/gpu` отдаёт снимок `b.gpuDevices`; после load/unload и теперь после
+неуспешной загрузки он обновляется. `R902`/`MemfitBudget` читают этот снимок;
+в архиве `07:00:50 vram_free_mb=14612` был физически верным (модель ещё не
+освобождена), а `07:04:16 vram_free_mb=42345` — вернувшимся. Локальный NVML
+агента (если доступен) видит память всех процессов и перекрывает снимок.
+Если локального NVML нет, снимок может отставать от изменений *других*
+процессов; это ограничение fallback-источника, а не ошибочный учёт unload.
+Live-refresh по HTTP не добавлял: CUDA-вызов в `/api/gpu` мог бы блокировать
+опрос агента во время инференса.
+

@@ -15,6 +15,19 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
+// writeModelUnloadingConflictR1255 — R1254/R1255: модель уже в состоянии
+// unloading (FreeModel ждёт активный batched-decode). Не даём второму
+// load/reload/unload ввязаться в неё; клиент получает явный retry hint.
+func writeModelUnloadingConflictR1255(w http.ResponseWriter, name string) {
+	writeJSON(w, http.StatusConflict, map[string]interface{}{
+		"error":        "model is currently unloading",
+		"code":         "model_unloading",
+		"name":         name,
+		"retryAfterMs": 2000,
+		"hint":         "wait until the model disappears from /api/models, then retry the operation",
+	})
+}
+
 // preflightOperatorLoadR1161 — validate operatorLoad against resolved model
 // metadata before the async/reload path. R1159 did this for /api/models/load;
 // reload/profile-apply has the same failure mode (400 lost in a background
@@ -431,6 +444,10 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	// инстанса в состоянии loading нет). Без этого один умерший владелец заявки
 	// блокировал все последующие загрузки модели до перезапуска контейнера
 	// (живой стенд, D3: «load висел 260 c, unload отвечал 409 model is loading»).
+	if info, getErr := backend.GetModel(modelName); getErr == nil && info.State == cppbackend.StateUnloading {
+		writeModelUnloadingConflictR1255(w, modelName)
+		return
+	}
 	reclaimStaleClaimR303(modelName, "load")
 	lockOk, lockErr := backend.TryLockLoadR303(modelName, "load")
 	if lockErr != nil {
@@ -772,6 +789,10 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusNotFound, "model not currently loaded: "+err.Error()+
 			" ? use /api/models/load to load it first")
+		return
+	}
+	if current.State == cppbackend.StateUnloading {
+		writeModelUnloadingConflictR1255(w, req.Name)
 		return
 	}
 

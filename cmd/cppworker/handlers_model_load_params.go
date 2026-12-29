@@ -448,6 +448,10 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	estimatedMs := estimateLoadTimeMs(modelPath, opts.ContextSize)
 
 	// R303: мёртвую заявку на загрузку снимаем сами (см. load_progress.go).
+	if info, getErr := backend.GetModel(modelName); getErr == nil && info.State == cppbackend.StateUnloading {
+		writeModelUnloadingConflictR1255(w, modelName)
+		return
+	}
 	reclaimStaleClaimR303(modelName, "load-with-params")
 	lockOk, lockErr := backend.TryLockLoadR303(modelName, "load-with-params")
 	if lockErr != nil {

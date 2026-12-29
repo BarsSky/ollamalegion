@@ -31,8 +31,8 @@ const unloadTestModel = "gemma-4-E4B-it-Q4_K_M"
 func setupUnloadTestBackend(t *testing.T) {
 	t.Helper()
 	cfg := cppbackend.Config{
-		ModelsDir:       t.TempDir(),
-		DefaultCtxSize:  4096,
+		ModelsDir:        t.TempDir(),
+		DefaultCtxSize:   4096,
 		DefaultBatchSize: 512,
 	}
 	backend = cppbackend.NewBackend(cfg)
@@ -193,6 +193,47 @@ func TestHandleListModels_IncludesActiveQueries(t *testing.T) {
 
 // injectLoadedModel — fake a loaded model для unload тестов. Помечает model как
 // loaded в backend.models map без реальной C-bridge загрузки.
+// TestR1255_HandleUnloadModel_WhileUnloading_409 — повторный unload не
+// должен ввязываться в уже идущий FreeModel; модель видна как unloading.
+func TestR1255_HandleUnloadModel_WhileUnloading_409(t *testing.T) {
+	setupUnloadTestBackend(t)
+	injectLoadedModel(t, unloadTestModel, nil)
+	if err := backend.MarkModelUnloadingForTest(unloadTestModel); err != nil {
+		t.Fatalf("mark unloading: %v", err)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/api/models/unload?name="+unloadTestModel, nil)
+	handleUnloadModel(w, r)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("expected 409 while unloading, got %d body=%s", w.Code, w.Body.String())
+	}
+	var resp map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp["code"] != "model_unloading" {
+		t.Fatalf("expected model_unloading, got %v (body=%s)", resp["code"], w.Body.String())
+	}
+}
+
+func TestR1255_HandleReloadModel_WhileUnloading_409(t *testing.T) {
+	setupUnloadTestBackend(t)
+	injectLoadedModel(t, unloadTestModel, nil)
+	if err := backend.MarkModelUnloadingForTest(unloadTestModel); err != nil {
+		t.Fatalf("mark unloading: %v", err)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/api/models/reload",
+		strings.NewReader(`{"name":"`+unloadTestModel+`"}`))
+	handleReloadModel(w, r)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("expected 409 while unloading, got %d body=%s", w.Code, w.Body.String())
+	}
+	var resp map[string]interface{}
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp["code"] != "model_unloading" {
+		t.Fatalf("expected model_unloading, got %v (body=%s)", resp["code"], w.Body.String())
+	}
+}
+
 func injectLoadedModel(t *testing.T, name string, _ interface{}) {
 	t.Helper()
 	if err := backend.InjectLoadedModelForTest(name); err != nil {

@@ -11,8 +11,11 @@ func (b *Backend) GetGPUCount() int {
 	return b.gpuCount
 }
 
-// GetGPUDevices возвращает информацию о всех GPU
+// GetGPUDevices возвращает информацию о всех GPU.
+// R1255: копия под RLock — refreshGPUDeviceVRAM пишет снимок под b.mu.
 func (b *Backend) GetGPUDevices() []bridge.GPUDevice {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
 	result := make([]bridge.GPUDevice, len(b.gpuDevices))
 	copy(result, b.gpuDevices)
 	return result
@@ -34,10 +37,15 @@ func VramFreeSourceName(source int) string {
 	}
 }
 
-// GetGPUMetrics возвращает метрики использования GPU
+// GetGPUMetrics возвращает метрики использования GPU.
+// R1255: снимок копируется под RLock; refresh пишет под b.mu.
 func (b *Backend) GetGPUMetrics() []map[string]interface{} {
-	result := make([]map[string]interface{}, 0, b.gpuCount)
-	for _, dev := range b.gpuDevices {
+	b.mu.RLock()
+	devices := make([]bridge.GPUDevice, len(b.gpuDevices))
+	copy(devices, b.gpuDevices)
+	b.mu.RUnlock()
+	result := make([]map[string]interface{}, 0, len(devices))
+	for _, dev := range devices {
 		metrics := map[string]interface{}{
 			"index":        dev.Index,
 			"name":         dev.Name,

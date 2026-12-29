@@ -309,6 +309,23 @@ func (b *Backend) InjectLoadedModelForTest(name string) error {
 	return nil
 }
 
+// MarkModelUnloadingForTest — test helper R1255: пометить инжектированную
+// модель как unloading, не запуская реальный FreeModel. Нужен для проверки
+// 409-ответов load/reload/unload во время выгрузки.
+func (b *Backend) MarkModelUnloadingForTest(name string) error {
+	if b == nil {
+		return fmt.Errorf("nil backend")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	inst, ok := b.models[name]
+	if !ok || inst == nil {
+		return fmt.Errorf("model %s is not injected", name)
+	}
+	inst.unloading.Store(true)
+	return nil
+}
+
 // SetModelReasoningEnabledForTest — test helper: выставить resolved per-model
 // reasoning у уже инжектированного инстанса (см. InjectLoadedModelForTest).
 //

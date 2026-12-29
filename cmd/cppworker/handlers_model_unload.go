@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
@@ -14,6 +15,10 @@ func handleUnloadModel(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("name")
 	if name == "" {
 		writeError(w, http.StatusBadRequest, "name query parameter is required")
+		return
+	}
+	if info, err := backend.GetModel(name); err == nil && info.State == cppbackend.StateUnloading {
+		writeModelUnloadingConflictR1255(w, name)
 		return
 	}
 

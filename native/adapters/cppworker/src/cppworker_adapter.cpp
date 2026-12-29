@@ -4397,6 +4397,8 @@ struct GgufCapabilities {
     std::uint64_t n_kv_heads = 0;
     std::uint64_t key_length = 0;
     std::uint64_t value_length = 0;
+    std::uint64_t expert_tensor_bytes = 0;
+    std::vector<std::uint64_t> expert_bytes_per_layer;
     std::string architecture;
     std::string size_label;
 };
@@ -4555,6 +4557,34 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
             architecture_reasoning_capability(capabilities.architecture);
         capabilities.has_capabilities = capabilities.n_layers > 0;
     }
+    if (capabilities.n_layers > 0) {
+        capabilities.expert_bytes_per_layer.assign(
+            static_cast<std::size_t>(capabilities.n_layers), 0);
+        const std::int64_t tensor_count = gguf_get_n_tensors(context);
+        for (std::int64_t index = 0; index < tensor_count; ++index) {
+            const char* raw_name = gguf_get_tensor_name(context, index);
+            if (raw_name == nullptr) continue;
+            const std::string name(raw_name);
+            if (name.find("_exps") == std::string::npos) continue;
+            if (name.rfind("blk.", 0) != 0) continue;
+            const std::size_t dot = name.find('.', 4);
+            if (dot == std::string::npos) continue;
+            std::uint64_t block = 0;
+            try {
+                std::size_t consumed = 0;
+                block = std::stoull(name.substr(4, dot - 4), &consumed);
+                if (consumed != dot - 4) continue;
+            } catch (...) {
+                continue;
+            }
+            if (block >= capabilities.n_layers) continue;
+            const std::uint64_t bytes =
+                static_cast<std::uint64_t>(gguf_get_tensor_size(context, index));
+            capabilities.expert_tensor_bytes += bytes;
+            capabilities.expert_bytes_per_layer[static_cast<std::size_t>(block)] +=
+                bytes;
+        }
+    }
     gguf_free(context);
     {
         std::lock_guard<std::mutex> lock(cache_mutex);
@@ -4568,7 +4598,8 @@ std::int32_t native_auto_gpu_layers(EngineService& engine_service,
                                          const std::string& name,
                                          const std::string& explicit_path,
                                          std::uint32_t context,
-                                         const std::string& kv_type) {
+                                         const std::string& kv_type,
+                                         std::int32_t n_cpu_moe) {
     std::string path = explicit_path;
     std::uint64_t model_bytes = 0;
     if (path.empty()) {
@@ -4613,8 +4644,19 @@ std::int32_t native_auto_gpu_layers(EngineService& engine_service,
     if (kv.is_null()) return -1;
     const std::uint64_t kv_total =
         static_cast<std::uint64_t>(std::ceil(kv.at("totalBytes").get<double>()));
+    std::uint64_t host_experts = 0;
+    if (n_cpu_moe > 0 && !caps.expert_bytes_per_layer.empty()) {
+        const std::size_t limit = std::min<std::size_t>(
+            caps.expert_bytes_per_layer.size(),
+            static_cast<std::size_t>(n_cpu_moe));
+        for (std::size_t i = 0; i < limit; ++i) {
+            host_experts += caps.expert_bytes_per_layer[i];
+        }
+    }
+    const std::uint64_t gpu_model_bytes =
+        host_experts >= model_bytes ? 0 : model_bytes - host_experts;
     const std::uint64_t layers = caps.n_layers;
-    const std::uint64_t per_layer_weight = model_bytes / (layers + 1);
+    const std::uint64_t per_layer_weight = gpu_model_bytes / (layers + 1);
     const std::uint64_t per_layer_kv = kv_total / layers;
     const std::uint64_t headroom = free_vram * 5 / 100;
     const std::uint64_t overhead = 512ull * 1024ull * 1024ull;
@@ -8499,6 +8541,9 @@ void append_gguf_geometry_fields(json& item, const GgufCapabilities& caps) {
     if (caps.nextn_predict_layers > 0) {
         item["nextn_predict_layers"] = caps.nextn_predict_layers;
     }
+    if (caps.expert_tensor_bytes > 0) {
+        item["expert_bytes"] = caps.expert_tensor_bytes;
+    }
 }
 
 void append_flat_kv_plan_fields(json& item, const GgufCapabilities& caps,
@@ -11142,10 +11187,14 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
     apply_max_n_ctx_cap(options, config_.engine);
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (options.n_gpu_layers && *options.n_gpu_layers == -2) {
+        const std::int32_t n_cpu_moe =
+            options.operator_load && options.operator_load->n_cpu_moe
+                ? *options.operator_load->n_cpu_moe
+                : 0;
         options.n_gpu_layers = native_auto_gpu_layers(
             *engine_service_, config_.engine, name, path,
             options.n_ctx.value_or(config_.engine.n_ctx),
-            options.kv_cache_type.value_or(std::string("f16")));
+            options.kv_cache_type.value_or(std::string("f16")), n_cpu_moe);
     }
 #endif
     if (!check_mtp_draft_reserve(name, path, options, error)) {
@@ -11580,10 +11629,14 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     apply_max_n_ctx_cap(requested, config_.engine);
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (requested.n_gpu_layers && *requested.n_gpu_layers == -2) {
+        const std::int32_t n_cpu_moe =
+            requested.operator_load && requested.operator_load->n_cpu_moe
+                ? *requested.operator_load->n_cpu_moe
+                : 0;
         requested.n_gpu_layers = native_auto_gpu_layers(
             *engine_service_, config_.engine, name, std::string(),
             requested.n_ctx.value_or(config_.engine.n_ctx),
-            requested.kv_cache_type.value_or(std::string("f16")));
+            requested.kv_cache_type.value_or(std::string("f16")), n_cpu_moe);
     }
 #endif
     if (!check_mtp_draft_reserve(name, "", requested, error)) {

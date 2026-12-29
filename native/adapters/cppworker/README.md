@@ -89,7 +89,10 @@ implicit host/GPU/model defaults. The default build exposes health/version and
 A flat auto-offload planner now resolves explicit `gpuLayers:-2` loads: it
 derives GPU layer count from model size, flat KV plan, local free VRAM plus free
 VRAM of admitted RPC endpoints, 5% headroom and 512 MiB overhead; all layers fit
-→ `-1`. Full Go memfit (host experts/SWA/remote pools) remains open.
+→ `-1`. When `operatorLoad.nCpuMoe` is set, expert tensors (`blk.*_exps`) of
+those first blocks are excluded from the GPU weight pool; model cards expose
+`expert_bytes` (Qwen4 35B-A3B: ~20.7 GB). SWA/loop/QSA and RAM-side memfit
+remain open.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
 parallel MTP/per-seq rollback,

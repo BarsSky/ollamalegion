@@ -222,6 +222,9 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 490): host-expert tensor accounting (`blk.*_exps`) added;
+  model cards expose `expert_bytes`; Qwen4 live show = 20,703,084,544 bytes;
+  auto planner excludes first nCpuMoe blocks' expert bytes.
 - 2026-12-29 (round 489): `/health` exposes loaded `slot_plans`; route test
   covers multi-class plan + health; one active slot remains.
 - 2026-12-29 (round 488): buffered native tools and balancer auto-stream P-9

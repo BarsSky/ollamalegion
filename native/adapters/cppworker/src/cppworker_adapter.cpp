@@ -10810,6 +10810,41 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
         {"loaded_model", health.loaded_model},
         {"version", health.version},
     };
+    const EngineLoadProgress load_progress = engine_service_->load_progress();
+    if (load_progress.found) {
+        out["load_progress"] = json{
+            {"model", load_progress.name},
+            {"state", load_progress.state},
+            {"progressPct", load_progress.progress_pct},
+            {"error", load_progress.error},
+        };
+        if (load_progress.started_at_unix != 0) {
+            out["load_progress"]["startedAt"] =
+                utc_timestamp_value(static_cast<std::time_t>(
+                    load_progress.started_at_unix));
+        }
+        if (load_progress.finished_at_unix != 0) {
+            out["load_progress"]["finishedAt"] =
+                utc_timestamp_value(static_cast<std::time_t>(
+                    load_progress.finished_at_unix));
+        }
+        if (load_progress.state == "loading") {
+            out["loading"] = true;
+            out["reload_pending"] = json{
+                {"model", load_progress.name},
+                {"startedAt", load_progress.started_at_unix == 0
+                                  ? "" : utc_timestamp_value(static_cast<std::time_t>(
+                                      load_progress.started_at_unix))},
+                {"elapsedMs", load_progress.started_at_unix == 0
+                                  ? 0
+                                  : static_cast<std::int64_t>(std::max<std::time_t>(
+                                        0, std::time(nullptr) -
+                                           static_cast<std::time_t>(
+                                               load_progress.started_at_unix))) *
+                                        1000},
+            };
+        }
+    }
     out["cancel_supported"] = generation_scheduler_ != nullptr;
     const double uptime =
         std::chrono::duration_cast<std::chrono::duration<double>>(

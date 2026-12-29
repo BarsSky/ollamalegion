@@ -89,7 +89,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   16K, `ignoreDefaults:true`) loaded through the same balancer; native `/health`
   reported `slot_plans` with 2 classes, chat returned 200. `/api/info` also
   exposes `slot_plans` (Go-shaped `plan` + `classes`), `max_n_ctx`,
-  `in_flight_requests` and `queue_depth`.
+  `in_flight_requests`, `queue_depth`, and `load_progress`/`loading`/
+  `reload_pending` while a load is in progress.
   A final dry-run on the
   same profile passed `/api/chat` tools+think 200 (tool_calls), `/api/chat`
   stream 200 (done), and OpenAI stream 200 (`[DONE]`); health showed 2 classes.

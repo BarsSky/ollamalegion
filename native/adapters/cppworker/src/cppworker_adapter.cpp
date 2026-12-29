@@ -2854,6 +2854,121 @@ std::string model_digest(const std::string& path, const std::string& name,
     return "sha256:" + hex_bytes(digest, sizeof(digest));
 }
 
+std::string history_compact_mode() {
+    const char* raw = std::getenv("CPPWORKER_HISTORY_COMPACT");
+    if (raw == nullptr) return "auto";
+    const std::string value = lower_trim(raw);
+    if (value == "on" || value == "1" || value == "true" ||
+        value == "yes" || value == "enabled") {
+        return "on";
+    }
+    if (value == "off" || value == "0" || value == "false" ||
+        value == "no" || value == "disabled") {
+        return "off";
+    }
+    return "auto";
+}
+
+bool history_compact_enabled() {
+    // Native has no prefix-reuse observation, so auto is the safe
+    // no-compaction mode; operators can force it with "on".
+    return history_compact_mode() == "on";
+}
+
+bool history_anchor_key(const std::string& key) {
+    std::string lower = key;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return lower == "path" || lower == "file_path" || lower == "filepath" ||
+           lower == "filename" || lower == "name" || lower == "url" ||
+           lower == "query" || lower == "command" || lower == "commands";
+}
+
+std::string history_body_digest(const std::string& body) {
+    unsigned char digest[SHA256_DIGEST_SIZE] = {};
+    sha256_hash(digest, reinterpret_cast<const unsigned char*>(body.data()),
+                body.size());
+    return "[тело аргумента было передано инструменту: " +
+           std::to_string(body.size()) + " символов, sha256=" +
+           hex_bytes(digest, 4) + "]";
+}
+
+bool compact_json_value(json& value, int depth, bool anchor) {
+    if (depth > 6) return false;
+    if (value.is_string()) {
+        if (anchor) return false;
+        const std::string text = value.get<std::string>();
+        if (text.size() <= 1200) return false;
+        value = history_body_digest(text);
+        return true;
+    }
+    bool changed = false;
+    if (value.is_object()) {
+        for (auto& [key, item] : value.items()) {
+            const bool item_anchor = history_anchor_key(key);
+            if (item.is_string()) {
+                if (!item_anchor && item.get<std::string>().size() > 1200) {
+                    item = history_body_digest(item.get<std::string>());
+                    changed = true;
+                }
+            } else if (compact_json_value(item, depth + 1, item_anchor)) {
+                changed = true;
+            }
+        }
+    } else if (value.is_array()) {
+        for (auto& item : value) {
+            if (item.is_string()) {
+                if (item.get<std::string>().size() > 1200) {
+                    item = history_body_digest(item.get<std::string>());
+                    changed = true;
+                }
+            } else if (compact_json_value(item, depth + 1, false)) {
+                changed = true;
+            }
+        }
+    }
+    return changed;
+}
+
+std::string compact_tool_arguments(const std::string& raw) {
+    if (raw.empty()) return raw;
+    json parsed = json::parse(raw, nullptr, false);
+    if (parsed.is_discarded()) return raw;
+    if (parsed.is_string()) {
+        const std::string inner_text = parsed.get<std::string>();
+        json inner = json::parse(inner_text, nullptr, false);
+        if (inner.is_discarded()) return raw;
+        if (!compact_json_value(inner, 0, false)) return raw;
+        return json(inner.dump()).dump();
+    }
+    if (!compact_json_value(parsed, 0, false)) return raw;
+    return parsed.dump();
+}
+
+void apply_history_compaction(std::vector<EngineChatMessage>& messages) {
+    if (!history_compact_enabled() || messages.empty()) return;
+    int keep_from = -1;
+    for (int i = static_cast<int>(messages.size()) - 1; i >= 0; --i) {
+        std::string role = messages[static_cast<std::size_t>(i)].role;
+        std::transform(role.begin(), role.end(), role.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (role == "user") {
+            keep_from = i;
+            break;
+        }
+    }
+    if (keep_from <= 0) return;
+    for (int i = 0; i < keep_from; ++i) {
+        EngineChatMessage& message = messages[static_cast<std::size_t>(i)];
+        if (message.role != "assistant" || message.tool_calls.empty()) continue;
+        for (EngineToolCall& call : message.tool_calls) {
+            call.arguments = compact_tool_arguments(call.arguments);
+        }
+    }
+}
+
 std::time_t file_modified_time(const std::string& path) {
     std::error_code error;
     const auto file_time =
@@ -8968,7 +9083,8 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_REASONING_BUDGET_MESSAGE" ||
             key == "CPPWORKER_HF_ENDPOINT" ||
             key == "CPPWORKER_CHAT_PARSE" ||
-            key == "CPPWORKER_TOOLS_STREAM_CONTENT";
+            key == "CPPWORKER_TOOLS_STREAM_CONTENT" ||
+            key == "CPPWORKER_HISTORY_COMPACT";
         if (!supported) continue;
         if (!set_process_env_value(key.c_str(), value)) continue;
         if (std::find(applied.begin(), applied.end(), key) == applied.end()) {
@@ -9225,6 +9341,24 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("toolsStreamContent");
+        } else if (key == "historyCompact") {
+            if (value.is_null()) continue;
+            if (!value.is_string()) {
+                validation_errors.push_back("historyCompact: expected string");
+                continue;
+            }
+            const std::string mode = lower_trim(value.get<std::string>());
+            if (mode != "auto" && mode != "on" && mode != "off") {
+                validation_errors.push_back(
+                    "historyCompact: expected auto, on or off");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_HISTORY_COMPACT", mode)) {
+                validation_errors.push_back(
+                    "historyCompact: cannot update environment");
+                continue;
+            }
+            applied.push_back("historyCompact");
         } else if (key == "toolsThinking") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9615,7 +9749,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_MAX_N_PREDICT",
                             "CPPWORKER_HF_ENDPOINT",
                             "CPPWORKER_CHAT_PARSE",
-                            "CPPWORKER_TOOLS_STREAM_CONTENT"}) {
+                            "CPPWORKER_TOOLS_STREAM_CONTENT",
+                            "CPPWORKER_HISTORY_COMPACT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }
@@ -9642,6 +9777,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                       value == "no" || value == "legacy");
          }()},
         {"tools_stream_content", native_tools_stream_content_enabled()},
+        {"history_compact", history_compact_mode()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
         {"max_n_ctx", native_max_n_ctx_cap()},
@@ -11682,6 +11818,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.model = model;
     engine_request.request_id = request_id_for(request, "chat");
     engine_request.user_id = request_header_value(request, "X-User-Id");
+    apply_history_compaction(messages);
     engine_request.chat_messages = std::move(messages);
     engine_request.chat_template = chat_template;
     engine_request.grammar = grammar;
@@ -11924,6 +12061,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.model = model;
     engine_request.request_id = request_id_for(request, "oai");
     engine_request.user_id = request_header_value(request, "X-User-Id");
+    apply_history_compaction(messages);
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;

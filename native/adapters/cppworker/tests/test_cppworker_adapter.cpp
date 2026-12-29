@@ -688,6 +688,7 @@ void test_config_reload() {
         output << "CPPWORKER_RPC_REQUIRE_VERSION=1\n";
         output << "CPPWORKER_REASONING_BUDGET=64\n";
         output << "CPPWORKER_HF_ENDPOINT=https://hf.example.test\n";
+        output << "CPPWORKER_OPERATOR_LOAD_SHADOW=1\n";
     }
     CppWorkerConfig config;
     config.api_token = kTestToken;
@@ -701,7 +702,7 @@ void test_config_reload() {
     check(response.result() == http::status::ok,
           "POST config/reload must return 200");
     const json body = parse_json(response, "POST config/reload");
-    check(body.at("applied").size() == 5,
+    check(body.at("applied").size() == 6,
           "config/reload must apply all supported env keys (BOM-safe)");
     const json flags = parse_json(
         router.handle(authenticated_request(http::verb::get,
@@ -715,20 +716,25 @@ void test_config_reload() {
               flags.at("effective").at("env_effective").at(
                   "CPPWORKER_REASONING_BUDGET") == "64" &&
               flags.at("effective").at("env_effective").at(
-                  "CPPWORKER_HF_ENDPOINT") == "https://hf.example.test",
-          "config/reload must update effective runtime/RPC/reasoning/HF gates");
+                  "CPPWORKER_HF_ENDPOINT") == "https://hf.example.test" &&
+              flags.at("effective").at("env_effective").at(
+                  "CPPWORKER_OPERATOR_LOAD_SHADOW") == "1" &&
+              flags.at("effective").at("operator_load_shadow") == true,
+          "config/reload must update effective runtime/RPC/reasoning/HF/shadow gates");
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_MAX_N_CTX", "");
     _putenv_s("CPPWORKER_TOOLS_THINKING", "");
     _putenv_s("CPPWORKER_RPC_REQUIRE_VERSION", "");
     _putenv_s("CPPWORKER_REASONING_BUDGET", "");
     _putenv_s("CPPWORKER_HF_ENDPOINT", "");
+    _putenv_s("CPPWORKER_OPERATOR_LOAD_SHADOW", "");
 #else
     unsetenv("CPPWORKER_MAX_N_CTX");
     unsetenv("CPPWORKER_TOOLS_THINKING");
     unsetenv("CPPWORKER_RPC_REQUIRE_VERSION");
     unsetenv("CPPWORKER_REASONING_BUDGET");
     unsetenv("CPPWORKER_HF_ENDPOINT");
+    unsetenv("CPPWORKER_OPERATOR_LOAD_SHADOW");
 #endif
     std::error_code remove_error;
     std::filesystem::remove(env_file, remove_error);

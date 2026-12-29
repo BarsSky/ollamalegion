@@ -1,3 +1,4 @@
+- Latest 13.34 CPU/Vulkan native-only smokes after runtime config/info/load-claims changes: PASSED; temp artifacts cleaned.
 - Parity harness diagnosis: Go `/api/models/load` is async 202; stable run must poll `/api/models` state and `/api/ps` before parity. Clean CPU Go (`GPU_LAYERS=0`, `AUTO_OFFLOAD=false`) + native run with readiness polling: PARITY SMOKE PASSED. Earlier transient failures were tied to async Go load/GPU contention, not native contract mismatches.
 - `/api/info` now exposes `load_claims` during a load/reload, with model, age_sec, requester, loading_instance and model_loaded (Go R303 shape).
 - `/api/info` now exposes native `load_progress` plus `loading`/`reload_pending` while a model load/reload is in progress, aligning load-state diagnostics with Go R303/R1218.

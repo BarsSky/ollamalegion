@@ -1580,8 +1580,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   model KV plan (SWA/loop/QSA/hybrid), GPU layer fraction, +10% KV safety
   buffer and compute reserve; exposed in /api/models, /api/model, /api/ps
   and capacity plan model entries, with a non-zero route test.
-- Still pending: C-bridge batched decode/scheduler wiring, RAM-side memfit,
-  production canary.
+- Stage D progress (round 528): capacity plan `ram_usable_mb` now applies the
+  Go 4 GiB RAM reserve; `CPPWORKER_AVAILABLE_RAM_BYTES` override is honored.
+  This is budget reporting; load-time RAM fit remains open.
+- Still pending: C-bridge batched decode/scheduler wiring, load-time RAM
+  fit, production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

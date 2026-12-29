@@ -1912,6 +1912,14 @@ bool read_openai_stream_usage(const json& body, bool& include_usage,
 }
 
 std::uint64_t detect_free_ram_bytes() {
+    if (const char* override = std::getenv("CPPWORKER_AVAILABLE_RAM_BYTES");
+        override != nullptr && override[0] != '\0') {
+        try {
+            const std::uint64_t value = std::stoull(override);
+            if (value > 0) return value;
+        } catch (...) {
+        }
+    }
 #if defined(_WIN32)
     MEMORYSTATUSEX status{};
     status.dwLength = sizeof(status);
@@ -6317,7 +6325,10 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         {"vram_remote_source", remote_memory_known ? "rpc-manifest" : "disabled"},
         {"vram_known", vram_total > 0},
         {"ram_effective_avail_mb", ram_free / kMiB},
-        {"ram_usable_mb", ram_free / kMiB},
+        {"ram_usable_mb",
+         (ram_free > 4ull * 1024ull * 1024ull * 1024ull
+              ? (ram_free - 4ull * 1024ull * 1024ull * 1024ull) / kMiB
+              : 0)},
         {"ram_limit_mb", 0},
         {"ram_limit_known", false},
         {"ram_cgroup_current_known", false},

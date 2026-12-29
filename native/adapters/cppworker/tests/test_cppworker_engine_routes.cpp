@@ -2046,6 +2046,11 @@ void test_capacity_plan_lease(const std::string& model_path,
     const std::string plan_id = plan.at("plan_id").get<std::string>();
     check(plan.contains("expires_at") && !plan_id.empty(),
           "leased plan must include expires_at and plan_id");
+    check(plan.contains("available_ram_mb") &&
+              plan.contains("ram_usable_mb") &&
+              plan.at("ram_usable_mb").get<std::uint64_t>() <=
+                  plan.at("available_ram_mb").get<std::uint64_t>(),
+          "capacity plan must expose RAM reserve-adjusted usable RAM");
     response = post_json(
         router, "/api/models/load",
         json{{"name", "tiny"}, {"plan_id", plan_id}}, bearer_headers());

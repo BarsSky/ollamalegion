@@ -2712,6 +2712,26 @@ void test_generate_context(const std::string& model_path,
 
 }  // namespace
 
+void test_size_vram_estimate(const std::string& model_path,
+                             const std::string& eos_path) {
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.n_gpu_layers = 1;
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "size_vram fixture load");
+    response = call(router, http::verb::get, "/api/models");
+    expect_status(response, http::status::ok, "size_vram models");
+    const json models = parse_json(response, "size_vram models");
+    const json& item = models.at("models").at(0);
+    check(item.contains("size_vram") &&
+              item.at("size_vram").get<std::uint64_t>() > 0,
+          "loaded model card must include a non-zero size_vram estimate");
+    adapter.stop();
+}
+
 void test_kv_plan_geometry_probes() {
     ol::adapters::cppworker::NativeKvPlanTestProbe loop;
     loop.architecture = "inkling2_loop";
@@ -2829,6 +2849,7 @@ int main(int argc, char** argv) {
     test_generate_context(model_path, eos_path);
     test_kv_plan_geometry_probes();
     test_swa_kv_plan(swa_path, eos_path);
+    test_size_vram_estimate(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;
 }

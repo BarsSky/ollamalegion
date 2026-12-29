@@ -1576,7 +1576,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   cases. SWA patterns also map loop visits back to physical layers (probe:
   4 layers / 2 loops / 6 visits / 3 global + 3 SWA). RAM-side memfit remains
   open.
-- Still pending: C-bridge batched decode/scheduler wiring, RAM memfit,
+- Stage D progress (round 527): `size_vram` is now estimated from the
+  model KV plan (SWA/loop/QSA/hybrid), GPU layer fraction, +10% KV safety
+  buffer and compute reserve; exposed in /api/models, /api/model, /api/ps
+  and capacity plan model entries, with a non-zero route test.
+- Still pending: C-bridge batched decode/scheduler wiring, RAM-side memfit,
   production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)

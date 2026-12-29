@@ -56,7 +56,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   at the window; a tiny SWA fixture/route test covers the plan. Loop
   metadata expands KV slots by loop visits; a geometry probe test covers
   24 physical layers / 4 loops / 72 visitation slots. SWA patterns are
-  mapped back through loop visits to physical layers.
+  mapped back through loop visits to physical layers. `size_vram` now uses
+  the KV plan, GPU layer fraction, +10% KV safety and compute reserve on
+  `/api/models`, `/api/model`, `/api/ps` and capacity plan entries.
 - R1254/R1255 native unloading state: `/health` and `/api/models` expose
   `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
   with `retryAfterMs` while unload is active; serialization already comes from the

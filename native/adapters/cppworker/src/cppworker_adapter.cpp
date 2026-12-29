@@ -4813,6 +4813,44 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
     return capabilities;
 }
 
+std::uint64_t estimate_native_size_vram(
+    EngineService& engine_service, const CppWorkerEngineConfig& config,
+    const EngineModelInfo& entry) {
+    if (!entry.loaded || !entry.has_size || entry.size_bytes == 0) return 0;
+    const EngineShowResult show = engine_service.show(entry.name);
+    if (show.status != EngineServiceStatus::ok || !show.has_metadata ||
+        show.metadata.n_layer == 0) {
+        return 0;
+    }
+    const EngineLoadOptions loaded = engine_service.loaded_load_options();
+    std::int64_t gpu_layers = loaded.n_gpu_layers.value_or(config.n_gpu_layers);
+    if (gpu_layers < 0) gpu_layers = show.metadata.n_layer;
+    if (gpu_layers <= 0) return 0;
+    if (gpu_layers > static_cast<std::int64_t>(show.metadata.n_layer)) {
+        gpu_layers = show.metadata.n_layer;
+    }
+    const double fraction = static_cast<double>(gpu_layers) /
+                            static_cast<double>(show.metadata.n_layer);
+    const std::uint64_t weights = static_cast<std::uint64_t>(
+        static_cast<double>(entry.size_bytes) * fraction);
+    const GgufCapabilities caps = read_gguf_capabilities(entry.path);
+    const std::uint32_t context =
+        loaded.n_ctx.value_or(config.n_ctx);
+    const std::string kv_type =
+        loaded.kv_cache_type.value_or(std::string("f16"));
+    const json plan = flat_kv_plan_json(caps, context, kv_type);
+    double kv = 0.0;
+    if (!plan.is_null() && plan.contains("totalBytes")) {
+        kv = plan.at("totalBytes").get<double>() * 1.1;
+    }
+    const double kv_gpu = kv * fraction;
+    const std::uint64_t reserve_mb =
+        512ull + static_cast<std::uint64_t>(std::min<std::uint32_t>(
+                    context / 64u, 2560u));
+    return weights + static_cast<std::uint64_t>(kv_gpu) +
+           reserve_mb * 1024ull * 1024ull;
+}
+
 std::int32_t native_auto_gpu_layers(EngineService& engine_service,
                                          const CppWorkerEngineConfig& engine_config,
                                          const std::string& name,
@@ -5017,6 +5055,14 @@ json gguf_load_capabilities_json(const GgufCapabilities& caps) {
 #endif
 
 } // namespace
+
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+std::uint64_t estimate_native_size_vram(
+    EngineService&, const CppWorkerEngineConfig&,
+    const EngineModelInfo&) {
+    return 0;
+}
+#endif
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
 nlohmann::json native_kv_plan_test_probe(const NativeKvPlanTestProbe& probe,
@@ -6149,11 +6195,13 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
             for (const auto& item : active) {
                 if (item.first == entry.name) active_queries += item.second;
             }
+            const std::uint64_t size_vram = estimate_native_size_vram(
+                *engine_service_, config_.engine, entry);
             json item = {
                 {"name", entry.name},
                 {"state", native_model_state(entry.loaded, entry.unloading)},
-                {"size_vram", 0},
-                {"vram_usage", 0},
+                {"size_vram", size_vram},
+                {"vram_usage", size_vram},
                 {"active_queries", active_queries},
             };
             if (entry.has_size) item["size_bytes"] = entry.size_bytes;
@@ -8925,6 +8973,8 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
     if (found->has_size) {
         item["size"] = found->size_bytes;
         item["size_bytes"] = found->size_bytes;
+        item["size_vram"] = estimate_native_size_vram(
+            *engine_service_, config_.engine, *found);
     }
     if (found->loaded_at_unix != 0) item["loaded_at"] = found->loaded_at_unix;
     const EngineShowResult show = engine_service_->show(found->name);
@@ -9194,6 +9244,8 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
         if (entry.has_size) {
             item["size"] = entry.size_bytes;
             item["size_bytes"] = entry.size_bytes;
+            item["size_vram"] = estimate_native_size_vram(
+                *engine_service_, config_.engine, entry);
         }
         if (entry.loaded_at_unix != 0) item["loaded_at"] = entry.loaded_at_unix;
         const EngineShowResult show = engine_service_->show(entry.name);
@@ -9356,23 +9408,8 @@ Response CppWorkerAdapter::handle_ps(const Request&) const {
                 : std::string("unknown");
         const std::string quantization = quantization_from_path(entry.path);
         const std::uint64_t size_bytes = entry.has_size ? entry.size_bytes : 0;
-        std::uint64_t size_vram = 0;
-        if (has_meta && show.metadata.n_layer > 0 && size_bytes > 0) {
-            const EngineLoadOptions loaded =
-                engine_service_->loaded_load_options();
-            std::int64_t gpu_layers = loaded.n_gpu_layers.value_or(
-                config_.engine.n_gpu_layers);
-            if (gpu_layers < 0) gpu_layers = show.metadata.n_layer;
-            if (gpu_layers > static_cast<std::int64_t>(show.metadata.n_layer)) {
-                gpu_layers = show.metadata.n_layer;
-            }
-            if (gpu_layers > 0) {
-                size_vram = static_cast<std::uint64_t>(
-                    static_cast<double>(size_bytes) *
-                    (static_cast<double>(gpu_layers) /
-                     static_cast<double>(show.metadata.n_layer)));
-            }
-        }
+        const std::uint64_t size_vram =
+            estimate_native_size_vram(*engine_service_, config_.engine, entry);
         json ps_details = {
             {"format", "gguf"},
             {"family", architecture},

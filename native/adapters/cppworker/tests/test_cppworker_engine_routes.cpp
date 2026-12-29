@@ -357,6 +357,33 @@ void test_profile_lazy_load(const std::string& model_path,
     adapter.stop();
 }
 
+void test_profile_lazy_operator_validation(const std::string& model_path,
+                                            const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny_llama":{"operatorLoad":{"nCpuMoe":1}}},"total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    const Response response = post_json(
+        router, "/api/generate",
+        json{{"model", "tiny"},
+             {"prompt", "a"},
+             {"stream", false},
+             {"max_tokens", 1}});
+    expect_status(response, http::status::bad_request,
+                  "lazy profile invalid operatorLoad must be rejected");
+    check(parse_json(response, "lazy profile invalid operatorLoad")
+                  .at("error")
+                  .get<std::string>()
+                  .find("requires a MoE model") != std::string::npos,
+          "lazy profile invalid operatorLoad must report capability mismatch");
+    adapter.stop();
+}
+
 void test_profile_sync(const std::string& model_path,
                        const std::string& eos_path) {
     ProfileFakeServer balancer(
@@ -2608,6 +2635,7 @@ int main(int argc, char** argv) {
     test_profile_sync(model_path, eos_path);
     test_profile_slot_plan(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);
+    test_profile_lazy_operator_validation(model_path, eos_path);
     test_profile_disabled(model_path, eos_path);
     test_profile_ignore_defaults(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);

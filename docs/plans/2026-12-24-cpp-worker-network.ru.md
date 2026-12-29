@@ -1203,6 +1203,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: config/update `hfEndpoint` + adapter-тест — passed.
 - 2026-12-29: config/update RPC gate поля rpcRequireVersion/rpcExpectBuild/
   rpcNodeHttpPort + adapter-тест — passed.
+- 2026-12-29: финальная RPC-раскладка с D-моделью текущего хоста и донором
+  13.34: load 200, chat 200 ("OK.").
 - 2026-12-29 (pre-pause checkpoint): нативный worker содержит 79 маршрутов;
   runtime config update/reload покрывает MTP/MoE/RPC gates, limits, toolsThinking,
   reasoning и HF; проверены CPU/CUDA/Vulkan CTest 8/8, MinGW 4/4, parity native

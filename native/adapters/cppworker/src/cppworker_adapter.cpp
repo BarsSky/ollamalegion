@@ -1832,7 +1832,8 @@ bool native_reasoning_fallback_enabled();
 
 EngineGenerateResult retry_reasoning_without_thinking(
     EngineService& engine_service, const EngineGenerateRequest& request,
-    EngineGenerateResult result) {
+    EngineGenerateResult result, bool* retried = nullptr) {
+    if (retried != nullptr) *retried = false;
     if (!native_reasoning_fallback_enabled() || !request.include_reasoning ||
         !result.tool_calls.empty()) {
         return result;
@@ -1854,6 +1855,7 @@ EngineGenerateResult retry_reasoning_without_thinking(
     }
     fallback.parsed_chat = true;
     fallback.reasoning = original.reasoning;
+    if (retried != nullptr) *retried = true;
     return fallback;
 }
 
@@ -3588,6 +3590,14 @@ void stream_chat_tools_response(EngineService& engine_service,
         apply_fallback_tool_calls(result);
         apply_nested_tool_argument_coercion(result, request.tools);
         result.text = strip_leading_chat_markers(std::move(result.text));
+        bool reasoning_retried = false;
+        result = retry_reasoning_without_thinking(
+            engine_service, request, std::move(result), &reasoning_retried);
+        result.text = strip_leading_chat_markers(std::move(result.text));
+        if (reasoning_retried && stream_content) {
+            (void)content_guard.finish(false);
+            stream_content = false;
+        }
         const std::string guard_model = result.model.empty() ? model : result.model;
         const bool loop_tripped = apply_tool_loop_guard(result, request, guard_model);
         if (loop_tripped && stream_content) {
@@ -3728,7 +3738,7 @@ void stream_chat_response(EngineService& engine_service,
         {"done", false},
     });
     try {
-        const EngineGenerateResult result = engine_service.generate(
+        EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
                 if (sink.closed()) {
                     cancel_if_stream_disconnected(request, sink);
@@ -3750,6 +3760,15 @@ void stream_chat_response(EngineService& engine_service,
             if (implied()) parser.set_implied_open(true);
             auto [thinking, content] = parser.finalize_for_stream();
             emit(thinking, content);
+        }
+        {
+            bool reasoning_retried = false;
+            result = retry_reasoning_without_thinking(
+                engine_service, request, std::move(result), &reasoning_retried);
+            if (reasoning_retried) {
+                const ReasoningSplit fallback = parsed_chat_reasoning(result);
+                if (!fallback.content.empty()) emit(std::string(), fallback.content);
+            }
         }
         const auto duration =
             std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -3865,6 +3884,14 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
         apply_fallback_tool_calls(result);
         apply_nested_tool_argument_coercion(result, request.tools);
         result.text = strip_leading_chat_markers(std::move(result.text));
+        bool reasoning_retried = false;
+        result = retry_reasoning_without_thinking(
+            engine_service, request, std::move(result), &reasoning_retried);
+        result.text = strip_leading_chat_markers(std::move(result.text));
+        if (reasoning_retried && stream_content) {
+            (void)content_guard.finish(false);
+            stream_content = false;
+        }
         const std::string guard_model = result.model.empty() ? model : result.model;
         const bool loop_tripped = apply_tool_loop_guard(result, request, guard_model);
         if (loop_tripped && stream_content) {
@@ -4048,7 +4075,7 @@ void stream_openai_chat_response(EngineService& engine_service,
                 });
             }
         };
-        const EngineGenerateResult result = engine_service.generate(
+        EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
                 if (sink.closed()) {
                     cancel_if_stream_disconnected(request, sink);
@@ -4073,6 +4100,15 @@ void stream_openai_chat_response(EngineService& engine_service,
             if (implied()) parser.set_implied_open(true);
             auto [reasoning, content] = parser.finalize_for_stream();
             emit(reasoning, content);
+        }
+        {
+            bool reasoning_retried = false;
+            result = retry_reasoning_without_thinking(
+                engine_service, request, std::move(result), &reasoning_retried);
+            if (reasoning_retried) {
+                const ReasoningSplit fallback = parsed_chat_reasoning(result);
+                if (!fallback.content.empty()) emit(std::string(), fallback.content);
+            }
         }
         const auto duration =
             std::chrono::duration_cast<std::chrono::milliseconds>(

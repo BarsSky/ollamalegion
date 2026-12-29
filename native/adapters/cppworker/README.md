@@ -208,7 +208,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
 | `GET` | `/api/gpu` | public | `200` `gpuCount` + `devices` from ggml GPU/IGPU backends (`index`, `name`, `description`, `type`, `vramTotalMB`, `vramFreeMB`); CPU build returns `gpuCount:0`; this is backend device telemetry, not NVML |
 | `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets |
-| `PUT` | `/api/v1/cppworker/config/update` | `auth.wrap` | `200` native config-update subset: `enableMTP`, `enableMoECache`, `enableNCPUMoe`, `rpcEnabled`, `rpcServers`, `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`, `hfEndpoint`, `maxNCtx`, `maxNPredict`, `toolsThinking`, `toolsStreamContent`, `historyCompact`, `reasoningBudget`, `reasoningTokenBudget`, `reasoningBudgetMessage`, `defaultNPredictReasoning`, `reasoningMinNPredict`, `reasoningFallbackWithoutThinking`, `toolLoopLimit`, `operatorLoadShadow`, `chatParseEnabled`; unsupported keys returned in `validation_errors` |
+| `PUT` | `/api/v1/cppworker/config/update` | `auth.wrap` | `200` native config-update subset: `enableMTP`, `enableMoECache`, `enableNCPUMoe`, `rpcEnabled`, `rpcServerEnabled`, `rpcServerPort`, `rpcServers`, `rpcRequireVersion`, `rpcExpectBuild`, `rpcNodeHttpPort`, `hfEndpoint`, `maxNCtx`, `maxNPredict`, `toolsThinking`, `toolsStreamContent`, `historyCompact`, `reasoningBudget`, `reasoningTokenBudget`, `reasoningBudgetMessage`, `defaultNPredictReasoning`, `reasoningMinNPredict`, `reasoningFallbackWithoutThinking`, `toolLoopLimit`, `operatorLoadShadow`, `chatParseEnabled`; unsupported keys returned in `validation_errors` |
 | `POST` | `/api/v1/cppworker/config/reload` | `auth.wrap` | `200` reads `--env-file`/`CPPWORKER_ENV_FILE` and applies the supported runtime gates (`CPPWORKER_ENABLE_MTP`, MoE gates, `RPC_ENABLE`/`RPC_SERVERS`/`RPC_REQUIRE_VERSION`/`RPC_EXPECT_BUILD`/`RPC_NODE_HTTP_PORT`, `TOOLS_THINKING`, `MAX_N_CTX`, `MAX_N_PREDICT`, `REASONING_BUDGET`/`REASONING_TOKEN_BUDGET`/`REASONING_BUDGET_MESSAGE`, `HF_ENDPOINT`, `OPERATOR_LOAD_SHADOW`, `CHAT_PARSE`, `TOOLS_STREAM_CONTENT`, `HISTORY_COMPACT`, `DEFAULT_N_PREDICT_REASONING`, `REASONING_MIN_N_PREDICT`, `REASONING_FALLBACK_WITHOUT_THINKING`, `TOOL_LOOP_LIMIT`); `404` no file; response `{status:"reloaded",applied,env_file}` |
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
 | `GET` | `/api/v1/cppworker/flags` | `auth.wrap` | `200` R1218 diagnostics snapshot: filtered/redacted `env` + `env_count`, `version`/`build_identity_digest`, `effective` native config + operator gates + `env_effective`, and per-model runtime facts; authMiddleware-like token required |
@@ -1285,9 +1285,9 @@ Service semantics:
   (default 8192) when no output budget is supplied and raise explicit budgets
   below `CPPWORKER_REASONING_MIN_N_PREDICT` (default 1024; 0 disables), capped
   by `maxNPredict`. Non-reasoning models keep their plain output budget even
-  when `think` is accepted. Non-stream chat responses retry once without
-  thinking when settings are reasoning-only (`CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING`,
-  default on); streaming fallback remains open. Streaming tool turns
+  when `think` is accepted. Non-stream and streaming chat responses retry
+  once without thinking when settings are reasoning-only
+  (`CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING`, default on). Streaming tool turns
   use the Go-compatible consecutive tool-call guard (`CPPWORKER_TOOL_LOOP_LIMIT`,
   default 3; 0 disables) and return the guard text instead of a repeated call.
   Full Go config-file/defaults persistence and reload are not implemented.

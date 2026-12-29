@@ -225,6 +225,19 @@ struct LlamaEmbeddingResult {
     std::uint32_t token_count = 0;
 };
 
+struct LlamaBatchedSequence {
+    std::int32_t seq_id = 0;
+    std::vector<std::int32_t> tokens;
+    std::int32_t start_pos = 0;
+};
+
+struct LlamaBatchedDecodeResult {
+    bool ok = false;
+    std::string error;
+    // One row per input sequence, containing the last token's logits.
+    std::vector<std::vector<float>> logits;
+};
+
 struct LlamaGenerationResult {
     bool ok = false;
     std::string error;
@@ -320,6 +333,17 @@ public:
     LlamaGenerationResult generate(
         std::string_view prompt,
         const LlamaGenerationOptions& options = {});
+
+    // Native batched decode primitive: one llama_process(DECODE) for all
+    // sequences in the batch. This is the direct-engine equivalent of the
+    // C bridge batched decode contract. Caller must serialize access and
+    // clear/reuse seq ids explicitly via clear_sequence().
+    LlamaBatchedDecodeResult decode_batch(
+        const std::vector<LlamaBatchedSequence>& sequences);
+
+    // Removes the KV state for one sequence id. Returns false when the
+    // engine is not loaded or seq_id is out of range.
+    bool clear_sequence(std::int32_t seq_id);
 
     // Streaming variant: on_token is called synchronously for every generated
     // non-EOG piece while the complete result (including result.text and token

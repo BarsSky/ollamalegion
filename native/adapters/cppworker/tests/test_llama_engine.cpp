@@ -14,6 +14,8 @@
 
 namespace {
 
+using ol::adapters::cppworker::LlamaBatchedDecodeResult;
+using ol::adapters::cppworker::LlamaBatchedSequence;
 using ol::adapters::cppworker::LlamaChatMessage;
 using ol::adapters::cppworker::LlamaChatPromptResult;
 using ol::adapters::cppworker::LlamaEngine;
@@ -547,6 +549,52 @@ void test_shared_model_contexts(const std::string& model_path) {
           "second context must remain usable after first context unloads");
 }
 
+void test_batched_decode(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.n_seq_max = 2;
+    config.n_batch = 32;
+    config.n_ubatch = 16;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "batched-decode fixture failed to load: " + error);
+    std::vector<std::int32_t> first_tokens;
+    std::vector<std::int32_t> second_tokens;
+    check(engine.tokenize("a", first_tokens, error),
+          "batched-decode tokenize a: " + error);
+    check(engine.tokenize("b", second_tokens, error),
+          "batched-decode tokenize b: " + error);
+    check(!first_tokens.empty() && !second_tokens.empty(),
+          "batched-decode fixtures must tokenize to non-empty prompts");
+    const std::uint32_t n_vocab = engine.metadata().n_vocab;
+    LlamaBatchedSequence first;
+    first.seq_id = 0;
+    first.tokens = first_tokens;
+    first.start_pos = 0;
+    LlamaBatchedSequence second;
+    second.seq_id = 1;
+    second.tokens = second_tokens;
+    second.start_pos = 0;
+    const LlamaBatchedDecodeResult result =
+        engine.decode_batch({first, second});
+    check(result.ok, "batched decode must succeed: " + result.error);
+    check(result.logits.size() == 2,
+          "batched decode must return one logits row per sequence");
+    check(result.logits[0].size() == n_vocab &&
+              result.logits[1].size() == n_vocab,
+          "batched decode rows must contain n_vocab logits");
+    check(engine.clear_sequence(0),
+          "clearing the first batched sequence must succeed");
+    LlamaBatchedSequence continuation;
+    continuation.seq_id = 1;
+    continuation.tokens = {second_tokens.front()};
+    continuation.start_pos = static_cast<std::int32_t>(second_tokens.size());
+    const LlamaBatchedDecodeResult next =
+        engine.decode_batch({continuation});
+    check(next.ok,
+          "remaining batched sequence must survive clearing its peer: " +
+              next.error);
+}
+
 void test_load_cancelled(const std::string& model_path) {
     LlamaEngineConfig config = test_config(model_path);
     config.load_cancel = std::make_shared<std::atomic<bool>>(true);
@@ -584,6 +632,7 @@ int main(int argc, char** argv) {
     test_fallback_thinking_soft_prompt(model_path);
     test_prefix_cache_reuse(model_path);
     test_shared_model_contexts(model_path);
+    test_batched_decode(model_path);
     test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";

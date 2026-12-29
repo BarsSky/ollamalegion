@@ -1527,8 +1527,14 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   requests=2/accepted=2/drafted=6. MTP draft reserve now scales by slot count
   (256 MiB per context). C-bridge batched decode and per-seq verify/rollback
   remain open.
-- Still pending: C-bridge batched decode, per-seq verify/rollback, full
-  memfit, production canary.
+- Stage C2 partial (round 517): `LlamaEngine::decode_batch`/`clear_sequence`
+  added as a native direct-engine batched decode primitive (`llama_batch_ext`
+  + one `llama_process(DECODE)` for multiple sequences, per-sequence last-token
+  logits), with a two-sequence isolation regression test. This is the
+  functional equivalent of the C-bridge batched decode contract but is not
+  wired to the scheduler yet; C-bridge layer and per-seq MTP rollback remain.
+- Still pending: C-bridge batched decode/scheduler wiring, per-seq
+  verify/rollback, full memfit, production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

@@ -1415,6 +1415,111 @@ bool LlamaEngine::tokenize(std::string_view text,
     return true;
 }
 
+bool LlamaEngine::clear_sequence(std::int32_t seq_id) {
+    if (!is_loaded() || seq_id < 0 ||
+        static_cast<std::uint32_t>(seq_id) >= metadata_.n_seq_max) {
+        return false;
+    }
+    llama_memory_t memory = llama_get_memory(context_);
+    if (memory == nullptr) return false;
+    return llama_memory_seq_rm(memory, seq_id, -1, -1);
+}
+
+LlamaBatchedDecodeResult LlamaEngine::decode_batch(
+    const std::vector<LlamaBatchedSequence>& sequences) {
+    LlamaBatchedDecodeResult result;
+    if (!is_loaded()) {
+        result.error = "engine is not loaded";
+        return result;
+    }
+    if (sequences.empty()) {
+        result.error = "batched decode requires at least one sequence";
+        return result;
+    }
+    std::int32_t total_tokens = 0;
+    for (const auto& sequence : sequences) {
+        if (sequence.seq_id < 0 ||
+            static_cast<std::uint32_t>(sequence.seq_id) >= metadata_.n_seq_max) {
+            result.error = "batched decode seq_id is out of range";
+            return result;
+        }
+        if (sequence.tokens.empty()) continue;
+        if (sequence.tokens.size() >
+            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max() -
+                                     sequence.start_pos)) {
+            result.error = "batched decode position overflow";
+            return result;
+        }
+        total_tokens += static_cast<std::int32_t>(sequence.tokens.size());
+        if (total_tokens > static_cast<std::int32_t>(llama_n_batch(context_))) {
+            result.error = "batched decode exceeds n_batch";
+            return result;
+        }
+    }
+    if (total_tokens == 0) {
+        result.error = "batched decode requires at least one token";
+        return result;
+    }
+    BatchPtr batch = make_batch(context_);
+    if (!batch) {
+        result.error = "llama_batch_ext_init failed";
+        return result;
+    }
+    for (const auto& sequence : sequences) {
+        const std::int32_t count =
+            static_cast<std::int32_t>(sequence.tokens.size());
+        for (std::int32_t index = 0; index < count; ++index) {
+            const std::int32_t batch_index = llama_batch_ext_add_token(
+                batch.get(), static_cast<llama_seq_id>(sequence.seq_id),
+                static_cast<llama_token>(sequence.tokens[index]));
+            if (batch_index < 0) {
+                result.error = "llama_batch_ext_add_token failed";
+                return result;
+            }
+            llama_pos position =
+                static_cast<llama_pos>(sequence.start_pos + index);
+            if (!llama_batch_ext_set_pos(batch.get(), batch_index, &position)) {
+                result.error = "llama_batch_ext_set_pos failed";
+                return result;
+            }
+            if (index + 1 == count &&
+                !llama_batch_ext_set_output_logits(batch.get(), batch_index,
+                                                    true)) {
+                result.error = "llama_batch_ext_set_output_logits failed";
+                return result;
+            }
+        }
+    }
+    const int rc = llama_process(context_, LLAMA_PROCESS_TYPE_DECODE,
+                                 batch.get());
+    if (rc != 0) {
+        result.error = "llama_process decode failed (code " +
+                       std::to_string(rc) + ")";
+        return result;
+    }
+    const std::uint32_t n_vocab = metadata_.n_vocab;
+    result.logits.reserve(sequences.size());
+    std::int32_t output_index = 0;
+    for (const auto& sequence : sequences) {
+        const std::int32_t count =
+            static_cast<std::int32_t>(sequence.tokens.size());
+        if (count == 0) {
+            result.logits.emplace_back();
+            continue;
+        }
+        const std::int32_t last_index = output_index + count - 1;
+        const float* row = llama_get_logits_ith(context_, last_index);
+        if (row == nullptr) {
+            result.error = "llama_get_logits_ith failed";
+            return result;
+        }
+        result.logits.emplace_back(row, row + n_vocab);
+        output_index += count;
+    }
+    result.ok = true;
+    return result;
+}
+
 LlamaGenerationResult LlamaEngine::generate(
     std::string_view prompt,
     const LlamaGenerationOptions& options) {

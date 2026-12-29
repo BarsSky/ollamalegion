@@ -41,7 +41,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   returned 200; aggregated `mtp_stats` showed requests=2, accepted=2,
   drafted=6 and `flags.mtp_parallel=true`. This is per-context MTP, not yet
   C-bridge batched decode. The pre-load draft reserve is scaled to 256 MiB
-  per slot context.
+  per slot context. `LlamaEngine` now also has a native batched decode
+  primitive (`decode_batch`/`clear_sequence`) with a two-sequence isolation
+  test; it is not yet wired to the scheduler.
 - R1254/R1255 native unloading state: `/health` and `/api/models` expose
   `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
   with `retryAfterMs` while unload is active; serialization already comes from the

@@ -11019,12 +11019,14 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         }
     }
     apply_max_n_ctx_cap(options, config_.engine);
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (options.n_gpu_layers && *options.n_gpu_layers == -2 &&
         !config_.engine.rpc_enabled) {
         options.n_gpu_layers = native_auto_gpu_layers(
             *engine_service_, name, path, options.n_ctx.value_or(config_.engine.n_ctx),
             options.kv_cache_type.value_or(std::string("f16")));
     }
+#endif
     if (!check_mtp_draft_reserve(name, path, options, error)) {
         return error_response(http::status::service_unavailable, error);
     }
@@ -11455,6 +11457,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         }
     }
     apply_max_n_ctx_cap(requested, config_.engine);
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (requested.n_gpu_layers && *requested.n_gpu_layers == -2 &&
         !config_.engine.rpc_enabled) {
         requested.n_gpu_layers = native_auto_gpu_layers(
@@ -11462,6 +11465,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
             requested.n_ctx.value_or(config_.engine.n_ctx),
             requested.kv_cache_type.value_or(std::string("f16")));
     }
+#endif
     if (!check_mtp_draft_reserve(name, "", requested, error)) {
         return error_response(http::status::service_unavailable, error);
     }

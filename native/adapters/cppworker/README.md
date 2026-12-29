@@ -52,7 +52,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   with `n_seq_max>1`. Adapter/scheduler wiring is still open. Hybrid
   Qwen35/Qwen4/Qwen3Next KV plans now count only attention layers (Qwen4
   QSA K-only indexer included); Qwen3.8-9B reports 8/33 KV layers with
-  source=plan.
+  source=plan. Sliding-window metadata is also read and SWA layers are capped
+  at the window; a tiny SWA fixture/route test covers the plan.
 - R1254/R1255 native unloading state: `/health` and `/api/models` expose
   `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
   with `retryAfterMs` while unload is active; serialization already comes from the

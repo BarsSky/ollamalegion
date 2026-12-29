@@ -275,12 +275,15 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
             "${CMAKE_CURRENT_BINARY_DIR}/test-models/tiny_llama_eos.gguf")
         set(OL_CPPWORKER_TINY_SPECIAL_GGUF
             "${CMAKE_CURRENT_BINARY_DIR}/test-models/tiny_llama_special.gguf")
+        set(OL_CPPWORKER_TINY_SWA_GGUF
+            "${CMAKE_CURRENT_BINARY_DIR}/test-models/tiny_llama_swa.gguf")
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-models")
         add_custom_command(
             OUTPUT
                 "${OL_CPPWORKER_TINY_GGUF}"
                 "${OL_CPPWORKER_TINY_EOS_GGUF}"
                 "${OL_CPPWORKER_TINY_SPECIAL_GGUF}"
+                "${OL_CPPWORKER_TINY_SWA_GGUF}"
             COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_tiny_llama_gguf.py"
                 --gguf-py "${OL_CPPWORKER_GGUF_PY_DIR}"
@@ -296,6 +299,11 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
                 --special-token-zero
                 --chat-template "template without markers"
                 --output "${OL_CPPWORKER_TINY_SPECIAL_GGUF}"
+            COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_tiny_llama_gguf.py"
+                --gguf-py "${OL_CPPWORKER_GGUF_PY_DIR}"
+                --sliding-window 128
+                --output "${OL_CPPWORKER_TINY_SWA_GGUF}"
             DEPENDS
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_tiny_llama_gguf.py"
             COMMENT "Generating deterministic tiny Llama GGUF test fixtures"
@@ -305,7 +313,8 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
             DEPENDS
                 "${OL_CPPWORKER_TINY_GGUF}"
                 "${OL_CPPWORKER_TINY_EOS_GGUF}"
-                "${OL_CPPWORKER_TINY_SPECIAL_GGUF}")
+                "${OL_CPPWORKER_TINY_SPECIAL_GGUF}"
+                "${OL_CPPWORKER_TINY_SWA_GGUF}")
 
         add_executable(ol_cppworker_llama_engine_tests
             tests/test_llama_engine.cpp)
@@ -332,7 +341,8 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
         add_test(NAME ol_cppworker_llama_routes
             COMMAND ol_cppworker_llama_routes_tests
                 "${OL_CPPWORKER_TINY_GGUF}"
-                "${OL_CPPWORKER_TINY_EOS_GGUF}")
+                "${OL_CPPWORKER_TINY_EOS_GGUF}"
+                "${OL_CPPWORKER_TINY_SWA_GGUF}")
 
         # Stage 2a async generation/scheduler integration test: worker queue,
         # io-context responsiveness, queue limit, concurrent requests, load/

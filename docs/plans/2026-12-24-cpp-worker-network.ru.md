@@ -1561,8 +1561,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Optional `CPPWORKER_TEST_MTP_MODEL` live test runs two-request batched MTP
   generation on Qwen3.8-9B and checks MTP request stats. Adapter/scheduler
   wiring remains open.
-- Still pending: C-bridge batched decode/scheduler wiring, SWA/loop/RAM
-  memfit, production canary.
+- Stage D progress (round 523): GGUF scan reads sliding-window metadata and
+  SWA pattern; KV plan separates global/SWA layers and caps SWA cache at the
+  window. New tiny SWA fixture + route test (source=plan, exact=true, 1 SWA
+  layer, totalBytes=window-bound). Loop/RAM remain open.
+- Still pending: C-bridge batched decode/scheduler wiring, loop/RAM memfit,
+  production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

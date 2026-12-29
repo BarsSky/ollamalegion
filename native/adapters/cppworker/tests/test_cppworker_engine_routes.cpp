@@ -2711,15 +2711,39 @@ void test_generate_context(const std::string& model_path,
 
 }  // namespace
 
+void test_swa_kv_plan(const std::string& swa_path,
+                      const std::string& eos_path) {
+    CppWorkerConfig config = engine_config(swa_path, eos_path);
+    config.engine.models[0] = {"tiny", swa_path};
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "SWA fixture load");
+    response = call(router, http::verb::get, "/api/models");
+    expect_status(response, http::status::ok, "SWA models");
+    const json models = parse_json(response, "SWA models");
+    const json& plan = models.at("models").at(0).at("kvPlan");
+    check(plan.at("source") == "plan" && plan.at("exact") == true &&
+              plan.at("swaLayers") == 1 && plan.at("globalLayers") == 0 &&
+              plan.at("swaWindow") == 128 &&
+              plan.at("bytesPerToken").get<double>() == 128.0 &&
+              plan.at("totalBytes").get<double>() == 16384.0,
+          "SWA KV plan must cap windowed layers at the sliding window");
+    adapter.stop();
+}
+
 int main(int argc, char** argv) {
-    if (argc != 3) {
+    if (argc != 4) {
         std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
-                  << " <tiny-gguf-path> <tiny-eos-gguf-path>\n";
+                  << " <tiny-gguf-path> <tiny-eos-gguf-path> <tiny-swa-gguf-path>\n";
         return 2;
     }
 
     const std::string model_path = argv[1];
     const std::string eos_path = argv[2];
+    const std::string swa_path = argv[3];
     test_available_engine(model_path, eos_path);
     test_no_default_model(model_path);
     test_engine_unavailable();
@@ -2744,6 +2768,7 @@ int main(int argc, char** argv) {
     test_imported_model_can_load(model_path, eos_path);
     test_model_refresh_scan(model_path, eos_path);
     test_generate_context(model_path, eos_path);
+    test_swa_kv_plan(swa_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;
 }

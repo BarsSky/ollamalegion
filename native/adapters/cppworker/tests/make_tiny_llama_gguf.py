@@ -67,7 +67,8 @@ TOKEN_SCORES = [0.0] * N_VOCAB
 
 def build_model(output: Path, gguf_py: Path, eos_token_id: int,
                 special_token_zero: bool = False,
-                chat_template: str | None = None) -> None:
+                chat_template: str | None = None,
+                sliding_window: int = 0) -> None:
     sys.path.insert(0, str(gguf_py))
     from gguf import GGUFWriter, RopeScalingType, TokenType  # noqa: PLC0415
 
@@ -98,6 +99,9 @@ def build_model(output: Path, gguf_py: Path, eos_token_id: int,
     writer.add_rope_freq_base(10000.0)
     writer.add_rope_scaling_type(RopeScalingType.NONE)
     writer.add_rope_scaling_factor(1.0)
+    if sliding_window > 0:
+        writer.add_sliding_window(sliding_window)
+        writer.add_sliding_window_pattern([True] * N_LAYER)
     writer.add_vocab_size(N_VOCAB)
 
     writer.add_tokenizer_model("llama")
@@ -156,6 +160,8 @@ def main() -> int:
                         help="make token 0 a <SPECIAL_30> control token")
     parser.add_argument("--chat-template", default=None,
                         help="optional tokenizer.chat_template for the fixture")
+    parser.add_argument("--sliding-window", type=int, default=0,
+                        help="optional sliding window (0 = none) for the fixture")
     args = parser.parse_args()
 
     gguf_py = args.gguf_py.resolve()
@@ -171,7 +177,8 @@ def main() -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     build_model(output, gguf_py, args.eos_token_id,
                 special_token_zero=args.special_token_zero,
-                chat_template=args.chat_template)
+                chat_template=args.chat_template,
+                sliding_window=args.sliding_window)
     size = output.stat().st_size
     print(f"wrote {output} ({size} bytes)")
     return 0

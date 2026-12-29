@@ -4396,6 +4396,11 @@ struct GgufCapabilities {
     bool has_recurrent_layers = false;
     std::uint64_t explicit_kv_layers = 0;
     std::uint64_t indexer_key_length = 0;
+    std::uint64_t sliding_window = 0;
+    std::string swa_pattern;
+    std::uint64_t swa_period = 0;
+    std::uint64_t swa_key_length = 0;
+    std::uint64_t swa_value_length = 0;
     std::uint64_t n_embd = 0;
     std::uint64_t n_heads = 0;
     std::uint64_t n_kv_heads = 0;
@@ -4462,21 +4467,69 @@ json flat_kv_plan_json(const GgufCapabilities& caps,
         }
     }
     if (kv_layers == 0) return nullptr;
-    double bytes_per_token =
-        static_cast<double>(kv_layers) * static_cast<double>(kv_heads) *
+    std::uint64_t swa_layers = 0;
+    std::uint64_t global_layers = kv_layers;
+    std::uint64_t swa_key_dim = 0;
+    std::uint64_t swa_value_dim = 0;
+    double swa_per_token = 0.0;
+    if (!hybrid_arch && caps.sliding_window > 0) {
+        std::string pattern = caps.swa_pattern;
+        if (pattern.empty() && caps.swa_period > 0) {
+            for (std::uint64_t layer = 0; layer < kv_layers; ++layer) {
+                pattern.push_back(layer % caps.swa_period < caps.swa_period - 1
+                                      ? '1'
+                                      : '0');
+            }
+        }
+        if (!pattern.empty()) {
+            for (std::uint64_t layer = 0; layer < kv_layers; ++layer) {
+                if (layer < pattern.size() && pattern[layer] == '1') {
+                    ++swa_layers;
+                }
+            }
+            if (swa_layers > 0) {
+                global_layers = kv_layers - swa_layers;
+                swa_key_dim = caps.swa_key_length > 0 ? caps.swa_key_length
+                                                      : key_dim;
+                swa_value_dim = caps.swa_value_length > 0
+                                    ? caps.swa_value_length
+                                    : swa_key_dim;
+                swa_per_token =
+                    static_cast<double>(swa_layers) *
+                    static_cast<double>(kv_heads) *
+                    static_cast<double>(swa_key_dim + swa_value_dim) *
+                    bytes_per_element;
+                exact = true;
+            }
+        }
+    }
+    const double global_per_token =
+        static_cast<double>(global_layers) * static_cast<double>(kv_heads) *
         static_cast<double>(key_dim + value_dim) * bytes_per_element;
     std::uint64_t indexer_layers = 0;
     std::uint64_t indexer_head_dim = 0;
     std::uint64_t indexer_row_slots = 0;
+    double indexer_per_token = 0.0;
     if (arch == "qwen4exp" && caps.indexer_key_length > 0) {
         indexer_layers = kv_layers;
         indexer_head_dim = caps.indexer_key_length;
         indexer_row_slots = 3;
-        bytes_per_token += static_cast<double>(indexer_layers) *
-                           static_cast<double>(indexer_head_dim) *
-                           static_cast<double>(indexer_row_slots) *
-                           bytes_per_element;
+        indexer_per_token =
+            static_cast<double>(indexer_layers) *
+            static_cast<double>(indexer_head_dim) *
+            static_cast<double>(indexer_row_slots) * bytes_per_element;
     }
+    const double bytes_per_token =
+        global_per_token + swa_per_token + indexer_per_token;
+    std::uint64_t swa_context = context;
+    if (swa_layers > 0 && caps.sliding_window > 0 &&
+        swa_context > caps.sliding_window) {
+        swa_context = caps.sliding_window;
+    }
+    const double total_bytes =
+        global_per_token * static_cast<double>(context) +
+        swa_per_token * static_cast<double>(swa_context) +
+        indexer_per_token * static_cast<double>(context);
     const std::uint64_t recurrent_layers =
         caps.n_layers > kv_layers ? caps.n_layers - kv_layers : 0;
     return json{
@@ -4487,13 +4540,18 @@ json flat_kv_plan_json(const GgufCapabilities& caps,
         {"slots", caps.n_layers},
         {"kvLayers", kv_layers},
         {"recurrentLayers", recurrent_layers},
+        {"globalLayers", global_layers},
+        {"swaLayers", swa_layers},
+        {"swaWindow", swa_layers > 0 ? caps.sliding_window : 0},
+        {"swaHeadDimK", swa_key_dim},
+        {"swaHeadDimV", swa_value_dim},
         {"kvHeads", kv_heads},
         {"headDimK", key_dim},
         {"headDimV", value_dim},
         {"cacheType", effective_type},
         {"contextSize", context},
         {"bytesPerToken", bytes_per_token},
-        {"totalBytes", bytes_per_token * static_cast<double>(context)},
+        {"totalBytes", total_bytes},
     };
 }
 
@@ -4532,6 +4590,30 @@ std::string gguf_read_string(const gguf_context* context, const char* key) {
     if (id < 0 || gguf_get_kv_type(context, id) != GGUF_TYPE_STRING) return {};
     const char* value = gguf_get_val_str(context, id);
     return value != nullptr ? std::string(value) : std::string{};
+}
+
+std::string gguf_read_swa_pattern(const gguf_context* context,
+                                 const std::string& key) {
+    const std::int64_t id = gguf_find_key(context, key.c_str());
+    if (id < 0) return {};
+    if (gguf_get_kv_type(context, id) == GGUF_TYPE_STRING) {
+        const char* value = gguf_get_val_str(context, id);
+        return value != nullptr ? std::string(value) : std::string{};
+    }
+    if (gguf_get_kv_type(context, id) != GGUF_TYPE_ARRAY ||
+        gguf_get_arr_type(context, id) != GGUF_TYPE_BOOL) {
+        return {};
+    }
+    const std::size_t count = gguf_get_arr_n(context, id);
+    const auto* values = static_cast<const std::uint8_t*>(
+        gguf_get_arr_data(context, id));
+    if (values == nullptr) return {};
+    std::string pattern;
+    pattern.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        pattern.push_back(values[index] != 0 ? '1' : '0');
+    }
+    return pattern;
 }
 
 bool architecture_reasoning_capability(std::string architecture) {
@@ -4602,6 +4684,21 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
                        capabilities.full_attention_interval);
         gguf_read_uint(context, prefix + "attention.indexer.key_length",
                        capabilities.indexer_key_length);
+        gguf_read_uint(context, prefix + "attention.sliding_window",
+                       capabilities.sliding_window);
+        gguf_read_uint(context, prefix + "attention.key_length_swa",
+                       capabilities.swa_key_length);
+        gguf_read_uint(context, prefix + "attention.value_length_swa",
+                       capabilities.swa_value_length);
+        gguf_read_uint(context, prefix + "attention.sliding_window_period",
+                       capabilities.swa_period);
+        capabilities.swa_pattern = gguf_read_swa_pattern(
+            context, prefix + "attention.sliding_window_pattern");
+        if (capabilities.swa_period == 0) {
+            gguf_read_uint(context,
+                           prefix + "attention.sliding_window_pattern",
+                           capabilities.swa_period);
+        }
         if (const std::int64_t recurrent_key =
                 gguf_find_key(context,
                               (prefix + "attention.recurrent_layers").c_str());

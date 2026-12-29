@@ -1,3 +1,4 @@
+- Latest 13.34 verification after slotPlan classes/host-expert accounting/full RPC bundle log: CPU and Vulkan native-only smokes PASSED; RPC layout (D Qwen3 + 13.34 Vulkan donor) load 200/chat 200 (`OK`, eval 1); temp files/donor cleaned.
 - Latest native-vs-Go parity after slotPlan classes, host-expert accounting, full RPC bundle log and other recent changes: `gpu-r1256` with tools PASSED.
 - Diagnostics bundle `rpc-server-log.json` now embeds the full local RPC child log (not only the endpoint default tail); endpoint `/api/v1/cppworker/rpc-server/log` keeps bounded lines query. Matches R1124 bundle expectation.
 - Isolated canary with multi-class slotPlan profile (agent 32K + chat 16K, ignoreDefaults:true) passed: temporary balancer r1256 loaded the profile, native /health exposed 2 slot classes and chat returned 200; temp balancer/data/worker removed.

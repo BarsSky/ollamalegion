@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 495): latest 13.34 CPU/Vulkan smokes PASSED; RPC layout
+  load/chat 200 (D Qwen3 + 13.34 donor); cleanup done.
 - 2026-12-29 (round 494): final parity vs gpu-r1256 after slotPlan/host-expert/
   debug-bundle changes PASSED; temp container removed.
 - 2026-12-29 (round 493): debug bundle includes full local RPC child log

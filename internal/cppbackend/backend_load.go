@@ -8,9 +8,28 @@ import (
 	"ollama-loadbalancer/internal/layoutplan"
 	"ollama-loadbalancer/pkg/logger"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
+
+// batchedPrefillChunkR1256 — env override для prefill-чанка BatchedScheduler.
+// Не задано/мусор → 0 (default 128 внутри NewBatchedScheduler);
+// 0/off → -1 (не ограничивать, использовать n_batch); >0 → значение.
+func batchedPrefillChunkR1256() int {
+	raw := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_BATCHED_PREFILL_CHUNK")))
+	if raw == "" {
+		return 0
+	}
+	if raw == "0" || raw == "off" || raw == "false" || raw == "no" {
+		return -1
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
 
 // LoadModel загружает GGUF модель с параметрами по умолчанию
 //
@@ -1234,10 +1253,11 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	}
 	if enableBatched && parallelSlots >= 2 {
 		bs, err := NewBatchedScheduler(BatchedSchedulerConfig{
-			Model:       handle,
-			NParallel:   int32(parallelSlots),
-			MTP:         mtpParallel,
-			MTPMaxDraft: cfg.MTPMaxDraft,
+			Model:        handle,
+			NParallel:    int32(parallelSlots),
+			MTP:          mtpParallel,
+			MTPMaxDraft:  cfg.MTPMaxDraft,
+			PrefillChunk: batchedPrefillChunkR1256(),
 			// R909: лимит ОДНОГО llama_decode. Длинный prompt режется по нему
 			// в BatchedScheduler; иначе llama.cpp падает на
 			// GGML_ASSERT(n_tokens_all <= n_batch) (Cline: 25 057 > 1024).

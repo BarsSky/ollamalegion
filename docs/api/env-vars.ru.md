@@ -98,6 +98,7 @@
 | Env var | Type | Default | Override target | Приоритет vs CLI flag | Notes |
 |---------|------|---------|-----------------|------------------------|-------|
 | `CPPWORKER_PORT` | int | `18092` | `--port` flag | Env проигрывает flag | |
+| `CPPWORKER_BATCHED_PREFILL_CHUNK` | int | `128` | BatchedScheduler prefill cap (cppworker-local) | Env читается при старте батчевого scheduler | R1256: максимум prefill-токенов на один tick; меньше — быстрее force-unload, но мельче prefill-батчи. `0`/`off` снимает ограничение и возвращает прежний размер n_batch |
 | `CPPWORKER_LAYOUT_PLAN` | string | `auto` | (cppworker-local) | Env читается при загрузке | R906.2: `auto` использует LayoutPlan для RPC tensor split при известном `TierPlanSet`; `shadow` только логирует план и оставляет прежнюю раскладку; `legacy`/`off` — откат. Неизвестное значение → `auto` с предупреждением. Не влияет на API, профили, R908 и маршрутизацию |
 | `CPPWORKER_AUTO_KV_CACHE` | bool | `true` | `autoKVCacheEnabled` | Env проигрывает `--auto-kv-cache` flag | |
 | `CPPWORKER_CPU_ONLY_MAX_NCTX` | int | `65536` | `cpuOnlyMaxNCtx` | Env проигрывает `--cpu-only-max-n-ctx` flag | |

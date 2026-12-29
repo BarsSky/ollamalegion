@@ -56,6 +56,14 @@ import (
 // длинного промпта обязан резаться на чанки не больше этого числа.
 const defaultBatchedNBatch = 512
 
+// defaultBatchedPrefillChunkR1256 — R1256: верхний предел prefill-токенов на
+// один tick. R909 уже резал длинный prompt по n_batch (например, 1024), но
+// один такой llama_process мог идти десятки секунд, и force-unload ждал его
+// окончания, удерживая VRAM. Меньший prefill-чанк ограничивает худшее время
+// реакции на отмену; 0 (через PrefillChunk=-1) возвращает прежний размер
+// n_batch. Значение можно переопределить CPPWORKER_BATCHED_PREFILL_CHUNK.
+const defaultBatchedPrefillChunkR1256 = 128
+
 // BatchedSessionID — уникальный ID сессии в scheduler'е. Выдаётся
 // RegisterSession. Используется как ключ в sessions map.
 type BatchedSessionID uint64
@@ -139,10 +147,13 @@ type BatchedSessionStatusR1218 struct {
 //   - Per-tick: collect 1 token per active session, call BatchedDecode, sample, dispatch
 type BatchedScheduler struct {
 	model     *bridge.ModelHandle
-	nParallel int32         // max concurrent sessions (= llama n_seq_max)
-	nBatch    int           // max tokens per single decode (R909)
-	windowMs  int32         // batching window (default 5ms)
-	interval  time.Duration // = time.Duration(windowMs) * time.Millisecond
+	nParallel int32 // max concurrent sessions (= llama n_seq_max)
+	nBatch    int   // max tokens per single decode (R909)
+	// prefillChunk — R1256: максимум prefill-токенов на tick (0 = без
+	// дополнительного ограничения, только nBatch).
+	prefillChunk int
+	windowMs     int32         // batching window (default 5ms)
+	interval     time.Duration // = time.Duration(windowMs) * time.Millisecond
 
 	// modelLock — external lock (modelInstance.mu) which scheduler MUST
 	// hold на время BatchedDecode (Round 8 BUGFIX: llama.cpp context is
@@ -203,6 +214,9 @@ type BatchedSchedulerConfig struct {
 	MTP bool
 	// MTPMaxDraft — максимум draft-токенов на seq (0 = 3).
 	MTPMaxDraft int
+	// PrefillChunk — R1256: максимум prefill-токенов на один tick.
+	// 0 = defaultBatchedPrefillChunkR1256; <0 = не ограничивать (n_batch).
+	PrefillChunk int
 }
 
 // NewBatchedScheduler — создаёт scheduler. nParallel должно совпадать с
@@ -236,20 +250,31 @@ func NewBatchedScheduler(cfg BatchedSchedulerConfig) (*BatchedScheduler, error) 
 		// голодала бы на каждом generation-тике.
 		nBatch = int(cfg.NParallel)
 	}
+	prefillChunk := cfg.PrefillChunk
+	if prefillChunk == 0 {
+		prefillChunk = defaultBatchedPrefillChunkR1256
+	}
+	if prefillChunk < 0 {
+		prefillChunk = 0 // явное «без ограничения»: использовать n_batch
+	}
+	if prefillChunk > nBatch {
+		prefillChunk = nBatch
+	}
 	return &BatchedScheduler{
-		model:       cfg.Model,
-		nParallel:   cfg.NParallel,
-		nBatch:      nBatch,
-		windowMs:    cfg.WindowMs,
-		interval:    time.Duration(cfg.WindowMs) * time.Millisecond,
-		modelLock:   cfg.ModelLock, // может быть nil для тестов
-		mtp:         cfg.MTP,
-		mtpMaxDraft: mtpMaxDraft,
-		sessions:    make(map[BatchedSessionID]*BatchedSessionState),
-		seqInUse:    make(map[int32]bool),
-		seqDirty:    make(map[int32]bool),
-		stop:        make(chan struct{}),
-		done:        make(chan struct{}),
+		model:        cfg.Model,
+		nParallel:    cfg.NParallel,
+		nBatch:       nBatch,
+		prefillChunk: prefillChunk,
+		windowMs:     cfg.WindowMs,
+		interval:     time.Duration(cfg.WindowMs) * time.Millisecond,
+		modelLock:    cfg.ModelLock, // может быть nil для тестов
+		mtp:          cfg.MTP,
+		mtpMaxDraft:  mtpMaxDraft,
+		sessions:     make(map[BatchedSessionID]*BatchedSessionState),
+		seqInUse:     make(map[int32]bool),
+		seqDirty:     make(map[int32]bool),
+		stop:         make(chan struct{}),
+		done:         make(chan struct{}),
 	}, nil
 }
 
@@ -591,7 +616,9 @@ func (bs *BatchedScheduler) Run(ctx context.Context) {
 	ticker := time.NewTicker(bs.interval)
 	defer ticker.Stop()
 
-	logger.Get().Infow("BatchedScheduler: starting", "interval_ms", bs.windowMs, "n_parallel", bs.nParallel)
+	logger.Get().Infow("BatchedScheduler: starting",
+		"interval_ms", bs.windowMs, "n_parallel", bs.nParallel,
+		"prefill_chunk", bs.prefillChunk)
 
 	for {
 		select {
@@ -673,6 +700,14 @@ type batchedWorkTicket struct {
 //   - ни один ticket не превышает остаток промпта;
 //   - сумма Tokens по всем tickets не превышает nBatch.
 func planBatchedWork(views []batchedWorkView, nBatch int) []batchedWorkTicket {
+	return planBatchedWorkCappedR1256(views, nBatch, 0)
+}
+
+// planBatchedWorkCappedR1256 — как planBatchedWork, но prefill-часть не
+// превышает prefillCap токенов за тик. prefillCap <= 0 = без отдельного cap
+// (только nBatch). R1256: prefill-чанк ограничен, чтобы отмена/unload не
+// ждали один длинный llama_process десятки секунд.
+func planBatchedWorkCappedR1256(views []batchedWorkView, nBatch, prefillCap int) []batchedWorkTicket {
 	if nBatch <= 0 {
 		nBatch = defaultBatchedNBatch
 	}
@@ -691,10 +726,15 @@ func planBatchedWork(views []batchedWorkView, nBatch int) []batchedWorkTicket {
 		}
 	}
 
+	prefillBudget := budget
+	if prefillCap > 0 && prefillBudget > prefillCap {
+		prefillBudget = prefillCap
+	}
+
 	// Prefill: справедливо распределяем остаток. Первый проход даёт равную долю,
 	// последующие добирают остаток у сессий, которым доля не нужна целиком
 	// (например, prompt 10 токенов при бюджете 1024).
-	for budget > 0 {
+	for prefillBudget > 0 {
 		indices := make([]int, 0, len(views))
 		for i := range views {
 			if views[i].Prefill && counts[i] < views[i].Remaining {
@@ -704,13 +744,13 @@ func planBatchedWork(views []batchedWorkView, nBatch int) []batchedWorkTicket {
 		if len(indices) == 0 {
 			break
 		}
-		share := budget / len(indices)
+		share := prefillBudget / len(indices)
 		if share < 1 {
 			share = 1
 		}
 		progressed := false
 		for _, i := range indices {
-			if budget <= 0 {
+			if prefillBudget <= 0 {
 				break
 			}
 			leftInPrompt := views[i].Remaining - counts[i]
@@ -718,14 +758,14 @@ func planBatchedWork(views []batchedWorkView, nBatch int) []batchedWorkTicket {
 			if take > leftInPrompt {
 				take = leftInPrompt
 			}
-			if take > budget {
-				take = budget
+			if take > prefillBudget {
+				take = prefillBudget
 			}
 			if take <= 0 {
 				continue
 			}
 			counts[i] += take
-			budget -= take
+			prefillBudget -= take
 			progressed = true
 		}
 		if !progressed {
@@ -825,7 +865,7 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 		s.mu.Unlock()
 	}
 
-	tickets := planBatchedWork(views, bs.nBatch)
+	tickets := planBatchedWorkCappedR1256(views, bs.nBatch, bs.prefillChunk)
 	if len(tickets) == 0 {
 		return // все сессии уже завершены или ждут следующего тика
 	}
@@ -896,6 +936,11 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 	if err != nil {
 		logger.Get().Errorw("BatchedScheduler: BatchedDecode failed", "error", err)
 		bs.markAllSessionsFinished(fmt.Errorf("batched decode failed: %w", err))
+		return
+	}
+	// R1256: между prefill-чанками проверяем отмену до MTP/обновления
+	// состояния; Run() затем закроет сессии штатным путём.
+	if ctx != nil && ctx.Err() != nil {
 		return
 	}
 

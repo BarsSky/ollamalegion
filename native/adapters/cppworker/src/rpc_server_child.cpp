@@ -630,6 +630,8 @@ RpcServerStatus RpcServerChild::status() const {
             value.state = "external_unavailable";
             value.error = "external RPC node is not reachable: " +
                           impl_->config.external_addr;
+            value.notes.push_back(
+                "external RPC node did not answer the TCP probe");
         }
         return value;
     }
@@ -648,11 +650,15 @@ RpcServerStatus RpcServerChild::status() const {
         if (tcp_probe(value.bind, value.port)) {
             value.listening = true;
             value.state = "running";
+        } else {
+            value.notes.push_back(
+                "process is running but the RPC port is not answering");
         }
     } else {
         value.running = false;
         if (impl_->restarting) {
             value.state = "restarting";
+            value.notes.push_back("restart is scheduled");
         } else if (impl_->state == "failed") {
             value.state = "failed";
         } else if (impl_->state == "restarting") {

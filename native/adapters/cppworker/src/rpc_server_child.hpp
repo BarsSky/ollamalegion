@@ -42,6 +42,7 @@ struct RpcServerStatus {
     std::string last_exit_at;
     std::uint64_t last_exit_pid = 0;
     std::uint64_t uptime_sec = 0;
+    std::vector<std::string> notes;
     bool external = false;
     std::string addr;
 };

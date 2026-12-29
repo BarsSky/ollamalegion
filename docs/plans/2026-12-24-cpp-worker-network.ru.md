@@ -700,7 +700,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW 4/4 also remained green.
 - [x] Architecture handoff status: `docs/architecture/workers/cppworker.{ru,en}.md`
   updated from the outdated "no full lifecycle/profiles" wording to the current
-  80-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
+  79-route Stage 2b+ state (profiles, lifecycle/delete/copy, export HTTP,
   remaining parallel MTP/RPC/slots/import/HF bundle/advanced and blocked Docker conformance).
 - [x] HEAD precedence tests: If-None-Match wins over Range (`304`); If-Modified-Since
   is ignored when Range is present (`206`).
@@ -1203,6 +1203,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - 2026-12-29: config/update `hfEndpoint` + adapter-тест — passed.
 - 2026-12-29: config/update RPC gate поля rpcRequireVersion/rpcExpectBuild/
   rpcNodeHttpPort + adapter-тест — passed.
+- 2026-12-29: исправлен счётчик маршрутов: фактически 79 (README/архитектура/план).
 - 2026-12-29: финальные CUDA/Vulkan test rebuild после reload-тестов — CTest 8/8.
 - 2026-12-29: adapter-тест config/reload расширен reasoningBudget+HF endpoint — passed.
 - 2026-12-29: adapter-тест config/reload расширен RPC_REQUIRE_VERSION — passed.
@@ -1211,7 +1212,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   config/update/reload реализованы; MoE/single-slot slotPlan отмечены; открыты
   multi-slot, local RPC child, parallel MTP, parser/canary.
 - 2026-12-29: handoff-снимок уточнён: runtime config update/reload покрывает
-  MTP/MoE/RPC gates, limits, toolsThinking, reasoning, HF; 80 routes.
+  MTP/MoE/RPC gates, limits, toolsThinking, reasoning, HF; 79 routes.
 - 2026-12-29: handoff-снимок в native README: CPU/CUDA/Vulkan 8/8, r1252 parity,
   13.34 CPU/Vulkan smoke, RPC D-drive layout, slotPlan/MTP/HF/config subset;
   открытые пункты перечислены.

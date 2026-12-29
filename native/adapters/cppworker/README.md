@@ -40,7 +40,7 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   reporting and link-speed benchmark are implemented.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
-  `toolsThinking`, reasoning budget/message, HF endpoint, env-file reload; 80
+  `toolsThinking`, reasoning budget/message, HF endpoint, env-file reload; 79
   method/path routes) are implemented.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
@@ -256,7 +256,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `context` token-id array for continuation, `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; returns per-response `context` (prompt prefix + generated tokens); `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 | `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These eighty method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These seventy-nine method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -2068,7 +2068,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the eighty method/path routes above exist; the Go middleware stack
+- only the seventy-nine method/path routes above exist; the Go middleware stack
   (access logging, error-response wrapping) remains incomplete; CORS, request
   IDs and handler-exception recovery are implemented in the common runtime,
   `/load` and the other Go handlers

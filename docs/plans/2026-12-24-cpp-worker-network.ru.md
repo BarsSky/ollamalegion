@@ -1204,6 +1204,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `parity_smoke --native-only --with-tools` PASSED; temp-файлы удалены.
 - 2026-12-29: финальная RPC-раскладка после lazy validation: D Qwen3 +
   13.34 donor load/chat 200 ("OK.").
+- 2026-12-29: tools content streaming: parity native vs `gpu-r1252` PASSED;
+  CUDA/Vulkan CTest 8/8.
 - 2026-12-29: `CPPWORKER_TOOLS_STREAM_CONTENT`/config/update `toolsStreamContent`:
   content-дельты tools-пути с holdback маркеров (Ollama/OpenAI), default on;
   live Qwen3 tool_choice=none → deltas `hello`, final content empty.

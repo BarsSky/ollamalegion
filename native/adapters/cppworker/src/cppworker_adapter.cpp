@@ -4538,6 +4538,7 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
 }
 
 std::int32_t native_auto_gpu_layers(EngineService& engine_service,
+                                         const CppWorkerEngineConfig& engine_config,
                                          const std::string& name,
                                          const std::string& explicit_path,
                                          std::uint32_t context,
@@ -4565,7 +4566,22 @@ std::int32_t native_auto_gpu_layers(EngineService& engine_service,
     if (!caps.has_capabilities || caps.n_layers == 0 || model_bytes == 0) {
         return -1;
     }
-    const std::uint64_t free_vram = detect_free_vram_bytes();
+    std::uint64_t free_vram = detect_free_vram_bytes();
+    if (engine_config.rpc_enabled) {
+        for (const auto& endpoint : engine_config.rpc_servers) {
+            int latency_ms = 0;
+            std::string error;
+            if (!probe_rpc_endpoint(endpoint, 1500, latency_ms, error)) continue;
+            std::string gate_reason;
+            if (!engine_service.rpc_server_admitted(endpoint, gate_reason)) {
+                continue;
+            }
+            RpcMemoryInfo memory;
+            if (query_remote_rpc_memory(endpoint, memory) && memory.known) {
+                free_vram += memory.vram_free;
+            }
+        }
+    }
     if (free_vram == 0) return -1;
     const json kv = flat_kv_plan_json(caps, context, kv_type);
     if (kv.is_null()) return -1;
@@ -11020,10 +11036,10 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
     }
     apply_max_n_ctx_cap(options, config_.engine);
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
-    if (options.n_gpu_layers && *options.n_gpu_layers == -2 &&
-        !config_.engine.rpc_enabled) {
+    if (options.n_gpu_layers && *options.n_gpu_layers == -2) {
         options.n_gpu_layers = native_auto_gpu_layers(
-            *engine_service_, name, path, options.n_ctx.value_or(config_.engine.n_ctx),
+            *engine_service_, config_.engine, name, path,
+            options.n_ctx.value_or(config_.engine.n_ctx),
             options.kv_cache_type.value_or(std::string("f16")));
     }
 #endif
@@ -11458,10 +11474,9 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     }
     apply_max_n_ctx_cap(requested, config_.engine);
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
-    if (requested.n_gpu_layers && *requested.n_gpu_layers == -2 &&
-        !config_.engine.rpc_enabled) {
+    if (requested.n_gpu_layers && *requested.n_gpu_layers == -2) {
         requested.n_gpu_layers = native_auto_gpu_layers(
-            *engine_service_, name, std::string(),
+            *engine_service_, config_.engine, name, std::string(),
             requested.n_ctx.value_or(config_.engine.n_ctx),
             requested.kv_cache_type.value_or(std::string("f16")));
     }

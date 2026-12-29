@@ -353,6 +353,9 @@ public:
     EngineService& operator=(EngineService&&) = delete;
 
     EngineServiceHealth health() const;
+    // Number of loaded generation contexts (slotPlan classes expand to one
+    // context per slot; 1 for the ordinary single-context load).
+    std::size_t slot_count() const;
     bool is_unloading() const;
     EngineModelListResult list_models() const;
     std::vector<EngineAliasInfo> aliases() const;

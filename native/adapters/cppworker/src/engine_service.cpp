@@ -689,6 +689,9 @@ struct EngineService::Impl {
     // load/unload/shutdown take this mutex while replacing/freeing the engine.
     std::mutex tokenize_mutex;
     std::unique_ptr<LlamaEngine> engine;
+    std::vector<std::unique_ptr<LlamaEngine>> slot_engines;
+    std::size_t slot_count = 1;
+    std::vector<std::unique_ptr<std::mutex>> slot_mutexes;
 #endif
 };
 
@@ -1054,6 +1057,14 @@ bool EngineService::rpc_server_admitted(const std::string& endpoint,
                                   impl_->config.rpc_proto, reason);
 }
 
+std::size_t EngineService::slot_count() const {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    return impl_->slot_count;
+#else
+    return 1;
+#endif
+}
+
 EngineMtpStats EngineService::mtp_stats() const {
     EngineMtpStats result;
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
@@ -1394,13 +1405,11 @@ EngineOperationResult EngineService::load(
         return result;
     }
 
-    auto engine = std::make_unique<LlamaEngine>(std::move(engine_config));
-    std::string load_error;
-    if (!engine->load(load_error)) {
+    auto fail_model_load = [&](const std::string& message) {
         result.status = EngineServiceStatus::failed;
-        result.error = load_error.empty()
+        result.error = message.empty()
                            ? "failed to load model '" + name + "'"
-                           : load_error;
+                           : message;
         std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
         impl_->load_progress.state = "failed";
         impl_->load_progress.error = result.error;
@@ -1411,6 +1420,44 @@ EngineOperationResult EngineService::load(
                 std::chrono::system_clock::now().time_since_epoch())
                 .count());
         return result;
+    };
+
+    std::vector<LlamaEngineConfig> slot_configs;
+    if (options.slot_plan) {
+        for (const auto& cls : options.slot_plan->classes) {
+            for (std::uint32_t index = 0; index < cls.count; ++index) {
+                LlamaEngineConfig slot_config = engine_config;
+                slot_config.n_ctx = cls.ctx;
+                slot_config.n_seq_max = 1;
+                slot_configs.push_back(std::move(slot_config));
+            }
+        }
+    }
+    if (slot_configs.empty()) {
+        slot_configs.push_back(engine_config);
+    }
+    std::stable_sort(slot_configs.begin(), slot_configs.end(),
+                     [](const LlamaEngineConfig& left,
+                        const LlamaEngineConfig& right) {
+                         return left.n_ctx > right.n_ctx;
+                     });
+
+    auto engine =
+        std::make_unique<LlamaEngine>(std::move(slot_configs.front()));
+    std::string load_error;
+    if (!engine->load(load_error)) {
+        return fail_model_load(load_error);
+    }
+    std::vector<std::unique_ptr<LlamaEngine>> slot_engines;
+    slot_engines.reserve(slot_configs.size() > 0 ? slot_configs.size() - 1 : 0);
+    for (std::size_t slot_index = 1; slot_index < slot_configs.size();
+         ++slot_index) {
+        auto slot_engine =
+            std::make_unique<LlamaEngine>(std::move(slot_configs[slot_index]));
+        if (!slot_engine->load(load_error)) {
+            return fail_model_load(load_error);
+        }
+        slot_engines.push_back(std::move(slot_engine));
     }
 
     EngineModelMetadata metadata = to_metadata(engine->metadata());
@@ -1418,6 +1465,12 @@ EngineOperationResult EngineService::load(
         std::lock_guard<std::mutex> tokenize_lock(impl_->tokenize_mutex);
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->engine = std::move(engine);
+        impl_->slot_engines = std::move(slot_engines);
+        impl_->slot_count = 1 + impl_->slot_engines.size();
+        impl_->slot_mutexes.clear();
+        for (std::size_t slot = 0; slot < impl_->slot_count; ++slot) {
+            impl_->slot_mutexes.push_back(std::make_unique<std::mutex>());
+        }
         impl_->loaded = true;
         impl_->loaded_name = name;
         if (!impl_->config.models_dir.empty()) {
@@ -1581,6 +1634,9 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
     {
         std::lock_guard<std::mutex> tokenize_lock(impl_->tokenize_mutex);
         impl_->engine.reset();
+        impl_->slot_engines.clear();
+        impl_->slot_count = 1;
+        impl_->slot_mutexes.clear();
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->loaded = false;
         impl_->loaded_has_chat_template = false;
@@ -1817,7 +1873,6 @@ EngineGenerateResult EngineService::generate_impl(
         "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
     return result;
 #else
-    std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
     std::string loaded_name;
     {
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
@@ -1836,7 +1891,14 @@ EngineGenerateResult EngineService::generate_impl(
                        loaded_name + "')";
         return result;
     }
-    if (!impl_->engine) {
+    std::size_t slot = request.slot_id;
+    if (slot >= impl_->slot_count || slot >= impl_->slot_mutexes.size()) {
+        slot = 0;
+    }
+    std::unique_lock<std::mutex> slot_lock(*impl_->slot_mutexes[slot]);
+    LlamaEngine* engine =
+        slot == 0 ? impl_->engine.get() : impl_->slot_engines[slot - 1].get();
+    if (engine == nullptr) {
         result.status = EngineServiceStatus::failed;
         result.error = "engine state is inconsistent (no engine instance)";
         return result;
@@ -1865,7 +1927,7 @@ EngineGenerateResult EngineService::generate_impl(
             }
             chat_messages.push_back(std::move(converted));
         }
-        LlamaChatPromptResult formatted = impl_->engine->format_chat(
+        LlamaChatPromptResult formatted = engine->format_chat(
             chat_messages, true, request.include_reasoning, chat_tools,
             request.tool_choice_mode, request.tool_choice_name,
             request.parallel_tool_calls, request.response_schema,
@@ -1898,7 +1960,7 @@ EngineGenerateResult EngineService::generate_impl(
         if (!request.generate_raw) {
             bool used_template = false;
             if (!request.prompt.empty() &&
-                (impl_->engine->has_chat_template() ||
+                (engine->has_chat_template() ||
                  !request.chat_template.empty())) {
                 std::vector<LlamaChatMessage> generate_messages;
                 if (!request.generate_system.empty()) {
@@ -1908,7 +1970,7 @@ EngineGenerateResult EngineService::generate_impl(
                 }
                 generate_messages.push_back(
                     LlamaChatMessage{"user", prompt, {}, {}, {}});
-                LlamaChatPromptResult formatted = impl_->engine->format_chat(
+                LlamaChatPromptResult formatted = engine->format_chat(
                     generate_messages, true, request.include_reasoning, {}, 0,
                     "", false, request.response_schema,
                     request.chat_template);
@@ -2031,7 +2093,7 @@ EngineGenerateResult EngineService::generate_impl(
         };
     }
     const LlamaGenerationResult generated =
-        impl_->engine->generate(prompt, options, on_token);
+        engine->generate(prompt, options, on_token);
     result.prompt_tokens = generated.prompt_tokens;
     result.generated_tokens = generated.generated_tokens;
     result.prompt_token_count = generated.prompt_token_count;
@@ -2051,7 +2113,7 @@ EngineGenerateResult EngineService::generate_impl(
 
     result.text = generated.text;
     if (!chat_messages.empty() && native_chat_parse_enabled()) {
-        const LlamaChatParseResult parsed = impl_->engine->parse_chat(
+        const LlamaChatParseResult parsed = engine->parse_chat(
             chat_messages, generated.text, request.include_reasoning,
             chat_tools, request.tool_choice_mode, request.tool_choice_name,
             request.parallel_tool_calls);
@@ -2163,6 +2225,10 @@ EngineEmbeddingResult EngineService::embed(
         result.status = EngineServiceStatus::failed;
         result.error = "engine state is inconsistent (no engine instance)";
         return result;
+    }
+    std::unique_lock<std::mutex> slot_lock;
+    if (!impl_->slot_mutexes.empty()) {
+        slot_lock = std::unique_lock<std::mutex>(*impl_->slot_mutexes[0]);
     }
     for (const auto& input : inputs) {
         const LlamaEmbeddingResult embedding = impl_->engine->embed(input);

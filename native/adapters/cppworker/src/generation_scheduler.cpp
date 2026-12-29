@@ -125,6 +125,7 @@ GenerationScheduler::GenerationScheduler(std::uint32_t queue_limit,
     : generate_(std::move(generate)),
       stream_(std::move(stream)),
       max_active_slots_(std::max<std::size_t>(1, max_active_slots)),
+      queue_limit_(queue_limit),
       queue_timeout_ms_(queue_timeout_ms) {
     max_outstanding_ =
         static_cast<std::size_t>(queue_limit) + max_active_slots_;
@@ -323,6 +324,44 @@ void GenerationScheduler::end_admin() noexcept {
     cv_.notify_all();
 }
 
+bool GenerationScheduler::set_max_active_slots(std::size_t slots) {
+    if (slots < 1) slots = 1;
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (stopping_ || worker_stop_ || !admin_busy_ ||
+        outstanding_ != 0 || reserved_ != 0) {
+        return false;
+    }
+    if (slots == max_active_slots_ && workers_.size() == slots) {
+        return true;
+    }
+    worker_stop_ = true;
+    cv_.notify_all();
+    lock.unlock();
+    for (std::thread& worker : workers_) {
+        if (worker.joinable()) worker.join();
+    }
+    workers_.clear();
+    lock.lock();
+    worker_stop_ = false;
+    max_active_slots_ = slots;
+    max_outstanding_ =
+        static_cast<std::size_t>(queue_limit_) + max_active_slots_;
+    if (max_outstanding_ == 0) {
+        max_outstanding_ = std::numeric_limits<std::size_t>::max();
+    }
+    active_cancel_.assign(slots, {});
+    active_model_.assign(slots, {});
+    active_request_id_.assign(slots, {});
+    active_user_id_.assign(slots, {});
+    active_started_at_.assign(slots, {});
+    workers_.reserve(slots);
+    for (std::size_t slot = 0; slot < slots; ++slot) {
+        workers_.emplace_back([this, slot] { run(slot); });
+    }
+    cv_.notify_all();
+    return true;
+}
+
 std::vector<GenerationScheduler::Activity>
 GenerationScheduler::activity_snapshot() {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -429,8 +468,10 @@ void GenerationScheduler::run(std::size_t slot_id) {
         Job job;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            cv_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
-            if (stopping_) {
+            cv_.wait(lock, [this] {
+                return stopping_ || worker_stop_ || !queue_.empty();
+            });
+            if (stopping_ || worker_stop_) {
                 break;
             }
             job = std::move(queue_.front());

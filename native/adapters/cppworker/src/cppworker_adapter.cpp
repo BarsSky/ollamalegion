@@ -5355,6 +5355,11 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 }));
 }
 
+void CppWorkerAdapter::sync_generation_slots() {
+    if (!generation_scheduler_ || !engine_service_) return;
+    generation_scheduler_->set_max_active_slots(engine_service_->slot_count());
+}
+
 bool CppWorkerAdapter::ensure_model_loaded_for_generation(
     std::string& model, int& http_status, std::string& error) {
     if (model.empty()) model = config_.engine.default_model;
@@ -5429,6 +5434,7 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
         error = loaded.error.empty() ? "failed to load model" : loaded.error;
         return false;
     }
+    sync_generation_slots();
     return true;
 }
 
@@ -8584,7 +8590,8 @@ void append_split_fields(json& item, const EngineLoadOptions& options) {
     if (options.split_mode) item["split_mode"] = *options.split_mode;
 }
 
-void append_slot_plan_fields(json& item, const EngineLoadOptions& options) {
+void append_slot_plan_fields(json& item, const EngineLoadOptions& options,
+                             std::size_t active_slots = 1) {
     if (!options.slot_plan) return;
     const EngineSlotPlan& plan = *options.slot_plan;
     json classes = json::array();
@@ -8599,7 +8606,7 @@ void append_slot_plan_fields(json& item, const EngineLoadOptions& options) {
                              {"classes", classes}};
     if (!plan.policy.empty()) item["slot_plan"]["policy"] = plan.policy;
     item["slot_classes"] = std::move(classes);
-    item["slot_plan_active_slots"] = 1;
+    item["slot_plan_active_slots"] = active_slots;
     item["kv_unified"] = true;
 }
 
@@ -8662,8 +8669,8 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
         {"state", native_model_state(found->loaded, found->unloading)},
         {"loaded", true},
         {"default", found->is_default},
-        {"max_slots", 1},
-        {"batched_parallel", false},
+        {"max_slots", engine_service_->slot_count()},
+        {"batched_parallel", engine_service_->slot_count() > 1},
     };
     if (found->has_size) {
         item["size"] = found->size_bytes;
@@ -8735,7 +8742,8 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
 #endif
     append_operator_load_fields(item, *engine_service_);
     append_split_fields(item, engine_service_->loaded_load_options());
-    append_slot_plan_fields(item, engine_service_->loaded_load_options());
+    append_slot_plan_fields(item, engine_service_->loaded_load_options(),
+                            engine_service_->slot_count());
     return ok_json(item);
 }
 
@@ -8862,7 +8870,8 @@ Response CppWorkerAdapter::handle_model_effective(
             };
             append_operator_load_fields(out["loaded"], *engine_service_);
             append_split_fields(out["loaded"], loaded);
-            append_slot_plan_fields(out["loaded"], loaded);
+            append_slot_plan_fields(out["loaded"], loaded,
+                                    engine_service_->slot_count());
             break;
         }
     }
@@ -8929,8 +8938,8 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
             {"state", native_model_state(entry.loaded, entry.unloading)},
             {"loaded", true},
             {"default", entry.is_default},
-            {"max_slots", 1},
-            {"batched_parallel", false},
+            {"max_slots", engine_service_->slot_count()},
+            {"batched_parallel", engine_service_->slot_count() > 1},
         };
         if (entry.has_size) {
             item["size"] = entry.size_bytes;
@@ -9005,7 +9014,8 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
 #endif
         append_operator_load_fields(item, *engine_service_);
         append_split_fields(item, engine_service_->loaded_load_options());
-        append_slot_plan_fields(item, engine_service_->loaded_load_options());
+        append_slot_plan_fields(item, engine_service_->loaded_load_options(),
+                                engine_service_->slot_count());
         models.push_back(std::move(item));
     }
     const EngineLoadProgress progress = engine_service_->load_progress();
@@ -9549,7 +9559,8 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
                         ? 0
                         : shown.metadata.n_ctx / shown.metadata.n_seq_max;
             }
-            append_slot_plan_fields(card, loaded_options);
+            append_slot_plan_fields(card, loaded_options,
+                                    engine_service_->slot_count());
             std::uint32_t model_default = config_.engine.default_max_tokens;
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
             const GgufCapabilities config_caps =
@@ -10172,7 +10183,7 @@ Response CppWorkerAdapter::handle_runtime_config_loaded(
             }
             append_operator_load_fields(item, *engine_service_);
             append_split_fields(item, options);
-            append_slot_plan_fields(item, options);
+            append_slot_plan_fields(item, options, engine_service_->slot_count());
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
             const GgufCapabilities runtime_caps =
                 read_gguf_capabilities(entry.path);
@@ -10886,6 +10897,7 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     out["models"] = models;
     out["max_n_ctx"] = native_max_n_ctx_cap();
     if (generation_scheduler_) {
+        out["scheduler_slots"] = generation_scheduler_->max_active_slots();
         json in_flight = json::object();
         json in_flight_age = json::object();
         std::uint32_t queue_depth = 0;
@@ -11464,6 +11476,7 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         return engine_error_response(result.status, result.error,
                                      "failed to load model");
     }
+    sync_generation_slots();
     json applied = json::object();
     if (options.n_ctx) applied["contextSize"] = *options.n_ctx;
     if (options.n_batch) applied["batchSize"] = *options.n_batch;
@@ -11951,11 +11964,13 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         return engine_error_response(unloaded.status, unloaded.error,
                                      "failed to reload model");
     }
+    sync_generation_slots();
     const EngineOperationResult loaded = engine_service_->load(name, "", effective);
     if (loaded.status != EngineServiceStatus::ok) {
         return engine_error_response(loaded.status, loaded.error,
                                      "failed to reload model");
     }
+    sync_generation_slots();
     json applied = json::object();
     if (effective.n_ctx) applied["contextSize"] = *effective.n_ctx;
     if (effective.n_batch) applied["batchSize"] = *effective.n_batch;
@@ -12110,6 +12125,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         return engine_error_response(result.status, result.error,
                                      "failed to load model");
     }
+    sync_generation_slots();
     json applied = json::object();
     if (options.n_ctx) applied["contextSize"] = *options.n_ctx;
     if (options.n_batch) applied["batchSize"] = *options.n_batch;
@@ -12234,6 +12250,7 @@ Response CppWorkerAdapter::handle_unload_model(const Request& request) {
         return engine_error_response(result.status, result.error,
                                      "failed to unload model");
     }
+    sync_generation_slots();
     return ok_json(json{
         {"status", "unloaded"},
         {"name", result.name},

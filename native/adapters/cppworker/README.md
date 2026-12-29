@@ -12,7 +12,9 @@ route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
 (`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
 generation runs; model load/unload reject as busy instead of blocking (unload
 supports `force=true`).
-There is no multi-slot scheduler or full Go parity; RPC client layout support
+Multi-slot is a context pool (multiple independent contexts on one shared
+model), not yet the C-bridge batched decode path; full Go parity remains open.
+RPC client layout support
 is available (RPC servers are registered at model load); chat and OpenAI
 chat/completions surfaces exist, including non-stream and buffered streaming
 tool calls for models with an embedded chat template. The default
@@ -28,7 +30,7 @@ implicit host/GPU/model defaults. The default build exposes health/version and
 
 ## Verified native snapshot (2026-12-29)
 
-- MSVC builds: CPU/CUDA/Vulkan each **8/8** CTest; MinGW **4/4**.
+- MSVC builds: CPU/CUDA/Vulkan each **9/9** CTest; MinGW **5/5**.
 - Native-vs-Go contract smoke against `cppworker:gpu-r1256` with Qwen3-4B and
   `--with-tools` (tools+reasoning, non-stream and streaming): **PASSED**.
 - R1253 native nested tool-argument coercion (`tool_args_coercion.hpp`, anyOf/oneOf,
@@ -66,17 +68,22 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
   `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
   gate, env-file reload; 79 method/path routes) are implemented.
-- Multi-class `slotPlan` profiles are now accepted and exposed in model cards
-  (`slot_plan`, `slot_classes`, `slot_plan_active_slots:1`, `kv_unified:true`) and `/health`
+- Multi-class `slotPlan` profiles create real contexts per class/count and are
+  exposed in model cards
+  (`slot_plan`, `slot_classes`, `slot_plan_active_slots`, `max_slots`,
+  `kv_unified:true`) and `/health`
   (`slot_plans`); `GET /api/v1/cppworker/config` now also returns Go-shaped
   `loaded_models` cards with `context_size`/`parallel`/`slot_plan`/`slot_classes`
   plus `default_num_predict`/`output_budget_ceiling`, and a top-level
   `outputBudget` view (reasoning default/ceiling + env source)
   (existing `models` name list retained), and profile `slotPlan` is applied even
   when the profile sets
-  `ignoreDefaults`. The native scheduler
-  still has **one active slot** and sizes the single context to the largest class
-  context; parallel slot scheduling remains open (`max_slots` stays `1`).
+  `ignoreDefaults`. The scheduler worker pool is resized on load to the
+  slotPlan count; each slot has an independent context on the shared model.
+  Primary context is sized to the largest class. `max_slots` and
+  `slot_plan_active_slots` report the real slot count, and `/api/info`
+  exposes `scheduler_slots`. Multi-class route tests verify 2 slots. Internal
+  batching over the C bridge remains Stage C.
 - R1256 prefill budget is now applied to native single-slot decode too:
   `CPPWORKER_BATCHED_PREFILL_CHUNK` caps each prompt-prefill batch (default 128,
   `0` disables the cap); it is also exposed in `/api/v1/cppworker/flags`.
@@ -112,9 +119,8 @@ those first blocks are excluded from the GPU weight pool; model cards expose
 `expert_bytes` (Qwen4 35B-A3B: ~20.7 GB). SWA/loop/QSA and RAM-side memfit
 remain open.
 
-Still open before the Go worker can be retired: multi-slot scheduler/classes and
-parallel MTP/per-seq rollback,
-full memfit and the final canary. P-9 buffered and balancer auto-stream paths
+Still open before the Go worker can be retired: C-bridge batched decode,
+parallel MTP/per-seq rollback, full memfit and the final canary. P-9 buffered and balancer auto-stream paths
 have been verified separately.
 
 ## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)

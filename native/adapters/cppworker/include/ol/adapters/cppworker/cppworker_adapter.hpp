@@ -375,6 +375,7 @@ private:
         const EngineGenerateRequest& request);
     bool ensure_model_loaded_for_generation(std::string& model, int& http_status,
                                             std::string& error);
+    void sync_generation_slots();
     void record_last_prompt(const EngineGenerateRequest& request,
                             const EngineGenerateResult& result,
                             const char* endpoint);

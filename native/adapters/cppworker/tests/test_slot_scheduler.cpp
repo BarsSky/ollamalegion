@@ -63,7 +63,13 @@ int main() {
         };
 
     GenerationScheduler scheduler(8, generate,
-                                  GenerationScheduler::StreamFunction{}, 0, 2);
+                                  GenerationScheduler::StreamFunction{}, 0, 1);
+    check(scheduler.try_begin_admin() ==
+              ol::adapters::cppworker::GenerationAdminStatus::acquired,
+          "acquire admin gate for scheduler resize");
+    check(scheduler.set_max_active_slots(2),
+          "resize idle scheduler to two active slots");
+    scheduler.end_admin();
     std::atomic<int> completed{0};
     ResponseCompletion done1 = [&](Response) { ++completed; };
     ResponseCompletion done2 = [&](Response) { ++completed; };

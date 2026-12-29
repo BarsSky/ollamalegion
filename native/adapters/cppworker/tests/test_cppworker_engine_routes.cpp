@@ -346,14 +346,16 @@ void test_profile_multi_slot_plan(const std::string& model_path,
     const json loaded = parse_json(response, "profile multi-class slotPlan load");
     check(loaded.at("applied").at("contextSize") == 256 &&
               loaded.at("applied").at("parallel") == 1,
-          "multi-class slotPlan must size one active context to max class ctx");
+          "multi-class slotPlan primary context must use the max class ctx");
     response = call(router, http::verb::get, "/api/models");
     expect_status(response, http::status::ok, "models after multi-class slotPlan");
     const json models = parse_json(response, "models after multi-class slotPlan");
     check(models.at("models").at(0).contains("slot_plan") &&
               models.at("models").at(0).at("slot_classes").size() == 2 &&
-              models.at("models").at(0).at("slot_plan_active_slots") == 1,
-          "model card must expose slotPlan classes but one active native slot");
+              models.at("models").at(0).at("slot_plan_active_slots") == 2 &&
+              models.at("models").at(0).at("max_slots") == 2 &&
+              models.at("models").at(0).at("batched_parallel") == true,
+          "model card must expose two real slotPlan slots and max_slots=2");
     response = call(router, http::verb::get, "/api/v1/cppworker/config");
     expect_status(response, http::status::ok, "config after multi-class slotPlan");
     const json runtime = parse_json(response, "config after multi-class slotPlan");
@@ -371,9 +373,10 @@ void test_profile_multi_slot_plan(const std::string& model_path,
     check(info.contains("slot_plans") &&
               info.at("slot_plans").at("tiny").at("classes").size() == 2 &&
               info.contains("max_n_ctx") &&
+              info.at("scheduler_slots") == 2 &&
               info.contains("in_flight_requests") &&
               info.contains("queue_depth"),
-          "info must expose slotPlans, max_n_ctx and scheduler occupancy");
+          "info must expose slotPlans, max_n_ctx, scheduler_slots=2 and occupancy");
     response = call(router, http::verb::get, "/health");
     expect_status(response, http::status::ok, "health after multi-class slotPlan");
     const json health =

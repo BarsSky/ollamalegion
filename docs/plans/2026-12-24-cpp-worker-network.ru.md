@@ -1509,8 +1509,17 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `EngineGenerateRequest.slot_id`; default adapter path remains max_active_slots=1.
   `ol_cppworker_slot_scheduler` regression test proves two overlapping jobs and
   distinct slot ids.
-- Still pending: EngineService slot contexts, slotPlan class admission,
-  C-bridge batched decode, parallel MTP wiring, adapter scheduler wiring.
+- Stage B (round 514): EngineService creates one context per slotPlan
+  class/count on the shared model (class-sized `n_ctx`; primary sorted to the
+  largest class), generation uses the scheduler `slot_id` with per-slot mutexes
+  instead of the global generation lock, and load/reload/unload/lazy-load sync
+  the scheduler worker pool to the slot count. Loaded cards expose
+  `max_slots`/`slot_plan_active_slots` and `/api/info` exposes
+  `scheduler_slots`; multi-class route test verifies 2 slots, 2 max_slots and
+  scheduler_slots=2. Slot contexts are independent contexts, not yet the
+  C-bridge batched decode path.
+- Still pending: C-bridge batched decode, parallel MTP wiring/per-seq verify
+  rollback, full memfit, production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

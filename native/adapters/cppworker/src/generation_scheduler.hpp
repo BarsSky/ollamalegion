@@ -136,6 +136,9 @@ public:
     void end_admin() noexcept;
 
     std::size_t max_active_slots() const noexcept { return max_active_slots_; }
+    // Resize the idle worker pool while an admin operation is held (load,
+    // unload, reload). No queued/active work may exist.
+    bool set_max_active_slots(std::size_t slots);
 
     // Request cooperative cancellation of the active generation. Empty model
     // requests cancel whichever request is active; a non-empty model only
@@ -191,7 +194,9 @@ private:
     StreamFunction stream_;
     std::size_t max_outstanding_ = 1;
     std::size_t max_active_slots_ = 1;
+    std::uint32_t queue_limit_ = 0;
     std::uint32_t queue_timeout_ms_ = 0;
+    bool worker_stop_ = false;
     std::vector<std::thread> workers_;
     std::thread timeout_worker_;
     std::mutex mutex_;

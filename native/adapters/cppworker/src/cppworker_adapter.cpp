@@ -9459,6 +9459,37 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("operatorLoadShadow");
+        } else if (key == "rpcServerEnabled") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back(
+                    "rpcServerEnabled: expected boolean");
+                continue;
+            }
+            config_.engine.rpc_server_enabled = value.get<bool>();
+            if (rpc_server_) {
+                rpc_server_->reconfigure(config_.engine.rpc_server_enabled,
+                                         config_.engine.rpc_server_port);
+            }
+            applied.push_back("rpcServerEnabled");
+        } else if (key == "rpcServerPort") {
+            if (value.is_null()) continue;
+            if (!value.is_number_integer() || value.get<std::int64_t>() < 0 ||
+                value.get<std::int64_t>() > 65535LL) {
+                validation_errors.push_back(
+                    "rpcServerPort: expected integer in [0,65535]");
+                continue;
+            }
+            const std::uint16_t port =
+                value.get<std::int64_t>() == 0
+                    ? static_cast<std::uint16_t>(50052)
+                    : static_cast<std::uint16_t>(value.get<std::int64_t>());
+            config_.engine.rpc_server_port = port;
+            if (rpc_server_) {
+                rpc_server_->reconfigure(config_.engine.rpc_server_enabled,
+                                         config_.engine.rpc_server_port);
+            }
+            applied.push_back("rpcServerPort");
         } else if (key == "rpcEnabled") {
             if (value.is_null()) continue;
             if (!value.is_boolean()) {
@@ -10092,6 +10123,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         {"models_dir", config_.engine.models_dir},
         {"rpc_enabled", config_.engine.rpc_enabled},
         {"rpc_servers", config_.engine.rpc_servers},
+        {"rpc_server_enabled", config_.engine.rpc_server_enabled},
+        {"rpc_server_port", config_.engine.rpc_server_port},
         {"enable_moe_cache",
          native_env_flag_default_true("CPPWORKER_ENABLE_MOE_CACHE")},
         {"enable_n_cpu_moe",

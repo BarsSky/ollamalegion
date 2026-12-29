@@ -423,14 +423,14 @@ void test_config_state_and_direct_routes() {
         Request update = authenticated_request(
             http::verb::put, "/api/v1/cppworker/config/update");
         update.set(http::field::content_type, "application/json");
-        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","toolsStreamContent":false,"historyCompact":"on","defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"toolLoopLimit":7,"reasoningFallbackWithoutThinking":false,"rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","reasoningBudget":64,"operatorLoadShadow":true,"chatParseEnabled":false,"unknownField":1})";
+        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","toolsStreamContent":false,"historyCompact":"on","defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"toolLoopLimit":7,"reasoningFallbackWithoutThinking":false,"rpcServerEnabled":false,"rpcServerPort":50055,"rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","reasoningBudget":64,"operatorLoadShadow":true,"chatParseEnabled":false,"unknownField":1})";
         update.prepare_payload();
         const Response updated = router.handle(update);
         check(updated.result() == http::status::ok,
               "PUT config/update must return 200");
         const json updated_body =
             parse_json(updated, "PUT config/update");
-        check(updated_body.at("applied").size() == 16 &&
+        check(updated_body.at("applied").size() == 18 &&
                   updated_body.contains("validation_errors") &&
                   updated_body.at("validation_errors").size() == 1,
               "config/update must apply MoE/toolsThinking/RPC gates and report unknown fields");
@@ -468,8 +468,11 @@ void test_config_state_and_direct_routes() {
                       2048 &&
                   updated_flags.at("effective").at("tool_loop_limit") == 7 &&
                   updated_flags.at("effective")
-                          .at("reasoning_fallback_without_thinking") == false,
-              "config/update must update effective MoE/toolsThinking/RPC/HF/reasoning/shadow/chat-parse/tools-stream/history-compact/reasoning-budget/tool-loop/reasoning-fallback gates");
+                          .at("reasoning_fallback_without_thinking") == false &&
+                  updated_flags.at("effective").at("rpc_server_enabled") ==
+                      false &&
+                  updated_flags.at("effective").at("rpc_server_port") == 50055,
+              "config/update must update effective MoE/toolsThinking/RPC/HF/reasoning/shadow/chat-parse/tools-stream/history-compact/reasoning-budget/tool-loop/reasoning-fallback/rpc-child gates");
     }
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_ENABLE_MOE_CACHE", "");

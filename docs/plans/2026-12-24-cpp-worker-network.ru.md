@@ -222,6 +222,9 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 468): RPC child runtime `rpcServerEnabled`/`rpcServerPort`
+  via `config/update` + `RpcServerChild::reconfigure`; live enable/disable child
+  transitions PASSED (running/listening → stopped, 0 processes).
 - 2026-12-29: after RPC child work, 13.34 latest CPU/Vulkan native-only smoke
   PASSED; RPC layout (D Qwen3 + 13.34 Vulkan donor 50052): load 200, chat 200
   (`OK`, eval 1).

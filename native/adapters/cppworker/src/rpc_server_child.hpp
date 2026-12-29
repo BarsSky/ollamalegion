@@ -51,6 +51,7 @@ public:
 
     void start();
     void stop() noexcept;
+    void reconfigure(bool enabled, std::uint16_t port);
     RpcServerStatus status() const;
     RpcServerLogSnapshot log_snapshot(std::size_t max_lines = 2000) const;
 

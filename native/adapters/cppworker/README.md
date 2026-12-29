@@ -45,9 +45,10 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   `192.168.13.34:50052` (llama.cpp `ggml-rpc-server` Vulkan donor); `/api/models/load`
   200 and chat 200 (`OK`, eval 1). The native build emits
   `rpc-tools/ggml-rpc-server.exe`; an optional local child supervisor starts the
-  donor, reports `/api/info` and `/api/v1/cppworker/rpc-server/log`, and stops it
-  with the worker. Runtime child config update and crash restart budgets remain
-  open.
+  donor, reports `/api/info` and `/api/v1/cppworker/rpc-server/log`, stops it
+  with the worker, and supports runtime `rpcServerEnabled` / `rpcServerPort`
+  updates through `config/update`. Crash restart budgets and the device manifest
+  remain open.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
   `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
@@ -56,7 +57,7 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   batched/multi-slot scheduler; it must be carried into that scheduler when added.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
-parallel MTP/per-seq rollback, full RPC child lifecycle (runtime toggle/restart
+parallel MTP/per-seq rollback, full RPC child lifecycle (restart
 budgets/device manifest), full memfit, P-9 buffered/auto-stream and full
 R1124/R1126 parser parity, and the final canary.
 

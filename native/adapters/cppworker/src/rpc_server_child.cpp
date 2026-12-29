@@ -403,6 +403,22 @@ void RpcServerChild::stop() noexcept {
     impl_->state = "disabled";
 }
 
+void RpcServerChild::reconfigure(bool enabled, std::uint16_t port) {
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        if (impl_->config.enabled == enabled && impl_->config.port == port) {
+            return;
+        }
+    }
+    stop();
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->config.enabled = enabled;
+        impl_->config.port = port;
+    }
+    if (enabled) start();
+}
+
 RpcServerStatus RpcServerChild::status() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     RpcServerStatus value;

@@ -9494,6 +9494,33 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
     json loaded_models = json::array();
     const EngineLoadOptions loaded_options =
         engine_service_->loaded_load_options();
+    const auto env_positive = [](const char* name, std::uint32_t fallback) {
+        const char* raw = std::getenv(name);
+        if (raw == nullptr) return fallback;
+        try {
+            std::string text(raw);
+            const auto first = text.find_first_not_of(" \t\r\n");
+            if (first == std::string::npos) return fallback;
+            const auto last = text.find_last_not_of(" \t\r\n");
+            text = text.substr(first, last - first + 1);
+            std::size_t used = 0;
+            const unsigned long value = std::stoul(text, &used, 10);
+            if (used != text.size() || value == 0 ||
+                value > std::numeric_limits<std::uint32_t>::max()) {
+                return fallback;
+            }
+            return static_cast<std::uint32_t>(value);
+        } catch (...) {
+            return fallback;
+        }
+    };
+    const std::uint32_t output_reasoning_default =
+        env_positive("CPPWORKER_DEFAULT_N_PREDICT_REASONING", 8192);
+    const std::uint32_t output_ceiling =
+        env_positive("CPPWORKER_MAX_N_PREDICT", 16384);
+    const char* reasoning_env =
+        std::getenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING");
+    const char* ceiling_env = std::getenv("CPPWORKER_MAX_N_PREDICT");
     if (const auto list = engine_service_->list_models();
         list.status == EngineServiceStatus::ok) {
         for (const auto& entry : list.models) {
@@ -9515,6 +9542,17 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
                         : shown.metadata.n_ctx / shown.metadata.n_seq_max;
             }
             append_slot_plan_fields(card, loaded_options);
+            std::uint32_t model_default = config_.engine.default_max_tokens;
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+            const GgufCapabilities config_caps =
+                read_gguf_capabilities(entry.path);
+            if (config_caps.reasoning) {
+                model_default = output_reasoning_default;
+            }
+#endif
+            if (model_default > output_ceiling) model_default = output_ceiling;
+            card["default_num_predict"] = model_default;
+            card["output_budget_ceiling"] = output_ceiling;
             loaded_models.push_back(std::move(card));
         }
     }
@@ -9541,6 +9579,20 @@ Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
         {"models", models},
         {"loaded_models", loaded_models},
         {"count", loaded_models.size()},
+        {"outputBudget",
+         json{{"reasoningDefault", output_reasoning_default},
+              {"reasoningDefaultSource",
+               reasoning_env == nullptr ? "default" : "env"},
+              {"reasoningDefaultEnv",
+               reasoning_env == nullptr ? "" : reasoning_env},
+              {"ceiling", output_ceiling},
+              {"ceilingSource", ceiling_env == nullptr ? "default" : "env"},
+              {"ceilingEnv", ceiling_env == nullptr ? "" : ceiling_env},
+              {"upperBoundRaisesDefault", true},
+              {"note",
+               "num_predict without client value: reasoning model gets "
+               "reasoningDefault; max_output_tokens may raise the budget to "
+               "ceiling; explicit num_predict/max_tokens wins"}}},
         {"uptime", std::to_string(uptime.count()) + "s"},
     });
 }

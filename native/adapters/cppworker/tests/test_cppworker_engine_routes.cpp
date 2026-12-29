@@ -360,6 +360,11 @@ void test_profile_multi_slot_plan(const std::string& model_path,
     check(runtime.contains("loaded_models") &&
               runtime.at("loaded_models").at(0).at("slot_classes").size() == 2,
           "runtime config loaded_models must expose slotPlan classes");
+    check(runtime.contains("outputBudget") &&
+              runtime.at("outputBudget").at("reasoningDefault") == 8192 &&
+              runtime.at("outputBudget").at("ceiling") == 16384 &&
+              runtime.at("loaded_models").at(0).at("default_num_predict") > 0,
+          "runtime config must expose outputBudget and per-model budget");
     response = call(router, http::verb::get, "/health");
     expect_status(response, http::status::ok, "health after multi-class slotPlan");
     const json health =

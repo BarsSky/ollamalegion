@@ -1,3 +1,4 @@
+- Runtime config now exposes `outputBudget` (reasoningDefault/ceiling and env sources) plus per-loaded-model `default_num_predict`/`output_budget_ceiling`; route test covers defaults 8192/16384.
 - Operator-load advice now adds the Go warning for models with MTP layers: MTP is not included in the recommendation and activates only via explicit operatorLoad.mtp; live Qwen4 advice shows mtpLayers=1 plus the warning.
 - RPC child status now exposes `notes` for transport hints (running process with non-answering port, scheduled restart, unreachable external node), matching Go RPC status observability.
 - Final isolated canary dry-run with multi-class slotPlan profile passed tools+think chat (200, tool_calls), Ollama stream (200, done), OpenAI stream (200, [DONE]); native /health exposed 2 slot classes. Temp balancer/data/worker removed; production not switched.

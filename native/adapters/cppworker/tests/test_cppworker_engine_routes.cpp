@@ -2733,6 +2733,25 @@ void test_kv_plan_geometry_probes() {
               loop_plan.at("bytesPerToken").get<double>() == 36864.0,
           "loop KV plan must count loop visitation slots");
 
+    ol::adapters::cppworker::NativeKvPlanTestProbe loop_swa;
+    loop_swa.architecture = "inkling2_loop";
+    loop_swa.n_layers = 4;
+    loop_swa.n_heads = 8;
+    loop_swa.n_kv_heads = 2;
+    loop_swa.key_length = 8;
+    loop_swa.value_length = 8;
+    loop_swa.loop_count = 2;
+    loop_swa.loop_core_start = 1;
+    loop_swa.loop_core_end = 3;
+    loop_swa.sliding_window = 128;
+    loop_swa.swa_pattern = "1010";
+    const json loop_swa_plan =
+        ol::adapters::cppworker::native_kv_plan_test_probe(loop_swa, 256, "f16");
+    check(loop_swa_plan.at("slots") == 6 &&
+              loop_swa_plan.at("swaLayers") == 3 &&
+              loop_swa_plan.at("globalLayers") == 3,
+          "loop+SWA probe must map visit slots back to physical layers");
+
     ol::adapters::cppworker::NativeKvPlanTestProbe swa;
     swa.architecture = "gemma4";
     swa.n_layers = 2;

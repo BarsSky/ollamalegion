@@ -4490,18 +4490,30 @@ json flat_kv_plan_json(const GgufCapabilities& caps,
     std::uint64_t swa_key_dim = 0;
     std::uint64_t swa_value_dim = 0;
     double swa_per_token = 0.0;
-    if (!hybrid_arch && !loop_expanded && caps.sliding_window > 0) {
+    if (!hybrid_arch && caps.sliding_window > 0) {
         std::string pattern = caps.swa_pattern;
         if (pattern.empty() && caps.swa_period > 0) {
-            for (std::uint64_t layer = 0; layer < kv_layers; ++layer) {
+            for (std::uint64_t layer = 0; layer < caps.n_layers; ++layer) {
                 pattern.push_back(layer % caps.swa_period < caps.swa_period - 1
                                       ? '1'
                                       : '0');
             }
         }
+        const std::uint64_t core_size =
+            caps.loop_core_end > caps.loop_core_start
+                ? caps.loop_core_end - caps.loop_core_start
+                : 0;
+        const auto physical_of_visit = [&](std::uint64_t visit) {
+            if (!loop_expanded || visit < caps.n_layers || core_size == 0) {
+                return visit;
+            }
+            return caps.loop_core_start +
+                   (visit - caps.n_layers) % core_size;
+        };
         if (!pattern.empty()) {
-            for (std::uint64_t layer = 0; layer < kv_layers; ++layer) {
-                if (layer < pattern.size() && pattern[layer] == '1') {
+            for (std::uint64_t visit = 0; visit < kv_layers; ++visit) {
+                const std::uint64_t physical = physical_of_visit(visit);
+                if (physical < pattern.size() && pattern[physical] == '1') {
                     ++swa_layers;
                 }
             }

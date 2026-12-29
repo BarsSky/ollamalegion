@@ -1573,7 +1573,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - Stage D progress (round 525): loop metadata (`num_loops`, `loop.core_start`
   / `loop.start`, `loop.core_end` / `loop.end`) drives visitation-slot KV
   expansion; pure KV geometry test seam covers loop and mixed SWA/global
-  cases. RAM-side memfit remains open.
+  cases. SWA patterns also map loop visits back to physical layers (probe:
+  4 layers / 2 loops / 6 visits / 3 global + 3 SWA). RAM-side memfit remains
+  open.
 - Still pending: C-bridge batched decode/scheduler wiring, RAM memfit,
   production canary.
 

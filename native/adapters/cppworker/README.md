@@ -85,8 +85,10 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   model loaded through the balancer and `/api/chat` returned 200 (`OK`, eval 1).
   A later canary profile copy with multi-class `slotPlan` (`agent` 32K + `chat`
   16K, `ignoreDefaults:true`) loaded through the same balancer; native `/health`
-  reported `slot_plans` with 2 classes, chat returned 200. Temp balancer/data/
-  worker were removed.
+  reported `slot_plans` with 2 classes, chat returned 200. A final dry-run on the
+  same profile passed `/api/chat` tools+think 200 (tool_calls), `/api/chat`
+  stream 200 (done), and OpenAI stream 200 (`[DONE]`); health showed 2 classes.
+  Temp balancer/data/worker were removed; production stack was not switched.
   Extended dry-run through the same isolated balancer: `/api/chat` non-stream
   and stream, `/v1/chat/completions` stream with `[DONE]`, and `/api/chat` with
   tools all returned 200. A later run with `think=true` streaming and tool

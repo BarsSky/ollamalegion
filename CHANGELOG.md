@@ -1,3 +1,4 @@
+- Final isolated canary dry-run with multi-class slotPlan profile passed tools+think chat (200, tool_calls), Ollama stream (200, done), OpenAI stream (200, [DONE]); native /health exposed 2 slot classes. Temp balancer/data/worker removed; production not switched.
 - `GET /api/v1/cppworker/config` now returns `loaded_models` model cards (`path`, state, context_size, parallel, context_per_seq, slot_plan/slot_classes) and `count` alongside the existing `models` name list; multi-class route test covers it.
 - Latest 13.34 verification after slotPlan classes/host-expert accounting/full RPC bundle log: CPU and Vulkan native-only smokes PASSED; RPC layout (D Qwen3 + 13.34 Vulkan donor) load 200/chat 200 (`OK`, eval 1); temp files/donor cleaned.
 - Latest native-vs-Go parity after slotPlan classes, host-expert accounting, full RPC bundle log and other recent changes: `gpu-r1256` with tools PASSED.

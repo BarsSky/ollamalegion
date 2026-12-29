@@ -315,6 +315,7 @@
 - Latest Vulkan build after `reasoningBudget` config update re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `reasoningBudget` config update passed CTest 8/8 each.
 - Latest MSVC CUDA/Vulkan rebuilds after lazy shadow handling passed CTest 8/8 each.
+- Pre-pause checkpoint updated with lazy profile operatorLoad validation.
 - Native-vs-Go `gpu-r1252` parity smoke after lazy operatorLoad validation (Qwen3-4B, tools+reasoning): PASSED; temp container removed.
 - Latest Vulkan build after lazy operatorLoad validation re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after lazy operatorLoad validation passed CTest 8/8 each.

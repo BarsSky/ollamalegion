@@ -414,6 +414,7 @@ private:
         std::optional<double> operator_moe_cache_cpu_share;
         std::optional<bool> operator_mtp;
         std::optional<std::uint32_t> slot_plan_ctx;
+        nlohmann::json slot_plan_json;
     };
     mutable std::mutex profiles_mutex_;
     mutable std::map<std::string, ModelProfile> profiles_;

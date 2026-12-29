@@ -103,6 +103,20 @@ struct EngineOperatorLoadOptions {
     std::optional<std::int32_t> mtp_max_draft;  // R1219: 1..16, mtp=true only
 };
 
+struct EngineSlotPlanClass {
+    std::string name;
+    std::uint32_t count = 0;
+    std::uint32_t ctx = 0;
+};
+
+struct EngineSlotPlan {
+    std::uint32_t version = 0;
+    std::uint32_t total_ctx = 0;
+    std::uint32_t reserve = 0;
+    std::string policy;
+    std::vector<EngineSlotPlanClass> classes;
+};
+
 struct EngineLoadOptions {
     std::optional<std::int32_t> n_gpu_layers;
     std::optional<std::uint32_t> n_ctx;
@@ -119,6 +133,7 @@ struct EngineLoadOptions {
     std::optional<std::vector<float>> tensor_split;
     std::optional<std::int32_t> split_mode;
     std::optional<EngineOperatorLoadOptions> operator_load;
+    std::optional<EngineSlotPlan> slot_plan;
 };
 
 struct EngineTokenizeResult {

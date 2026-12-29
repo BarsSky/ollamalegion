@@ -222,6 +222,9 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 486): multi-class slotPlan accepted for profile/body and
+  exposed in model cards (`slot_plan`/`slot_classes`, active slots 1); route test
+  covers 2 classes; parallel scheduler remains open.
 - 2026-12-29 (round 485): R1256 native prefill chunk cap via
   `CPPWORKER_BATCHED_PREFILL_CHUNK` (default 128) and flags field; tests PASSED.
 - 2026-12-29 (round 484): `/api/models` top-level `rpc_server` and `/api/v1/cppworker/flags` RPC child fields added; live checks PASSED.

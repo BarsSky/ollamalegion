@@ -2374,39 +2374,57 @@ bool read_slot_plan_options(const json& body, EngineLoadOptions& options,
         error = "slotPlan.classes must be an array";
         return false;
     }
-    if (plan.at("classes").size() != 1) {
-        error = "native single-slot worker supports only one slotPlan class";
+    if (plan.at("classes").empty()) {
+        error = "slotPlan.classes must not be empty";
         return false;
     }
-    const auto& cls = plan.at("classes").at(0);
-    if (!cls.is_object()) {
-        error = "slotPlan.classes[0] must be an object";
-        return false;
-    }
-    if (!cls.contains("name") || !cls.at("name").is_string() ||
-        cls.at("name").get<std::string>().empty()) {
-        error = "slotPlan.classes[0].name is required";
-        return false;
-    }
-    std::int64_t count = 0;
-    std::int64_t ctx = 0;
-    if (!read_int(cls, "count", count, true) ||
-        !read_int(cls, "ctx", ctx, true)) {
-        return false;
-    }
-    if (count != 1) {
-        error = "native single-slot worker supports only count=1";
-        return false;
-    }
-    if (ctx <= 0 || ctx % 256 != 0 || ctx > total_ctx) {
-        error = "slotPlan.classes[0].ctx must be a positive multiple of 256 and <= total_ctx";
-        return false;
-    }
-    if (static_cast<std::uint64_t>(ctx) +
-            static_cast<std::uint64_t>(reserve) >
-        static_cast<std::uint64_t>(total_ctx)) {
-        error = "slotPlan classes and reserve exceed total_ctx";
-        return false;
+    EngineSlotPlan slot_plan;
+    slot_plan.version = static_cast<std::uint32_t>(version);
+    slot_plan.total_ctx = static_cast<std::uint32_t>(total_ctx);
+    slot_plan.reserve = static_cast<std::uint32_t>(reserve);
+    std::uint64_t reserved = static_cast<std::uint64_t>(reserve);
+    std::int64_t max_ctx = 0;
+    for (std::size_t index = 0; index < plan.at("classes").size(); ++index) {
+        const auto& cls = plan.at("classes").at(index);
+        const std::string prefix =
+            "slotPlan.classes[" + std::to_string(index) + "]";
+        if (!cls.is_object()) {
+            error = prefix + " must be an object";
+            return false;
+        }
+        if (!cls.contains("name") || !cls.at("name").is_string() ||
+            cls.at("name").get<std::string>().empty()) {
+            error = prefix + ".name is required";
+            return false;
+        }
+        std::int64_t count = 0;
+        std::int64_t ctx = 0;
+        if (!read_int(cls, "count", count, true) ||
+            !read_int(cls, "ctx", ctx, true)) {
+            return false;
+        }
+        if (count < 1) {
+            error = prefix + ".count must be >= 1";
+            return false;
+        }
+        if (ctx <= 0 || ctx % 256 != 0 || ctx > total_ctx) {
+            error = prefix + ".ctx must be a positive multiple of 256 and <= total_ctx";
+            return false;
+        }
+        const std::uint64_t requested =
+            static_cast<std::uint64_t>(count) * static_cast<std::uint64_t>(ctx);
+        if (requested > static_cast<std::uint64_t>(total_ctx) ||
+            reserved > static_cast<std::uint64_t>(total_ctx) -
+                           requested) {
+            error = "slotPlan classes and reserve exceed total_ctx";
+            return false;
+        }
+        reserved += requested;
+        max_ctx = std::max(max_ctx, ctx);
+        slot_plan.classes.push_back(EngineSlotPlanClass{
+            cls.at("name").get<std::string>(),
+            static_cast<std::uint32_t>(count),
+            static_cast<std::uint32_t>(ctx)});
     }
     if (plan.contains("policy") && !plan.at("policy").is_null()) {
         if (!plan.at("policy").is_string()) {
@@ -2419,7 +2437,15 @@ bool read_slot_plan_options(const json& body, EngineLoadOptions& options,
             return false;
         }
     }
-    options.n_ctx = static_cast<std::uint32_t>(ctx);
+    slot_plan.policy =
+        plan.contains("policy") && plan.at("policy").is_string()
+            ? plan.at("policy").get<std::string>()
+            : std::string{};
+    options.slot_plan = std::move(slot_plan);
+    // The native scheduler still has one active slot. A multi-class plan is
+    // accepted for profile/card parity, but the single context is sized to
+    // the largest class; parallel slot scheduling remains open.
+    options.n_ctx = static_cast<std::uint32_t>(max_ctx);
     options.n_seq_max = 1;
     return true;
 }
@@ -8472,6 +8498,24 @@ void append_split_fields(json& item, const EngineLoadOptions& options) {
     if (options.split_mode) item["split_mode"] = *options.split_mode;
 }
 
+void append_slot_plan_fields(json& item, const EngineLoadOptions& options) {
+    if (!options.slot_plan) return;
+    const EngineSlotPlan& plan = *options.slot_plan;
+    json classes = json::array();
+    for (const auto& cls : plan.classes) {
+        classes.push_back(json{{"name", cls.name},
+                               {"count", cls.count},
+                               {"ctx", cls.ctx}});
+    }
+    item["slot_plan"] = json{{"version", plan.version},
+                             {"total_ctx", plan.total_ctx},
+                             {"reserve", plan.reserve},
+                             {"classes", classes}};
+    if (!plan.policy.empty()) item["slot_plan"]["policy"] = plan.policy;
+    item["slot_classes"] = std::move(classes);
+    item["slot_plan_active_slots"] = 1;
+}
+
 void append_operator_load_fields(json& item, EngineService& engine_service) {
     const EngineLoadOptions loaded = engine_service.loaded_load_options();
     if (loaded.operator_load) {
@@ -8604,6 +8648,7 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
 #endif
     append_operator_load_fields(item, *engine_service_);
     append_split_fields(item, engine_service_->loaded_load_options());
+    append_slot_plan_fields(item, engine_service_->loaded_load_options());
     return ok_json(item);
 }
 
@@ -8730,6 +8775,7 @@ Response CppWorkerAdapter::handle_model_effective(
             };
             append_operator_load_fields(out["loaded"], *engine_service_);
             append_split_fields(out["loaded"], loaded);
+            append_slot_plan_fields(out["loaded"], loaded);
             break;
         }
     }
@@ -8872,6 +8918,7 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
 #endif
         append_operator_load_fields(item, *engine_service_);
         append_split_fields(item, engine_service_->loaded_load_options());
+        append_slot_plan_fields(item, engine_service_->loaded_load_options());
         models.push_back(std::move(item));
     }
     const EngineLoadProgress progress = engine_service_->load_progress();
@@ -9963,6 +10010,7 @@ Response CppWorkerAdapter::handle_runtime_config_loaded(
             }
             append_operator_load_fields(item, *engine_service_);
             append_split_fields(item, options);
+            append_slot_plan_fields(item, options);
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
             const GgufCapabilities runtime_caps =
                 read_gguf_capabilities(entry.path);
@@ -10752,6 +10800,7 @@ void CppWorkerAdapter::ensure_profiles() {
                                        slot_plan_error) &&
                 slot_plan_options.n_ctx) {
                 profile.slot_plan_ctx = *slot_plan_options.n_ctx;
+                profile.slot_plan_json = value.at("slotPlan");
             }
         }
         if (value.contains("kvCacheType") &&
@@ -10828,6 +10877,22 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
         return false;
     }
     if (profile.ignore_defaults) return true;
+    if (!options.slot_plan && !profile.slot_plan_json.is_null()) {
+        EngineLoadOptions slot_plan_options;
+        std::string slot_plan_error;
+        const json wrapped = {{"slotPlan", profile.slot_plan_json}};
+        if (read_slot_plan_options(wrapped, slot_plan_options,
+                                   slot_plan_error) &&
+            slot_plan_options.slot_plan) {
+            options.slot_plan = slot_plan_options.slot_plan;
+            if (!options.n_ctx && slot_plan_options.n_ctx) {
+                options.n_ctx = slot_plan_options.n_ctx;
+            }
+            if (!options.n_seq_max && slot_plan_options.n_seq_max) {
+                options.n_seq_max = slot_plan_options.n_seq_max;
+            }
+        }
+    }
     if (profile.slot_plan_ctx && !options.n_ctx && !options.n_seq_max) {
         options.n_ctx = *profile.slot_plan_ctx;
         options.n_seq_max = 1;

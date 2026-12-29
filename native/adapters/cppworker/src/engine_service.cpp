@@ -1450,6 +1450,7 @@ EngineOperationResult EngineService::load(
             impl_->loaded_options.kv_cache_type = engine_config.kv_cache_type;
         }
         impl_->loaded_options.operator_load = options.operator_load;
+        impl_->loaded_options.slot_plan = options.slot_plan;
         impl_->loaded_options.tensor_split = options.tensor_split;
         impl_->loaded_options.split_mode = options.split_mode;
         impl_->loaded_metadata = std::move(metadata);

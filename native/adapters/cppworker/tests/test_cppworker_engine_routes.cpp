@@ -325,6 +325,38 @@ void test_profile_slot_plan(const std::string& model_path,
     adapter.stop();
 }
 
+void test_profile_multi_slot_plan(const std::string& model_path,
+                                  const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny_llama":{"batchSize":32,)"
+        R"("slotPlan":{"version":1,"total_ctx":512,)"
+        R"("classes":[{"name":"agent","count":1,"ctx":256},)"
+        R"({"name":"chat","count":1,"ctx":256}]}}},)"
+        R"("total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "profile multi-class slotPlan load");
+    const json loaded = parse_json(response, "profile multi-class slotPlan load");
+    check(loaded.at("applied").at("contextSize") == 256 &&
+              loaded.at("applied").at("parallel") == 1,
+          "multi-class slotPlan must size one active context to max class ctx");
+    response = call(router, http::verb::get, "/api/models");
+    expect_status(response, http::status::ok, "models after multi-class slotPlan");
+    const json models = parse_json(response, "models after multi-class slotPlan");
+    check(models.at("models").at(0).contains("slot_plan") &&
+              models.at("models").at(0).at("slot_classes").size() == 2 &&
+              models.at("models").at(0).at("slot_plan_active_slots") == 1,
+          "model card must expose slotPlan classes but one active native slot");
+    adapter.stop();
+}
+
 void test_profile_lazy_load(const std::string& model_path,
                             const std::string& eos_path) {
     ProfileFakeServer balancer(
@@ -2671,6 +2703,7 @@ int main(int argc, char** argv) {
     test_capacity_plan_lease(model_path, eos_path);
     test_profile_sync(model_path, eos_path);
     test_profile_slot_plan(model_path, eos_path);
+    test_profile_multi_slot_plan(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);
     test_profile_lazy_operator_validation(model_path, eos_path);
     test_profile_lazy_shadow(model_path, eos_path);

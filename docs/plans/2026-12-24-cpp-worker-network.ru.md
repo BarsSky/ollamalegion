@@ -1497,3 +1497,32 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   добавлен §0.1, обновлены Stage 2b/4 и native handoff. Native-код в этой
   проверке не менялся, native-тесты не перезапускались; Go worker остаётся
   fallback.
+
+## 0.4. Итоговый статус native на 2026-12-29 (round 512)
+
+Реализовано и проверено:
+
+- model lifecycle/load/reload/unload/cancel, profiles/operatorLoad/advisor,
+  RPC client + local RPC child (toggle/restart/debug/external/include-CPU/log/status),
+  MoE capability/estimate/host-expert accounting, single-sequence MTP +
+  `mtpMaxDraft` + explicit-gate warning;
+- chat/OpenAI/Ollama, SSE/NDJSON, tools (включая nested schema coercion),
+  reasoning/thinking, usage, history compaction, tool-loop guard, prefill
+  cancellation/chunk cap, structured parser for tool and no-tool turns;
+- R1234 identity digest, R1218 flags/error codes, P-9 direct/buffered/auto-stream
+  matrix, GGUF/structure guard, capacity/auto GPU planner with local/admitted-RPC
+  VRAM and `nCpuMoe` host experts, model cards/info/config/health/load-state
+  surfaces, full local RPC log in debug bundle;
+- Windows MSVC CPU/CUDA/Vulkan and MinGW CTest suites; latest parity against
+  `cppworker:gpu-r1256`; latest CPU/Vulkan smoke and RPC layout on 13.34;
+  isolated canary dry-runs through temporary `balancer:r1256` (including
+  multi-class slotPlan, tools/thinking/streaming).
+
+Остаётся до полного Stage 5 / final canary:
+
+- параллельный multi-slot scheduler (сейчас один активный слот; multi-class
+  slotPlan принимается и отображается, `max_slots` остаётся 1);
+- parallel MTP и per-seq verify/rollback;
+- полный Go memfit (SWA/loop/QSA и RAM-side accounting);
+- production canary и перевод ролей; Go-воркер остаётся fallback.
+

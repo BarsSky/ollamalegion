@@ -67,7 +67,7 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
   gate, env-file reload; 79 method/path routes) are implemented.
 - Multi-class `slotPlan` profiles are now accepted and exposed in model cards
-  (`slot_plan`, `slot_classes`, `slot_plan_active_slots:1`) and `/health`
+  (`slot_plan`, `slot_classes`, `slot_plan_active_slots:1`, `kv_unified:true`) and `/health`
   (`slot_plans`); `GET /api/v1/cppworker/config` now also returns Go-shaped
   `loaded_models` cards with `context_size`/`parallel`/`slot_plan`/`slot_classes`
   plus `default_num_predict`/`output_budget_ceiling`, and a top-level

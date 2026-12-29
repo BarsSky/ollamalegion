@@ -5557,7 +5557,8 @@ Response CppWorkerAdapter::handle_health(const Request&) const {
                                       json{{"plan", plan_json},
                                            {"classes", classes},
                                            {"total_ctx", plan.total_ctx},
-                                           {"reserve", plan.reserve}}}};
+                                           {"reserve", plan.reserve},
+                                           {"kv_unified", true}}}};
         }
     }
     return ok_json(out);
@@ -8599,6 +8600,7 @@ void append_slot_plan_fields(json& item, const EngineLoadOptions& options) {
     if (!plan.policy.empty()) item["slot_plan"]["policy"] = plan.policy;
     item["slot_classes"] = std::move(classes);
     item["slot_plan_active_slots"] = 1;
+    item["kv_unified"] = true;
 }
 
 void append_operator_load_fields(json& item, EngineService& engine_service) {
@@ -10869,7 +10871,8 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
                                       json{{"plan", plan_json},
                                            {"classes", classes},
                                            {"total_ctx", plan.total_ctx},
-                                           {"reserve", plan.reserve}}}};
+                                           {"reserve", plan.reserve},
+                                           {"kv_unified", true}}}};
         }
     }
     out["rpc"] = json{

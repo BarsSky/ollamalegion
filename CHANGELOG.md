@@ -1,3 +1,4 @@
+- slotPlan surfaces now report `kv_unified:true` in model cards/config loaded_models, `/health` and `/api/info` slot_plans entries.
 - `/health` and `/api/info` `slot_plans` entries now include the Go-shaped `plan` object (version/total_ctx/reserve/policy/classes) alongside the existing classes/total_ctx/reserve fields.
 - `/api/info` now exposes scheduler occupancy: per-model `in_flight_requests` and `queue_depth`; route test checks them. This brings the native info surface closer to Go R1101/R303 observability.
 - `/api/info` now exposes loaded `slot_plans` and `max_n_ctx`; route test covers the multi-class plan.

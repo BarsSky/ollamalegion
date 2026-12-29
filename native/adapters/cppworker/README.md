@@ -79,6 +79,10 @@ implicit host/GPU/model defaults. The default build exposes health/version and
 - Isolated canary dry-run: separate `balancer:r1256` on alternate ports (config
   from stack, temp state) + native worker registered as `native-canary`; native
   model loaded through the balancer and `/api/chat` returned 200 (`OK`, eval 1).
+  A later canary profile copy with multi-class `slotPlan` (`agent` 32K + `chat`
+  16K, `ignoreDefaults:true`) loaded through the same balancer; native `/health`
+  reported `slot_plans` with 2 classes, chat returned 200. Temp balancer/data/
+  worker were removed.
   Extended dry-run through the same isolated balancer: `/api/chat` non-stream
   and stream, `/v1/chat/completions` stream with `[DONE]`, and `/api/chat` with
   tools all returned 200. A later run with `think=true` streaming and tool

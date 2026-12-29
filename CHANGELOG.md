@@ -1,3 +1,4 @@
+- Isolated canary with multi-class slotPlan profile (agent 32K + chat 16K, ignoreDefaults:true) passed: temporary balancer r1256 loaded the profile, native /health exposed 2 slot classes and chat returned 200; temp balancer/data/worker removed.
 - Profile `slotPlan` is now applied before the `ignoreDefaults` early return, matching the slot-plan contract; route test uses a multi-class profile with `ignoreDefaults:true` and verifies load + health/model cards.
 - Host-expert accounting added: GGUF tensor scan sums `blk.*_exps` bytes per block; model cards expose `expert_bytes` (Qwen4 35B-A3B live: 20703084544 bytes); auto `gpuLayers:-2` planner excludes first `operatorLoad.nCpuMoe` blocks' expert bytes from GPU weight pool. Full Go memfit (SWA/loop/QSA/RAM) remains open.
 - `/health` now exposes loaded `slot_plans` (classes/total_ctx/reserve) for a multi-class slotPlan; route test covers health and model cards. One active native slot remains.

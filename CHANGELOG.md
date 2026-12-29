@@ -315,6 +315,7 @@
 - Latest Vulkan build after `reasoningBudget` config update re-ran full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Latest MSVC CUDA/Vulkan rebuilds after `reasoningBudget` config update passed CTest 8/8 each.
 - Latest MSVC CUDA/Vulkan rebuilds after lazy shadow handling passed CTest 8/8 each.
+- Lazy generation loads now validate profile-inherited operatorLoad capability gates before applying (same as explicit loads).
 - README now documents that shadow drops profile-inherited operatorLoad on lazy generation loads too.
 - Lazy generation loads now honor `operatorLoadShadow` too (profile-inherited operatorLoad is validated/dropped before load).
 - Shadow comparison: non-shadow tiny load with `operatorLoad.mtp=false` returned `{"operatorLoad":{"mtp":false}}`; shadow returned `applied:{}`.

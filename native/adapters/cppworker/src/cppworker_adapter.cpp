@@ -4707,6 +4707,22 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
         return false;
     }
     apply_max_n_ctx_cap(options, config_.engine);
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    // Lazy loads inherit profile operatorLoad; validate the capability gates
+    // exactly like explicit loads before applying or shadow-dropping it.
+    if (options.operator_load) {
+        GgufCapabilities caps;
+        if (find_model_capabilities(*engine_service_, model, "", caps)) {
+            std::string validation_error;
+            if (!validate_operator_load_caps(*options.operator_load, caps,
+                                             validation_error)) {
+                http_status = static_cast<int>(http::status::bad_request);
+                error = validation_error;
+                return false;
+            }
+        }
+    }
+#endif
     // Lazy loads inherit profile operatorLoad; honor the shadow gate here too
     // so a shadowed operator block is never applied on the generation path.
     if (native_operator_load_shadow_enabled()) options.operator_load.reset();

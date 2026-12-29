@@ -328,7 +328,7 @@ void test_profile_slot_plan(const std::string& model_path,
 void test_profile_multi_slot_plan(const std::string& model_path,
                                   const std::string& eos_path) {
     ProfileFakeServer balancer(
-        R"({"models":{"tiny_llama":{"batchSize":32,)"
+        R"({"models":{"tiny_llama":{"batchSize":32,"ignoreDefaults":true,)"
         R"("slotPlan":{"version":1,"total_ctx":512,)"
         R"("classes":[{"name":"agent","count":1,"ctx":256},)"
         R"({"name":"chat","count":1,"ctx":256}]}}},)"

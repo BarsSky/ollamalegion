@@ -10938,7 +10938,6 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
         error = "model " + name + " is disabled by profile";
         return false;
     }
-    if (profile.ignore_defaults) return true;
     if (!options.slot_plan && !profile.slot_plan_json.is_null()) {
         EngineLoadOptions slot_plan_options;
         std::string slot_plan_error;
@@ -10955,6 +10954,7 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
             }
         }
     }
+    if (profile.ignore_defaults) return true;
     if (profile.slot_plan_ctx && !options.n_ctx && !options.n_seq_max) {
         options.n_ctx = *profile.slot_plan_ctx;
         options.n_seq_max = 1;

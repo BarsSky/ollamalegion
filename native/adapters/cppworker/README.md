@@ -60,7 +60,9 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   the KV plan, GPU layer fraction, +10% KV safety and compute reserve on
   `/api/models`, `/api/model`, `/api/ps` and capacity plan entries. Capacity
   plan `ram_usable_mb` now applies the 4 GiB system reserve and honors
-  `CPPWORKER_AVAILABLE_RAM_BYTES`.
+  `CPPWORKER_AVAILABLE_RAM_BYTES`. Load paths reject a CPU/non-mmap part
+  whose weights+KV exceed usable RAM; slotPlan contexts are summed. Remote
+  RPC RAM fallback remains open.
 - R1254/R1255 native unloading state: `/health` and `/api/models` expose
   `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
   with `retryAfterMs` while unload is active; serialization already comes from the

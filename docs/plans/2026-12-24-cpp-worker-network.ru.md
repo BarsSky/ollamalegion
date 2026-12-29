@@ -1583,8 +1583,13 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - Stage D progress (round 528): capacity plan `ram_usable_mb` now applies the
   Go 4 GiB RAM reserve; `CPPWORKER_AVAILABLE_RAM_BYTES` override is honored.
   This is budget reporting; load-time RAM fit remains open.
-- Still pending: C-bridge batched decode/scheduler wiring, load-time RAM
-  fit, production canary.
+- Stage D progress (round 529): load paths run a RAM fit check on CPU
+  weights + CPU KV against free RAM minus 4 GiB, summing slotPlan class
+  contexts; non-mmap weights are counted. Route test forces 4 GiB available
+  and verifies `useMmap=false` rejection. Remote RPC RAM
+  fallback and exact mmap page-cache policy remain open.
+- Still pending: C-bridge batched decode/scheduler wiring, remote RAM
+  fallback/mmap policy, production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)
 

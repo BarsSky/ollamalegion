@@ -4934,6 +4934,86 @@ std::int32_t native_auto_gpu_layers(EngineService& engine_service,
     return fit == 0 ? 0 : static_cast<std::int32_t>(fit);
 }
 
+bool check_native_ram_fit(const CppWorkerEngineConfig& engine_config,
+                          EngineService& engine_service,
+                          const std::string& name,
+                          const std::string& explicit_path,
+                          const EngineLoadOptions& options,
+                          std::string& error) {
+    std::string path = explicit_path;
+    if (path.empty()) {
+        const EngineModelListResult list = engine_service.list_models();
+        if (list.status != EngineServiceStatus::ok) return true;
+        for (const auto& entry : list.models) {
+            if (entry.name == name) {
+                path = entry.path;
+                break;
+            }
+        }
+    }
+    if (path.empty()) return true;
+    const GgufCapabilities caps = read_gguf_capabilities(path);
+    if (!caps.has_capabilities || caps.n_layers == 0) return true;
+    std::error_code size_error;
+    const std::uintmax_t file_size = std::filesystem::file_size(path, size_error);
+    const std::uint64_t model_bytes =
+        size_error ? 0 : static_cast<std::uint64_t>(file_size);
+    if (model_bytes == 0) return true;
+    std::int64_t gpu_layers = options.n_gpu_layers.value_or(
+        engine_config.n_gpu_layers);
+    if (gpu_layers == -2) {
+        gpu_layers = native_auto_gpu_layers(
+            engine_service, engine_config, name, path,
+            options.n_ctx.value_or(engine_config.n_ctx),
+            options.kv_cache_type.value_or(std::string("f16")),
+            options.operator_load && options.operator_load->n_cpu_moe
+                ? *options.operator_load->n_cpu_moe
+                : 0);
+    }
+    if (gpu_layers < 0) gpu_layers = caps.n_layers;
+    if (gpu_layers > static_cast<std::int64_t>(caps.n_layers)) {
+        gpu_layers = caps.n_layers;
+    }
+    const double fraction = static_cast<double>(gpu_layers) /
+                            static_cast<double>(caps.n_layers);
+    double kv_total = 0.0;
+    if (options.slot_plan) {
+        for (const auto& cls : options.slot_plan->classes) {
+            const json plan = flat_kv_plan_json(
+                caps, cls.ctx, options.kv_cache_type.value_or(std::string("f16")));
+            if (!plan.is_null()) {
+                kv_total += plan.at("totalBytes").get<double>() *
+                            static_cast<double>(cls.count);
+            }
+        }
+    } else {
+        const json plan = flat_kv_plan_json(
+            caps, options.n_ctx.value_or(engine_config.n_ctx),
+            options.kv_cache_type.value_or(std::string("f16")));
+        if (!plan.is_null()) kv_total = plan.at("totalBytes").get<double>();
+    }
+    const bool use_mmap = options.use_mmap.value_or(true);
+    const double cpu_weights = use_mmap ? 0.0
+                                         : static_cast<double>(model_bytes) *
+                                               (1.0 - fraction);
+    const double cpu_kv = kv_total * (1.0 - fraction);
+    const std::uint64_t free_ram = detect_free_ram_bytes();
+    constexpr std::uint64_t kRamReserve =
+        4ull * 1024ull * 1024ull * 1024ull;
+    const std::uint64_t usable_ram =
+        free_ram > kRamReserve ? free_ram - kRamReserve : 0;
+    if (cpu_weights + cpu_kv >
+        static_cast<double>(usable_ram)) {
+        error = "not enough RAM for CPU model part: need " +
+                std::to_string(static_cast<std::uint64_t>(
+                    (cpu_weights + cpu_kv) / (1024.0 * 1024.0))) +
+                " MiB, usable " +
+                std::to_string(usable_ram / (1024ull * 1024ull)) + " MiB";
+        return false;
+    }
+    return true;
+}
+
 bool find_model_capabilities(EngineService& engine_service,
                              const std::string& name,
                              const std::string& explicit_path,
@@ -5069,6 +5149,11 @@ std::uint64_t estimate_native_size_vram(
     EngineService&, const CppWorkerEngineConfig&,
     const EngineModelInfo&) {
     return 0;
+}
+bool check_native_ram_fit(const CppWorkerEngineConfig&, EngineService&,
+                          const std::string&, const std::string&,
+                          const EngineLoadOptions&, std::string&) {
+    return true;
 }
 #endif
 
@@ -5729,6 +5814,11 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
     // so a shadowed operator block is never applied on the generation path.
     if (native_operator_load_shadow_enabled()) options.operator_load.reset();
     if (!check_mtp_draft_reserve(model, "", options, error)) {
+        http_status = static_cast<int>(http::status::service_unavailable);
+        return false;
+    }
+    if (!check_native_ram_fit(config_.engine, *engine_service_, model, "",
+                              options, error)) {
         http_status = static_cast<int>(http::status::service_unavailable);
         return false;
     }
@@ -11740,6 +11830,10 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
     if (!check_mtp_draft_reserve(name, path, options, error)) {
         return error_response(http::status::service_unavailable, error);
     }
+    if (!check_native_ram_fit(config_.engine, *engine_service_, name, path,
+                              options, error)) {
+        return error_response(http::status::service_unavailable, error);
+    }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     if (options.operator_load) {
         GgufCapabilities caps;
@@ -12183,6 +12277,10 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     if (!check_mtp_draft_reserve(name, "", requested, error)) {
         return error_response(http::status::service_unavailable, error);
     }
+    if (!check_native_ram_fit(config_.engine, *engine_service_, name, "",
+                              requested, error)) {
+        return error_response(http::status::service_unavailable, error);
+    }
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
@@ -12387,6 +12485,10 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     }
     apply_max_n_ctx_cap(options, config_.engine);
     if (!check_mtp_draft_reserve(name, path, options, error)) {
+        return error_response(http::status::service_unavailable, error);
+    }
+    if (!check_native_ram_fit(config_.engine, *engine_service_, name, path,
+                              options, error)) {
         return error_response(http::status::service_unavailable, error);
     }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)

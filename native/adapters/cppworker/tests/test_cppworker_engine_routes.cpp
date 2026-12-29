@@ -2032,6 +2032,41 @@ void test_generation_timeout(const std::string& model_path,
     adapter.stop();
 }
 
+void test_ram_fit_rejection(const std::string& model_path,
+                            const std::string& eos_path) {
+    const char* previous_ram =
+        std::getenv("CPPWORKER_AVAILABLE_RAM_BYTES");
+    const std::string saved = previous_ram != nullptr ? previous_ram : "";
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_AVAILABLE_RAM_BYTES", "4294967296");
+#else
+    setenv("CPPWORKER_AVAILABLE_RAM_BYTES", "4294967296", 1);
+#endif
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(
+        router, "/api/models/load",
+        json{{"name", "tiny"}, {"useMmap", false}}, bearer_headers());
+    expect_status(response, http::status::service_unavailable,
+                  "RAM fit must reject a non-mmap load when usable RAM is zero");
+    const json error = parse_json(response, "RAM fit rejection");
+    check(error.at("error").get<std::string>().find("not enough RAM") !=
+              std::string::npos,
+          "RAM fit rejection must name the RAM deficit");
+    adapter.stop();
+#if defined(_WIN32)
+    _putenv_s("CPPWORKER_AVAILABLE_RAM_BYTES", saved.c_str());
+#else
+    if (saved.empty()) {
+        unsetenv("CPPWORKER_AVAILABLE_RAM_BYTES");
+    } else {
+        setenv("CPPWORKER_AVAILABLE_RAM_BYTES", saved.c_str(), 1);
+    }
+#endif
+}
+
 void test_capacity_plan_lease(const std::string& model_path,
                               const std::string& eos_path) {
     CppWorkerConfig config = engine_config(model_path, eos_path);
@@ -2855,6 +2890,7 @@ int main(int argc, char** argv) {
     test_kv_plan_geometry_probes();
     test_swa_kv_plan(swa_path, eos_path);
     test_size_vram_estimate(model_path, eos_path);
+    test_ram_fit_rejection(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;
 }

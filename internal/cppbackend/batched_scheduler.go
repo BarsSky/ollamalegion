@@ -604,6 +604,21 @@ func (bs *BatchedScheduler) Run(ctx context.Context) {
 			bs.markAllSessionsFinished(errors.New("scheduler stopped"))
 			return
 		case <-ticker.C:
+			// R1254: select может выбрать ticker одновременно с уже закрытым
+			// ctx/stop. После force-detach unload'ом handle может быть освобождён,
+			// поэтому отменённый scheduler не должен входить в новый tick.
+			if err := ctx.Err(); err != nil {
+				logger.Get().Infow("BatchedScheduler: ctx done, stopping")
+				bs.markAllSessionsFinished(err)
+				return
+			}
+			select {
+			case <-bs.stop:
+				logger.Get().Infow("BatchedScheduler: stop signaled")
+				bs.markAllSessionsFinished(errors.New("scheduler stopped"))
+				return
+			default:
+			}
 			bs.tick(ctx)
 		}
 	}
@@ -756,6 +771,11 @@ func planBatchedWork(views []batchedWorkView, nBatch int) []batchedWorkTicket {
 //	(последний сгенерированный) для BatchedDecode (1 token за call).
 //	После decode делаем greedy argmax и диспатчим в TokenCh.
 func (bs *BatchedScheduler) tick(ctx context.Context) {
+	// R1254: отменённый context не должен заходить в decode. В частности,
+	// unload уже мог снять handle после force-detach.
+	if ctx != nil && ctx.Err() != nil {
+		return
+	}
 	// Шаг 1: собираем active sessions в детерминированном порядке.
 	bs.mu.Lock()
 	active := make([]*BatchedSessionState, 0, len(bs.sessions))

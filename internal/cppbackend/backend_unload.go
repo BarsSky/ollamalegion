@@ -44,10 +44,14 @@ func (b *Backend) removeOwnInstance(name string, inst *modelInstance) {
 	}
 }
 
-// UnloadModel выгружает модель
+// UnloadModel выгружает модель.
+//
+// R1254: unload сериализован с load single-flight. Иначе запись модели
+// удаляется из реестра в начале выгрузки, а новая загрузка может стартовать
+// до фактического FreeModel — поверх ещё занятой VRAM (двойная аллокация).
 func (b *Backend) UnloadModel(name string) error {
-	// R902: выгрузка меняет свободную ёмкость — все активные планы устарели.
-	b.InvalidateCapacityPlansR902("unload start")
+	b.loadSingleFlight.Lock()
+	defer b.loadSingleFlight.Unlock()
 	return b.unloadModel(name, nil)
 }
 
@@ -60,6 +64,10 @@ func (b *Backend) UnloadModel(name string) error {
 // прогон на паре контейнеров закончился exit code 2), а модель пропадала из
 // реестра. Поэтому: если в реестре уже другой инстанс — не трогаем его.
 func (b *Backend) unloadModel(name string, expect *modelInstance) error {
+	// R902: выгрузка меняет свободную ёмкость — все активные планы устарели.
+	// R1254: внутри unloadModel, чтобы и внутренние вызовы (например,
+	// post-load RPC cleanup) тоже инвалидировали кэш.
+	b.InvalidateCapacityPlansR902("unload start")
 	b.mu.Lock()
 	inst, exists := b.models[name]
 	if !exists {

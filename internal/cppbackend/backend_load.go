@@ -866,6 +866,10 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 		// в логе, а /api/models → count=0» — тот самый симптом D-B, при котором
 		// балансер не находил загруженную модель.
 		b.removeOwnInstance(name, inst)
+		// R1254: частично выделенная при неудачной загрузке VRAM могла уже
+		// освободиться, но снимок b.gpuDevices обновлялся только после
+		// успешного load; следующий memfit считал бы её занятой.
+		b.refreshGPUDeviceVRAM()
 		if b.metrics != nil {
 			b.metrics.RecordRequest(name, 0, 0, false)
 		}
@@ -1331,7 +1335,9 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 			logger.Get().Errorw("R901: post-load RPC health check failed — unloading model",
 				"name", name, "unreachable", strings.Join(bad, ","),
 				"servers", strings.Join(bridgeRPCServers, ","))
-			if err := b.UnloadModel(name); err != nil {
+			// R1254: loadSingleFlight уже удерживается этой загрузкой —
+			// публичный UnloadModel взял бы тот же lock и дал бы deadlock.
+			if err := b.unloadModel(name, nil); err != nil {
 				logger.Get().Errorw("R901: unload after post-load RPC failure failed",
 					"name", name, "error", err)
 			}

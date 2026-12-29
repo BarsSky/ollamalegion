@@ -11,6 +11,25 @@
 - Native `main` now maps balancer registration env (`CPPWORKER_BALANCER_URL`, token, register name, advertise host/port, retry/heartbeat/max retries/gpu mode, disable) into the common registration session; live fake-balancer POST payload verified.
 - Added `CPPWORKER_TOOLS_STREAM_CONTENT` / config-update `toolsStreamContent` (default on): tools streaming forwards content deltas with tool-call marker holdback on Ollama/OpenAI; `false` restores buffered content. Live Qwen3 `tool_choice=none` stream: deltas `hello`, final content empty.
 - Added `CPPWORKER_CHAT_PARSE` / config-update `chatParseEnabled`: `0` disables the structured llama.cpp chat parse and uses native text/reasoning/fallback tool parsing.
+## [Unreleased — R1254: MoE/MTP save-only and unload VRAM accounting, 2026-12-29]
+
+- Saving backend config no longer reloads already-loaded models when only
+  MoE/MTP feature gates change: the handler now compares load-affecting
+  default values before/after and reports `reload_needed`; unchanged
+  default fields sent by WebUI no longer trigger `reloadAllLoadedWithDefaults`.
+  A real default change still requests reload.
+- `UnloadModel` is serialized with the load single-flight, closing the window
+  where a new load could allocate VRAM before the old model's `FreeModel`.
+- A canceled/unloading `BatchedScheduler` no longer starts a new tick after
+  context cancellation/force-detach.
+- Failed/aborted loads refresh the GPU VRAM snapshot so the next memfit does
+  not count already-released memory as occupied.
+- Archive evidence: the forced unload on 2026-12-29 held VRAM for ~70 s while
+  an active batched decode finished; the snapshot was truthful and memory
+  returned to the pre-load value. Non-forced unload with active requests still
+  returns 409.
+- Verified: full `cmd/cppworker` and `internal/cppbackend`, targeted R1254.
+
 ## [Unreleased — R1253: nested tool-schema coercion and monitor/truncation fixes, 2026-12-29]
 
 - Tool-call argument coercion now descends into nested JSON Schema values.

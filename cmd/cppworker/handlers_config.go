@@ -225,6 +225,10 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "backend not initialized yet")
 		return
 	}
+	// R1254: снимок load-affecting defaults ДО применения. WebUI шлёт все поля
+	// формы при каждом сохранении, поэтому applied[] содержит даже неизменённые
+	// default*; reload нужен только при реальном изменении значения.
+	oldLoadDefaults := snapshotLoadDefaultsR1254(currentConfig)
 	// Декодируем в generic map — так WebUI может слать partial update
 	// (только изменённые поля), а мы знаем точный список валидных ключей.
 	var updates map[string]interface{}
@@ -927,7 +931,10 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	// параметры нагрузки. При изменении только метрик/lifecycle — reload не нужен.
 	reloadStarted := []string{}
 	reloadFailed := []string{}
-	if backend != nil && hasReloadedDefaults(applied) {
+	reloadNeeded := false
+	if backend != nil && hasReloadedDefaults(applied) &&
+		!loadDefaultsEqualR1254(oldLoadDefaults, snapshotLoadDefaultsR1254(currentConfig)) {
+		reloadNeeded = true
 		reloadStarted, reloadFailed = reloadAllLoadedWithDefaults()
 		// Сбрасываем RAM fallback attempts во избежание зацикливания.
 		resetAllReloadAttempts()
@@ -936,6 +943,7 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]interface{}{
 		"status":         "updated",
 		"applied":        applied,
+		"reload_needed":  reloadNeeded,
 		"reload_started": reloadStarted,
 		"reload_failed":  reloadFailed,
 	}
@@ -986,6 +994,114 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		resp["donor"] = backend.DonorMark()
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// loadDefaultsSnapshotR1254 — снимок ровно тех полей, которые
+// hasReloadedDefaults считает load-affecting. R1254: applied[] — это
+// «присланные и принятые» ключи, а не «изменившиеся»; для решения о reload
+// нужно сравнить значения до/после.
+type loadDefaultsSnapshotR1254 struct {
+	DefaultCtxSize           int
+	DefaultBatchSize         int
+	DefaultGPULayers         int
+	DefaultFlashAttnType     int
+	DefaultNUMA              bool
+	DefaultUseMmap           bool
+	DefaultUseMlock          bool
+	DefaultNThreads          int
+	DefaultNParallel         int
+	DefaultRMSNormEps        float64
+	AutoGPUDistribution      bool
+	TensorSplitStrategy      string
+	DefaultMainGPU           int
+	DefaultNoMemoryMap       bool
+	DefaultTensorSplit       []float32
+	DefaultSplitMode         int
+	DefaultKVCacheType       string
+	DefaultNoKVOffload       bool
+	DefaultRopeFreqBase      float64
+	DefaultRopeFreqScale     float64
+	DefaultRopeScalingType   string
+	DefaultRopeScalingFactor float64
+	DefaultYarnExtFactor     float64
+	DefaultYarnAttnFactor    float64
+	DefaultYarnBetaFast      float64
+	DefaultYarnBetaSlow      float64
+}
+
+func snapshotLoadDefaultsR1254(c *cppbackend.Config) loadDefaultsSnapshotR1254 {
+	if c == nil {
+		return loadDefaultsSnapshotR1254{}
+	}
+	var split []float32
+	if len(c.DefaultTensorSplit) > 0 {
+		split = append([]float32(nil), c.DefaultTensorSplit...)
+	}
+	return loadDefaultsSnapshotR1254{
+		DefaultCtxSize:           c.DefaultCtxSize,
+		DefaultBatchSize:         c.DefaultBatchSize,
+		DefaultGPULayers:         c.DefaultGPULayers,
+		DefaultFlashAttnType:     c.DefaultFlashAttnType,
+		DefaultNUMA:              c.DefaultNUMA,
+		DefaultUseMmap:           c.DefaultUseMmap,
+		DefaultUseMlock:          c.DefaultUseMlock,
+		DefaultNThreads:          c.DefaultNThreads,
+		DefaultNParallel:         c.DefaultNParallel,
+		DefaultRMSNormEps:        c.DefaultRMSNormEps,
+		AutoGPUDistribution:      c.AutoGPUDistribution,
+		TensorSplitStrategy:      c.TensorSplitStrategy,
+		DefaultMainGPU:           c.DefaultMainGPU,
+		DefaultNoMemoryMap:       c.DefaultNoMemoryMap,
+		DefaultTensorSplit:       split,
+		DefaultSplitMode:         c.DefaultSplitMode,
+		DefaultKVCacheType:       c.DefaultKVCacheType,
+		DefaultNoKVOffload:       c.DefaultNoKVOffload,
+		DefaultRopeFreqBase:      c.DefaultRopeFreqBase,
+		DefaultRopeFreqScale:     c.DefaultRopeFreqScale,
+		DefaultRopeScalingType:   c.DefaultRopeScalingType,
+		DefaultRopeScalingFactor: c.DefaultRopeScalingFactor,
+		DefaultYarnExtFactor:     c.DefaultYarnExtFactor,
+		DefaultYarnAttnFactor:    c.DefaultYarnAttnFactor,
+		DefaultYarnBetaFast:      c.DefaultYarnBetaFast,
+		DefaultYarnBetaSlow:      c.DefaultYarnBetaSlow,
+	}
+}
+
+func loadDefaultsEqualR1254(a, b loadDefaultsSnapshotR1254) bool {
+	if a.DefaultCtxSize != b.DefaultCtxSize ||
+		a.DefaultBatchSize != b.DefaultBatchSize ||
+		a.DefaultGPULayers != b.DefaultGPULayers ||
+		a.DefaultFlashAttnType != b.DefaultFlashAttnType ||
+		a.DefaultNUMA != b.DefaultNUMA ||
+		a.DefaultUseMmap != b.DefaultUseMmap ||
+		a.DefaultUseMlock != b.DefaultUseMlock ||
+		a.DefaultNThreads != b.DefaultNThreads ||
+		a.DefaultNParallel != b.DefaultNParallel ||
+		a.DefaultRMSNormEps != b.DefaultRMSNormEps ||
+		a.AutoGPUDistribution != b.AutoGPUDistribution ||
+		a.TensorSplitStrategy != b.TensorSplitStrategy ||
+		a.DefaultMainGPU != b.DefaultMainGPU ||
+		a.DefaultNoMemoryMap != b.DefaultNoMemoryMap ||
+		a.DefaultSplitMode != b.DefaultSplitMode ||
+		a.DefaultKVCacheType != b.DefaultKVCacheType ||
+		a.DefaultNoKVOffload != b.DefaultNoKVOffload ||
+		a.DefaultRopeFreqBase != b.DefaultRopeFreqBase ||
+		a.DefaultRopeFreqScale != b.DefaultRopeFreqScale ||
+		a.DefaultRopeScalingType != b.DefaultRopeScalingType ||
+		a.DefaultRopeScalingFactor != b.DefaultRopeScalingFactor ||
+		a.DefaultYarnExtFactor != b.DefaultYarnExtFactor ||
+		a.DefaultYarnAttnFactor != b.DefaultYarnAttnFactor ||
+		a.DefaultYarnBetaFast != b.DefaultYarnBetaFast ||
+		a.DefaultYarnBetaSlow != b.DefaultYarnBetaSlow ||
+		len(a.DefaultTensorSplit) != len(b.DefaultTensorSplit) {
+		return false
+	}
+	for i := range a.DefaultTensorSplit {
+		if a.DefaultTensorSplit[i] != b.DefaultTensorSplit[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // hasReloadedDefaults — true, если среди применённых полей есть параметры,

@@ -198,3 +198,70 @@
   `slotPlan` и не увеличивают `num_ctx`; `contextSize 393216` — отдельная
   цена неоднородного slotPlan (max×slots).
 
+## 5. R1254 — сохранение MoE/MTP и VRAM при выгрузке (2026-12-29)
+
+### 5.1. Доказательства из `worker-071055/logs.txt`
+
+- `06:42:41` модель загружена с `ctxSize=589824`, `batchSize=1024`,
+  `flashAttnType=1`.
+- `06:46:43.689` `operator feature gates updated via API enableMTP=true
+  enableMoECache=true enableNCPUMoe=true operatorLoadShadow=true`.
+- `06:46:43` `BatchedScheduler: ctx done, stopping`; `06:46:47`
+  `model unloaded`; `06:49:16` `model loaded ... batchSize=512
+  ctxSize=128000 flashAttnType=2`; `06:49:16.902` `reload with new
+  defaults context_size=128000`.
+- `06:49:59` unload; `06:50:16` снова `ctxSize=589824 batchSize=1024
+  flashAttnType=1`.
+
+Причина: WebUI `saveBackendOptions` шлёт все default-поля; обработчик
+`applyInt/applyBool/...` добавляет их в `applied[]` независимо от
+изменения; `hasReloadedDefaults(applied)` запускает
+`reloadAllLoadedWithDefaults()`, который берёт `Default*` вместо
+фактических параметров загруженной модели.
+
+### 5.2. Выгрузка и VRAM — что показал архив
+
+- `07:00:09.556` force-unload, отменена 1 генерация.
+- `07:00:19.559` `UnloadModel: BatchedScheduler.Run() did not return within
+  10s, force-detaching active_sessions=[1]`.
+- `07:00:50.197` `R902 ... source=local vram_free_mb=14612` — память
+  реально ещё занята.
+- `07:01:19.264` `BatchedScheduler: ctx done, stopping`; `07:01:20.675`
+  `model unloaded`.
+- `07:04:16.878` `vram_free_mb=42345` (как до загрузки в `06:46:48`).
+
+То есть в этом случае **не постоянная утечка и не ошибка счётчика**:
+текущий batched decode не прерывается до конца чанка, `unload` ждёт
+`inst.mu`/`FreeModel`, и 70 секунд VRAM действительно занята. Нефorcированный
+unload при активном запросе штатно возвращает 409 и память не освобождает.
+
+Найденные и исправленные баги этой зоны:
+- `UnloadModel` не был сериализован с load single-flight: после удаления
+  записи новая загрузка могла начаться до `FreeModel` → двойная аллокация.
+  R1254: публичный `UnloadModel` берёт `loadSingleFlight`; внутренний
+  post-load unload в `loadModelWithOptsAttempt` больше не берёт lock дважды.
+- `BatchedScheduler.tick/Run` не проверяли отменённый context в начале:
+  после force-detach возможен лишний tick по снимаемому handle. R1254:
+  проверка `ctx.Err()` до работы и в ticker-ветке.
+- Ошибка/отмена загрузки не обновляла снимок `gpuDevices`; частично
+  освобождённая VRAM учитывалась следующей memfit-оценкой как занятая.
+  R1254: refresh в failure path.
+- Отдельно: `cppworker /api/gpu` — снимок `b.gpuDevices` (обновляется на
+  load/unload), а локальный NVML видит память всех процессов. Если локальный
+  NVML недоступен, агент использует снимок; это не ошибка unload, но может
+  давать задержку/фон других процессов.
+
+### 5.3. Статус R1254
+
+- [x] Feature-gate-only PUT не требует reload, если default-поля не
+  изменились; `reload_needed` в ответе. Тесты
+  `TestR1254_FeatureGateSaveDoesNotReloadUnchangedDefaults`,
+  `TestR1254_ChangedDefaultStillRequiresReload`.
+- [x] Сериализация unload с load single-flight; тест
+  `TestR1254_UnloadSerializedWithLoad`.
+- [x] Отменённый context не запускает `tick`; тест
+  `TestR1254_BatchedTickHonorsCanceledContext`.
+- [x] Refresh `gpuDevices` после неуспешной загрузки.
+- [x] Полные `cmd/cppworker` и `internal/cppbackend` — pass.
+- [ ] Сборка r1254 (75;86;120) и обновление пакета переноса — после проверки.
+

@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 511): scheduler activity ages + `/api/info` in-flight age/
+  oldest fields added.
 - 2026-12-29 (round 510): latest 13.34 CPU/Vulkan native-only smokes PASSED;
   temp artifacts cleaned.
 - 2026-12-29 (round 508/509): parity harness diagnosed: Go load is async 202;

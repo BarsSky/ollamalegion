@@ -1,3 +1,4 @@
+- Scheduler Activity now carries per-request age; `/api/info` exposes `in_flight_age_sec` and `in_flight_oldest_model`/`in_flight_oldest_sec` (Go R303 shape).
 - Latest 13.34 CPU/Vulkan native-only smokes after runtime config/info/load-claims changes: PASSED; temp artifacts cleaned.
 - Parity harness diagnosis: Go `/api/models/load` is async 202; stable run must poll `/api/models` state and `/api/ps` before parity. Clean CPU Go (`GPU_LAYERS=0`, `AUTO_OFFLOAD=false`) + native run with readiness polling: PARITY SMOKE PASSED. Earlier transient failures were tied to async Go load/GPU contention, not native contract mismatches.
 - `/api/info` now exposes `load_claims` during a load/reload, with model, age_sec, requester, loading_instance and model_loaded (Go R303 shape).

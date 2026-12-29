@@ -10887,7 +10887,10 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     out["max_n_ctx"] = native_max_n_ctx_cap();
     if (generation_scheduler_) {
         json in_flight = json::object();
+        json in_flight_age = json::object();
         std::uint32_t queue_depth = 0;
+        double oldest_age = 0.0;
+        std::string oldest_model;
         for (const auto& activity : generation_scheduler_->activity_snapshot()) {
             ++queue_depth;
             const std::string& model = activity.model;
@@ -10895,10 +10898,24 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
                 const std::uint32_t current =
                     in_flight.value(model, std::uint32_t{0});
                 in_flight[model] = current + 1;
+                const double previous =
+                    in_flight_age.value(model, 0.0);
+                if (activity.age_sec > previous) {
+                    in_flight_age[model] = activity.age_sec;
+                }
+                if (activity.age_sec > oldest_age) {
+                    oldest_age = activity.age_sec;
+                    oldest_model = model;
+                }
             }
         }
         out["in_flight_requests"] = std::move(in_flight);
         out["queue_depth"] = queue_depth;
+        if (!in_flight_age.empty()) {
+            out["in_flight_age_sec"] = std::move(in_flight_age);
+            out["in_flight_oldest_model"] = oldest_model;
+            out["in_flight_oldest_sec"] = oldest_age;
+        }
     }
     if (health.loaded && !health.loaded_model.empty()) {
         const EngineLoadOptions loaded = engine_service_->loaded_load_options();

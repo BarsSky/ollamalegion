@@ -317,14 +317,21 @@ GenerationScheduler::activity_snapshot() {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<Activity> result;
     result.reserve((active_cancel_ ? 1u : 0u) + queue_.size());
+    const auto now = std::chrono::steady_clock::now();
     if (active_cancel_) {
+        const double age =
+            active_started_at_ == std::chrono::steady_clock::time_point{}
+                ? 0.0
+                : std::chrono::duration<double>(now - active_started_at_).count();
         result.push_back(Activity{active_request_id_, active_user_id_,
-                                  active_model_, true});
+                                  active_model_, true, age});
     }
     for (const auto& job : queue_) {
+        const double age =
+            std::chrono::duration<double>(now - job.enqueued_at).count();
         result.push_back(Activity{job.request.request_id,
                                   job.request.user_id, job.request.model,
-                                  false});
+                                  false, age});
     }
     return result;
 }
@@ -422,6 +429,7 @@ void GenerationScheduler::run() {
             active_model_ = job.request.model;
             active_request_id_ = job.request.request_id;
             active_user_id_ = job.request.user_id;
+            active_started_at_ = std::chrono::steady_clock::now();
         }
 
 #if defined(OL_CPPWORKER_TEST_HOOKS)
@@ -456,6 +464,7 @@ void GenerationScheduler::run() {
                     active_model_.clear();
                     active_request_id_.clear();
                     active_user_id_.clear();
+                    active_started_at_ = {};
                 }
             }
         } else {
@@ -482,6 +491,7 @@ void GenerationScheduler::run() {
                     active_model_.clear();
                     active_request_id_.clear();
                     active_user_id_.clear();
+                    active_started_at_ = {};
                 }
             }
             // The engine work is complete before the HTTP completion callback

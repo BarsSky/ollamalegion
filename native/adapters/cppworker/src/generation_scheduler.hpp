@@ -144,6 +144,7 @@ public:
         std::string user_id;
         std::string model;
         bool active = false;
+        double age_sec = 0.0;
     };
     // Copy of the active request and queued jobs for inference observability.
     std::vector<Activity> activity_snapshot();
@@ -198,6 +199,7 @@ private:
     std::string active_model_;
     std::string active_request_id_;
     std::string active_user_id_;
+    std::chrono::steady_clock::time_point active_started_at_{};
     bool stopping_ = false;
     bool admin_busy_ = false;
     bool stop_started_ = false;

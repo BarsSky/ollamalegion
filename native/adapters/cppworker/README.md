@@ -130,6 +130,8 @@ the native port must eventually preserve:
 - R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
   `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
   structured chat parser; R1123 usage/counts flow to the balancer call ledger.
+- Latest parity after slotPlan/host-expert/debug-bundle changes against
+  `cppworker:gpu-r1256` (with tools): **PARITY SMOKE PASSED**.
 - P-9 surface matrix: `tests/surface_matrix.py` sends one tools+think fixture
   through Ollama non-stream/stream and OpenAI Chat Completions non-stream/stream
   and checks assistant payloads plus identical tool-call semantics. Latest run:

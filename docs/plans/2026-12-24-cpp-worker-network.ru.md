@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 503): slot_plans entries add Go-shaped `plan` object in
+  health/info; route test PASSED.
 - 2026-12-29 (round 502): `/api/info` adds per-model `in_flight_requests` and
   `queue_depth`; route test PASSED.
 - 2026-12-29 (round 501): `/api/info` exposes `slot_plans` and `max_n_ctx`;

@@ -5548,10 +5548,16 @@ Response CppWorkerAdapter::handle_health(const Request&) const {
                                        {"count", cls.count},
                                        {"ctx", cls.ctx}});
             }
+            json plan_json = json{{"version", plan.version},
+                                  {"total_ctx", plan.total_ctx},
+                                  {"reserve", plan.reserve},
+                                  {"classes", classes}};
+            if (!plan.policy.empty()) plan_json["policy"] = plan.policy;
             out["slot_plans"] = json{{health.loaded_model,
-                                      json{{"total_ctx", plan.total_ctx},
-                                           {"reserve", plan.reserve},
-                                           {"classes", classes}}}};
+                                      json{{"plan", plan_json},
+                                           {"classes", classes},
+                                           {"total_ctx", plan.total_ctx},
+                                           {"reserve", plan.reserve}}}};
         }
     }
     return ok_json(out);
@@ -10854,10 +10860,16 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
                                        {"count", cls.count},
                                        {"ctx", cls.ctx}});
             }
+            json plan_json = json{{"version", plan.version},
+                                  {"total_ctx", plan.total_ctx},
+                                  {"reserve", plan.reserve},
+                                  {"classes", classes}};
+            if (!plan.policy.empty()) plan_json["policy"] = plan.policy;
             out["slot_plans"] = json{{health.loaded_model,
-                                      json{{"total_ctx", plan.total_ctx},
-                                           {"reserve", plan.reserve},
-                                           {"classes", classes}}}};
+                                      json{{"plan", plan_json},
+                                           {"classes", classes},
+                                           {"total_ctx", plan.total_ctx},
+                                           {"reserve", plan.reserve}}}};
         }
     }
     out["rpc"] = json{

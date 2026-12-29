@@ -632,6 +632,41 @@ void test_batched_generation(const std::string& model_path) {
     }
 }
 
+void test_batched_decode_all(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.n_seq_max = 2;
+    config.n_batch = 32;
+    config.n_ubatch = 16;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "batched-decode-all fixture failed to load: " +
+                                 error);
+    std::vector<std::int32_t> first_tokens;
+    std::vector<std::int32_t> second_tokens;
+    check(engine.tokenize("a", first_tokens, error),
+          "batched-decode-all tokenize a: " + error);
+    check(engine.tokenize("b", second_tokens, error),
+          "batched-decode-all tokenize b: " + error);
+    LlamaBatchedSequence first;
+    first.seq_id = 0;
+    first.tokens = first_tokens;
+    first.start_pos = 0;
+    LlamaBatchedSequence second;
+    second.seq_id = 1;
+    second.tokens = second_tokens;
+    second.start_pos = 0;
+    const auto result = engine.decode_batch_all({first, second});
+    check(result.ok, "batched decode-all must succeed: " + result.error);
+    const std::size_t expected =
+        first_tokens.size() + second_tokens.size();
+    check(result.logits.size() == expected,
+          "batched decode-all must return one logits row per batch token");
+    for (const auto& row : result.logits) {
+        check(row.size() == engine.metadata().n_vocab,
+              "each decode-all row must carry n_vocab logits");
+    }
+}
+
 void test_load_cancelled(const std::string& model_path) {
     LlamaEngineConfig config = test_config(model_path);
     config.load_cancel = std::make_shared<std::atomic<bool>>(true);
@@ -671,6 +706,7 @@ int main(int argc, char** argv) {
     test_shared_model_contexts(model_path);
     test_batched_decode(model_path);
     test_batched_generation(model_path);
+    test_batched_decode_all(model_path);
     test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";

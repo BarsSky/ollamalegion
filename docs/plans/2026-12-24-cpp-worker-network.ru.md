@@ -1545,6 +1545,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `exact=true`, `kvLayers=8/33`, `recurrentLayers=25`, 32768 B/token
   (the flat rule would report 135168). SWA/loop and RAM-side memfit remain
   open.
+- Stage C2 progress (round 520): `LlamaEngine::decode_batch_all` added for
+  verify-oriented batched decode (one logits row per batch token, matching
+  C-bridge `bridge_batched_decode_all`); two-sequence test added. Scheduler
+  wiring and per-seq MTP verify/rollback remain open.
 - Still pending: C-bridge batched decode/scheduler wiring, per-seq
   verify/rollback, SWA/loop/RAM memfit, production canary.
 

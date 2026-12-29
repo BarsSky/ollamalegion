@@ -353,6 +353,12 @@ public:
     LlamaBatchedDecodeResult decode_batch(
         const std::vector<LlamaBatchedSequence>& sequences);
 
+    // Verify-oriented variant: returns one logits row per batch token in
+    // sequence/token order (sum(n_tokens) rows), matching
+    // bridge_batched_decode_all. Used by batched MTP verification.
+    LlamaBatchedDecodeResult decode_batch_all(
+        const std::vector<LlamaBatchedSequence>& sequences);
+
     // Removes the KV state for one sequence id. Returns false when the
     // engine is not loaded or seq_id is out of range.
     bool clear_sequence(std::int32_t seq_id);
@@ -375,6 +381,10 @@ public:
         const LlamaTokenCallback& on_token);
 
 private:
+    LlamaBatchedDecodeResult decode_batch_impl(
+        const std::vector<LlamaBatchedSequence>& sequences,
+        bool all_logits);
+
     LlamaEngineConfig config_;
     llama_model* model_ = nullptr;
     std::shared_ptr<LlamaModelLease> model_lease_;

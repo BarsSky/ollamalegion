@@ -44,7 +44,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   per slot context. `LlamaEngine` now also has a native batched decode
   primitive (`decode_batch`/`clear_sequence`) with a two-sequence isolation
   test, plus `generate_batch` batched greedy generation (two requests,
-  per-request max_tokens); neither is yet wired to the scheduler. Hybrid
+  per-request max_tokens) and `decode_batch_all` verify-oriented token
+  logits; none are yet wired to the scheduler. Hybrid
   Qwen35/Qwen4/Qwen3Next KV plans now count only attention layers (Qwen4
   QSA K-only indexer included); Qwen3.8-9B reports 8/33 KV layers with
   source=plan.

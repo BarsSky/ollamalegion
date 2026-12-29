@@ -1427,6 +1427,17 @@ bool LlamaEngine::clear_sequence(std::int32_t seq_id) {
 
 LlamaBatchedDecodeResult LlamaEngine::decode_batch(
     const std::vector<LlamaBatchedSequence>& sequences) {
+    return decode_batch_impl(sequences, false);
+}
+
+LlamaBatchedDecodeResult LlamaEngine::decode_batch_all(
+    const std::vector<LlamaBatchedSequence>& sequences) {
+    return decode_batch_impl(sequences, true);
+}
+
+LlamaBatchedDecodeResult LlamaEngine::decode_batch_impl(
+    const std::vector<LlamaBatchedSequence>& sequences,
+    bool all_logits) {
     LlamaBatchedDecodeResult result;
     if (!is_loaded()) {
         result.error = "engine is not loaded";
@@ -1482,7 +1493,7 @@ LlamaBatchedDecodeResult LlamaEngine::decode_batch(
                 result.error = "llama_batch_ext_set_pos failed";
                 return result;
             }
-            if (index + 1 == count &&
+            if ((all_logits || index + 1 == count) &&
                 !llama_batch_ext_set_output_logits(batch.get(), batch_index,
                                                     true)) {
                 result.error = "llama_batch_ext_set_output_logits failed";
@@ -1498,22 +1509,40 @@ LlamaBatchedDecodeResult LlamaEngine::decode_batch(
         return result;
     }
     const std::uint32_t n_vocab = metadata_.n_vocab;
-    result.logits.reserve(sequences.size());
+    if (all_logits) {
+        std::size_t total = 0;
+        for (const auto& sequence : sequences) {
+            total += sequence.tokens.size();
+        }
+        result.logits.reserve(total);
+    } else {
+        result.logits.reserve(sequences.size());
+    }
     std::int32_t output_index = 0;
     for (const auto& sequence : sequences) {
         const std::int32_t count =
             static_cast<std::int32_t>(sequence.tokens.size());
         if (count == 0) {
-            result.logits.emplace_back();
+            if (!all_logits) result.logits.emplace_back();
             continue;
         }
-        const std::int32_t last_index = output_index + count - 1;
-        const float* row = llama_get_logits_ith(context_, last_index);
-        if (row == nullptr) {
+        auto append_row = [&](std::int32_t logits_index) {
+            const float* row = llama_get_logits_ith(context_, logits_index);
+            if (row == nullptr) return false;
+            result.logits.emplace_back(row, row + n_vocab);
+            return true;
+        };
+        if (all_logits) {
+            for (std::int32_t index = 0; index < count; ++index) {
+                if (!append_row(output_index + index)) {
+                    result.error = "llama_get_logits_ith failed";
+                    return result;
+                }
+            }
+        } else if (!append_row(output_index + count - 1)) {
             result.error = "llama_get_logits_ith failed";
             return result;
         }
-        result.logits.emplace_back(row, row + n_vocab);
         output_index += count;
     }
     result.ok = true;

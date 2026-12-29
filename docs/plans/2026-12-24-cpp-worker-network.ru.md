@@ -222,6 +222,9 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29: after RPC child work, 13.34 latest CPU/Vulkan native-only smoke
+  PASSED; RPC layout (D Qwen3 + 13.34 Vulkan donor 50052): load 200, chat 200
+  (`OK`, eval 1).
 - 2026-12-29 (round 467): native local RPC donor child supervisor added:
   explicit CLI/env config, `ggml-rpc-server` build target, `/api/info` and
   `/api/v1/cppworker/models` status, `/api/v1/cppworker/rpc-server/log` live

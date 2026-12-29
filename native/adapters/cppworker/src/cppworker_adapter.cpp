@@ -2455,6 +2455,13 @@ bool native_tools_thinking_echo(bool client_echo) {
     return client_echo;
 }
 
+bool native_tools_stream_content_enabled() {
+    const char* raw = std::getenv("CPPWORKER_TOOLS_STREAM_CONTENT");
+    if (raw == nullptr) return true;
+    const std::string value = lower_trim(raw);
+    return !(value == "0" || value == "off" || value == "false" || value == "no");
+}
+
 bool native_operator_load_shadow_enabled() {
     const char* raw = std::getenv("CPPWORKER_OPERATOR_LOAD_SHADOW");
     if (raw == nullptr) return false;
@@ -3029,6 +3036,88 @@ json generate_context_json(const EngineGenerateResult& result) {
     return context;
 }
 
+// P-9/R1129: tools streaming content. Content is forwarded in deltas while
+// holding back the longest tool-call marker; once a marker or JSON structure
+// appears, streaming stops and the full buffered result is parsed for
+// tool_calls at end of turn.
+class ToolContentStreamGuard {
+public:
+    std::string feed(std::string_view piece) {
+        if (stopped_) return {};
+        buffer_.append(piece);
+        const std::size_t marker = find_marker();
+        const std::size_t json = find_json();
+        const std::size_t stop = std::min(marker, json);
+        if (stop != std::string::npos) {
+            stopped_ = true;
+            std::string out = buffer_.substr(0, stop);
+            buffer_.erase(0, stop);
+            return out;
+        }
+        if (buffer_.size() <= 32) return {};
+        std::size_t safe = buffer_.size() - 32;
+        while (safe > 0 && safe < buffer_.size() &&
+               (static_cast<unsigned char>(buffer_[safe]) & 0xC0) == 0x80) {
+            --safe;
+        }
+        std::string out = buffer_.substr(0, safe);
+        buffer_.erase(0, safe);
+        return out;
+    }
+
+    std::string finish(bool keep_held) {
+        if (!stopped_ || keep_held) {
+            std::string out;
+            out.swap(buffer_);
+            return out;
+        }
+        buffer_.clear();
+        return {};
+    }
+
+    bool stopped() const noexcept { return stopped_; }
+
+private:
+    static const std::vector<std::string>& markers() {
+        static const std::vector<std::string> value = {
+            "<tool_call>", "<tool_call|>", "<|tool_call|>", "<|tool_call>",
+            "</tool_call>", "<|python_tag|>", "[TOOL_CALLS]", "[TOOL_CALL]",
+            "[tool_code]", "```tool_code"};
+        return value;
+    }
+
+    std::size_t find_marker() const {
+        std::size_t best = std::string::npos;
+        for (const auto& marker : markers()) {
+            const std::size_t at = buffer_.find(marker);
+            if (at != std::string::npos &&
+                (best == std::string::npos || at < best)) {
+                best = at;
+            }
+        }
+        return best;
+    }
+
+    std::size_t find_json() const {
+        for (std::size_t i = 0; i < buffer_.size(); ++i) {
+            if (buffer_[i] != '{' && buffer_[i] != '[') continue;
+            std::size_t j = i + 1;
+            while (j < buffer_.size() &&
+                   std::isspace(static_cast<unsigned char>(buffer_[j]))) {
+                ++j;
+            }
+            if (j < buffer_.size() &&
+                (buffer_[j] == '"' || buffer_[j] == '{' || buffer_[j] == '[')) {
+                return i;
+            }
+        }
+        return std::string::npos;
+    }
+
+    std::string buffer_;
+    bool stopped_ = false;
+};
+
 void stream_generate_response(EngineService& engine_service,
                               const EngineGenerateRequest& request,
                               StreamSink sink) {
@@ -3155,11 +3244,45 @@ void stream_chat_tools_response(EngineService& engine_service,
         line.push_back('\n');
         sink.write(std::move(line));
     };
+    const bool stream_content = native_tools_stream_content_enabled();
+    ReasoningStreamState parser;
+    ToolContentStreamGuard content_guard;
+    bool initial_written = false;
+    const auto implied = [&]() {
+        return request.prompt_opens_reasoning &&
+               request.prompt_opens_reasoning->load(std::memory_order_relaxed);
+    };
+    const auto ensure_initial = [&]() {
+        if (initial_written) return;
+        initial_written = true;
+        write_frame(json{
+            {"model", model},
+            {"created_at", created_at},
+            {"message", json{{"role", "assistant"}, {"content", ""}}},
+            {"done", false},
+        });
+    };
+    const auto emit_content = [&](const std::string& delta) {
+        if (delta.empty()) return;
+        ensure_initial();
+        write_frame(json{
+            {"model", model},
+            {"created_at", created_at},
+            {"message", json{{"role", "assistant"},
+                             {"content", delta}}},
+            {"done", false},
+        });
+    };
     try {
         cancel_if_stream_disconnected(request, sink);
         EngineGenerateResult result = engine_service.generate(
-            request, [&](std::string_view) {
+            request, [&](std::string_view piece) {
                 cancel_if_stream_disconnected(request, sink);
+                if (!stream_content) return;
+                if (implied()) parser.set_implied_open(true);
+                auto [thinking, content] = parser.feed(piece);
+                (void)thinking;
+                emit_content(content_guard.feed(content));
             });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
@@ -3168,6 +3291,12 @@ void stream_chat_tools_response(EngineService& engine_service,
             });
             sink.finish();
             return;
+        }
+        if (stream_content) {
+            if (implied()) parser.set_implied_open(true);
+            auto [thinking, tail] = parser.finalize_for_stream();
+            (void)thinking;
+            emit_content(content_guard.feed(tail));
         }
         apply_fallback_tool_calls(result);
         result.text = strip_leading_chat_markers(std::move(result.text));
@@ -3181,12 +3310,7 @@ void stream_chat_tools_response(EngineService& engine_service,
                 std::chrono::steady_clock::now() - started)
                 .count();
 
-        write_frame(json{
-            {"model", model},
-            {"created_at", created_at},
-            {"message", json{{"role", "assistant"}, {"content", ""}}},
-            {"done", false},
-        });
+        ensure_initial();
         if (request.include_reasoning && !parsed.reasoning.empty()) {
             write_frame(json{
                 {"model", model},
@@ -3197,7 +3321,9 @@ void stream_chat_tools_response(EngineService& engine_service,
             });
         }
         if (result.tool_calls.empty()) {
-            if (!content.empty()) {
+            if (stream_content) {
+                emit_content(content_guard.finish(true));
+            } else if (!content.empty()) {
                 write_frame(json{
                     {"model", model},
                     {"created_at", created_at},
@@ -3206,11 +3332,12 @@ void stream_chat_tools_response(EngineService& engine_service,
                     {"done", false},
                 });
             }
+            const std::string final_content = stream_content ? std::string() : content;
             write_frame(json{
                 {"model", result.model.empty() ? model : result.model},
                 {"created_at", created_at},
                 {"message", json{{"role", "assistant"},
-                                 {"content", content}}},
+                                 {"content", final_content}}},
                 {"done", true},
                 {"done_reason",
                  result.done_reason.empty() ? std::string("stop")
@@ -3220,6 +3347,9 @@ void stream_chat_tools_response(EngineService& engine_service,
                 {"total_duration", duration},
             });
             return;
+        }
+        if (stream_content) {
+            (void)content_guard.finish(false);
         }
         write_frame(json{
             {"model", result.model.empty() ? model : result.model},
@@ -3374,11 +3504,52 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
         sink.write(std::move(line));
     };
     const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
+    const bool stream_content = native_tools_stream_content_enabled();
+    ReasoningStreamState parser;
+    ToolContentStreamGuard content_guard;
+    bool role_written = false;
+    const auto implied = [&]() {
+        return request.prompt_opens_reasoning &&
+               request.prompt_opens_reasoning->load(std::memory_order_relaxed);
+    };
+    const auto ensure_role = [&]() {
+        if (role_written) return;
+        role_written = true;
+        write_frame(json{
+            {"id", id},
+            {"object", "chat.completion.chunk"},
+            {"created", created},
+            {"model", model},
+            {"choices", json::array({json{
+                {"index", 0},
+                {"delta", json{{"role", "assistant"}}},
+                {"finish_reason", nullptr}}})},
+        });
+    };
+    const auto emit_content = [&](const std::string& delta) {
+        if (delta.empty()) return;
+        ensure_role();
+        write_frame(json{
+            {"id", id},
+            {"object", "chat.completion.chunk"},
+            {"created", created},
+            {"model", model},
+            {"choices", json::array({json{
+                {"index", 0},
+                {"delta", json{{"content", delta}}},
+                {"finish_reason", nullptr}}})},
+        });
+    };
     try {
         cancel_if_stream_disconnected(request, sink);
         EngineGenerateResult result = engine_service.generate(
-            request, [&](std::string_view) {
+            request, [&](std::string_view piece) {
                 cancel_if_stream_disconnected(request, sink);
+                if (!stream_content) return;
+                if (implied()) parser.set_implied_open(true);
+                auto [thinking, content] = parser.feed(piece);
+                (void)thinking;
+                emit_content(content_guard.feed(content));
             });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
@@ -3390,6 +3561,12 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
             write_done();
             sink.finish();
             return;
+        }
+        if (stream_content) {
+            if (implied()) parser.set_implied_open(true);
+            auto [thinking, tail] = parser.finalize_for_stream();
+            (void)thinking;
+            emit_content(content_guard.feed(tail));
         }
         apply_fallback_tool_calls(result);
         result.text = strip_leading_chat_markers(std::move(result.text));
@@ -3403,6 +3580,9 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
                 std::chrono::steady_clock::now() - started)
                 .count();
         if (!result.tool_calls.empty()) {
+            if (stream_content) {
+                (void)content_guard.finish(false);
+            }
             json delta = {
                 {"role", "assistant"},
                 {"content", nullptr},
@@ -3423,16 +3603,7 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
                     {"finish_reason", "tool_calls"}}})},
             });
         } else {
-            write_frame(json{
-                {"id", id},
-                {"object", "chat.completion.chunk"},
-                {"created", created},
-                {"model", model},
-                {"choices", json::array({json{
-                    {"index", 0},
-                    {"delta", json{{"role", "assistant"}}},
-                    {"finish_reason", nullptr}}})},
-            });
+            ensure_role();
             if (request.include_reasoning && !parsed.reasoning.empty()) {
                 write_frame(json{
                     {"id", id},
@@ -3446,7 +3617,9 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
                         {"finish_reason", nullptr}}})},
                 });
             }
-            if (!content.empty()) {
+            if (stream_content) {
+                emit_content(content_guard.finish(true));
+            } else if (!content.empty()) {
                 write_frame(json{
                     {"id", id},
                     {"object", "chat.completion.chunk"},
@@ -8794,7 +8967,8 @@ Response CppWorkerAdapter::handle_runtime_config_reload(
             key == "CPPWORKER_REASONING_BUDGET" ||
             key == "CPPWORKER_REASONING_BUDGET_MESSAGE" ||
             key == "CPPWORKER_HF_ENDPOINT" ||
-            key == "CPPWORKER_CHAT_PARSE";
+            key == "CPPWORKER_CHAT_PARSE" ||
+            key == "CPPWORKER_TOOLS_STREAM_CONTENT";
         if (!supported) continue;
         if (!set_process_env_value(key.c_str(), value)) continue;
         if (std::find(applied.begin(), applied.end(), key) == applied.end()) {
@@ -9037,6 +9211,20 @@ Response CppWorkerAdapter::handle_runtime_config_update(
                 continue;
             }
             applied.push_back("hfEndpoint");
+        } else if (key == "toolsStreamContent") {
+            if (value.is_null()) continue;
+            if (!value.is_boolean()) {
+                validation_errors.push_back(
+                    "toolsStreamContent: expected boolean");
+                continue;
+            }
+            if (!set_process_env_value("CPPWORKER_TOOLS_STREAM_CONTENT",
+                                       value.get<bool>() ? "1" : "0")) {
+                validation_errors.push_back(
+                    "toolsStreamContent: cannot update environment");
+                continue;
+            }
+            applied.push_back("toolsStreamContent");
         } else if (key == "toolsThinking") {
             if (value.is_null()) continue;
             if (!value.is_string()) {
@@ -9426,7 +9614,8 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
                             "CPPWORKER_MAX_N_CTX",
                             "CPPWORKER_MAX_N_PREDICT",
                             "CPPWORKER_HF_ENDPOINT",
-                            "CPPWORKER_CHAT_PARSE"}) {
+                            "CPPWORKER_CHAT_PARSE",
+                            "CPPWORKER_TOOLS_STREAM_CONTENT"}) {
         const char* value = std::getenv(key);
         if (value != nullptr) env_effective[key] = value;
     }
@@ -9452,6 +9641,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
              return !(value == "0" || value == "off" || value == "false" ||
                       value == "no" || value == "legacy");
          }()},
+        {"tools_stream_content", native_tools_stream_content_enabled()},
         {"enable_batched_parallel", false},
         {"mtp_parallel", false},
         {"max_n_ctx", native_max_n_ctx_cap()},

@@ -422,14 +422,14 @@ void test_config_state_and_direct_routes() {
         Request update = authenticated_request(
             http::verb::put, "/api/v1/cppworker/config/update");
         update.set(http::field::content_type, "application/json");
-        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","reasoningBudget":64,"operatorLoadShadow":true,"chatParseEnabled":false,"unknownField":1})";
+        update.body() = R"({"enableMoECache":false,"enableNCPUMoe":false,"toolsThinking":"on","toolsStreamContent":false,"rpcRequireVersion":true,"rpcExpectBuild":"abc","rpcNodeHttpPort":18092,"hfEndpoint":"https://hf.example.test","reasoningBudget":64,"operatorLoadShadow":true,"chatParseEnabled":false,"unknownField":1})";
         update.prepare_payload();
         const Response updated = router.handle(update);
         check(updated.result() == http::status::ok,
               "PUT config/update must return 200");
         const json updated_body =
             parse_json(updated, "PUT config/update");
-        check(updated_body.at("applied").size() == 10 &&
+        check(updated_body.at("applied").size() == 11 &&
                   updated_body.contains("validation_errors") &&
                   updated_body.at("validation_errors").size() == 1,
               "config/update must apply MoE/toolsThinking/RPC gates and report unknown fields");
@@ -456,8 +456,11 @@ void test_config_state_and_direct_routes() {
                   updated_flags.at("effective").at("operator_load_shadow") == true &&
                   updated_flags.at("effective").at("env_effective").at(
                       "CPPWORKER_CHAT_PARSE") == "0" &&
-                  updated_flags.at("effective").at("chat_parse_enabled") == false,
-              "config/update must update effective MoE/toolsThinking/RPC/HF/reasoning/shadow/chat-parse gates");
+                  updated_flags.at("effective").at("chat_parse_enabled") == false &&
+                  updated_flags.at("effective").at("env_effective").at(
+                      "CPPWORKER_TOOLS_STREAM_CONTENT") == "0" &&
+                  updated_flags.at("effective").at("tools_stream_content") == false,
+              "config/update must update effective MoE/toolsThinking/RPC/HF/reasoning/shadow/chat-parse/tools-stream gates");
     }
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_ENABLE_MOE_CACHE", "");
@@ -470,6 +473,7 @@ void test_config_state_and_direct_routes() {
     _putenv_s("CPPWORKER_REASONING_BUDGET", "");
     _putenv_s("CPPWORKER_OPERATOR_LOAD_SHADOW", "");
     _putenv_s("CPPWORKER_CHAT_PARSE", "");
+    _putenv_s("CPPWORKER_TOOLS_STREAM_CONTENT", "");
 #else
     unsetenv("CPPWORKER_ENABLE_MOE_CACHE");
     unsetenv("CPPWORKER_ENABLE_N_CPU_MOE");
@@ -481,6 +485,7 @@ void test_config_state_and_direct_routes() {
     unsetenv("CPPWORKER_REASONING_BUDGET");
     unsetenv("CPPWORKER_OPERATOR_LOAD_SHADOW");
     unsetenv("CPPWORKER_CHAT_PARSE");
+    unsetenv("CPPWORKER_TOOLS_STREAM_CONTENT");
 #endif
     const Response flags_unauth = router.handle(
         Request{http::verb::get, "/api/v1/cppworker/flags", 11});
@@ -695,6 +700,7 @@ void test_config_reload() {
         output << "CPPWORKER_HF_ENDPOINT=https://hf.example.test\n";
         output << "CPPWORKER_OPERATOR_LOAD_SHADOW=1\n";
         output << "CPPWORKER_CHAT_PARSE=0\n";
+        output << "CPPWORKER_TOOLS_STREAM_CONTENT=0\n";
     }
     CppWorkerConfig config;
     config.api_token = kTestToken;
@@ -708,7 +714,7 @@ void test_config_reload() {
     check(response.result() == http::status::ok,
           "POST config/reload must return 200");
     const json body = parse_json(response, "POST config/reload");
-    check(body.at("applied").size() == 7,
+    check(body.at("applied").size() == 8,
           "config/reload must apply all supported env keys (BOM-safe)");
     const json flags = parse_json(
         router.handle(authenticated_request(http::verb::get,
@@ -728,8 +734,11 @@ void test_config_reload() {
               flags.at("effective").at("operator_load_shadow") == true &&
               flags.at("effective").at("env_effective").at(
                   "CPPWORKER_CHAT_PARSE") == "0" &&
-              flags.at("effective").at("chat_parse_enabled") == false,
-          "config/reload must update effective runtime/RPC/reasoning/HF/shadow/chat-parse gates");
+              flags.at("effective").at("chat_parse_enabled") == false &&
+              flags.at("effective").at("env_effective").at(
+                  "CPPWORKER_TOOLS_STREAM_CONTENT") == "0" &&
+              flags.at("effective").at("tools_stream_content") == false,
+          "config/reload must update effective runtime/RPC/reasoning/HF/shadow/chat-parse/tools-stream gates");
 #if defined(_WIN32)
     _putenv_s("CPPWORKER_MAX_N_CTX", "");
     _putenv_s("CPPWORKER_TOOLS_THINKING", "");
@@ -738,6 +747,7 @@ void test_config_reload() {
     _putenv_s("CPPWORKER_HF_ENDPOINT", "");
     _putenv_s("CPPWORKER_OPERATOR_LOAD_SHADOW", "");
     _putenv_s("CPPWORKER_CHAT_PARSE", "");
+    _putenv_s("CPPWORKER_TOOLS_STREAM_CONTENT", "");
 #else
     unsetenv("CPPWORKER_MAX_N_CTX");
     unsetenv("CPPWORKER_TOOLS_THINKING");
@@ -746,6 +756,7 @@ void test_config_reload() {
     unsetenv("CPPWORKER_HF_ENDPOINT");
     unsetenv("CPPWORKER_OPERATOR_LOAD_SHADOW");
     unsetenv("CPPWORKER_CHAT_PARSE");
+    unsetenv("CPPWORKER_TOOLS_STREAM_CONTENT");
 #endif
     std::error_code remove_error;
     std::filesystem::remove(env_file, remove_error);

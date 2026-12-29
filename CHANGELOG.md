@@ -1,3 +1,4 @@
+- Added `CPPWORKER_TOOLS_STREAM_CONTENT` / config-update `toolsStreamContent` (default on): tools streaming forwards content deltas with tool-call marker holdback on Ollama/OpenAI; `false` restores buffered content. Live Qwen3 `tool_choice=none` stream: deltas `hello`, final content empty.
 - Added `CPPWORKER_CHAT_PARSE` / config-update `chatParseEnabled`: `0` disables the structured llama.cpp chat parse and uses native text/reasoning/fallback tool parsing.
 ## [Unreleased — R1252: close R628 structure guard, 2026-12-28]
 

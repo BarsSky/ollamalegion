@@ -222,6 +222,8 @@ parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
 (donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
 13.34 donor process and temp files cleaned after the test.
 
+- 2026-12-29 (round 489): `/health` exposes loaded `slot_plans`; route test
+  covers multi-class plan + health; one active slot remains.
 - 2026-12-29 (round 488): buffered native tools and balancer auto-stream P-9
   paths PASSED; temp balancer/data/worker removed.
 - 2026-12-29 (round 487): P-9 surface matrix script added and PASSED for

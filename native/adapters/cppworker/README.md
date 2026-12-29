@@ -66,7 +66,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
   gate, env-file reload; 79 method/path routes) are implemented.
 - Multi-class `slotPlan` profiles are now accepted and exposed in model cards
-  (`slot_plan`, `slot_classes`, `slot_plan_active_slots:1`). The native scheduler
+  (`slot_plan`, `slot_classes`, `slot_plan_active_slots:1`) and `/health`
+  (`slot_plans`). The native scheduler
   still has **one active slot** and sizes the single context to the largest class
   context; parallel slot scheduling remains open (`max_slots` stays `1`).
 - R1256 prefill budget is now applied to native single-slot decode too:

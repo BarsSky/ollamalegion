@@ -5485,7 +5485,7 @@ Response CppWorkerAdapter::handle_health(const Request&) const {
         health.available && !health.version.empty()
             ? health.version
             : reported_version();
-    return ok_json(json{
+    json out = json{
         {"status", "ok"},
         {"version", version},
         {"engine",
@@ -5495,7 +5495,24 @@ Response CppWorkerAdapter::handle_health(const Request&) const {
              {"state", health.state},
              {"loaded_model", health.loaded_model},
          }},
-    });
+    };
+    if (health.loaded && !health.loaded_model.empty()) {
+        const EngineLoadOptions loaded = engine_service_->loaded_load_options();
+        if (loaded.slot_plan) {
+            const EngineSlotPlan& plan = *loaded.slot_plan;
+            json classes = json::array();
+            for (const auto& cls : plan.classes) {
+                classes.push_back(json{{"name", cls.name},
+                                       {"count", cls.count},
+                                       {"ctx", cls.ctx}});
+            }
+            out["slot_plans"] = json{{health.loaded_model,
+                                      json{{"total_ctx", plan.total_ctx},
+                                           {"reserve", plan.reserve},
+                                           {"classes", classes}}}};
+        }
+    }
+    return ok_json(out);
 }
 
 Response CppWorkerAdapter::handle_version(const Request&) const {

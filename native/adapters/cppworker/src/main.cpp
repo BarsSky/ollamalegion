@@ -8,10 +8,12 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
 
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/host_name.hpp>
 #include <boost/asio/signal_set.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
@@ -28,6 +30,7 @@ using ol::adapters::cppworker::CppWorkerAdapter;
 using ol::adapters::cppworker::CppWorkerConfig;
 using ol::adapters::cppworker::CppWorkerEngineConfig;
 using ol::adapters::cppworker::CppWorkerModelSpec;
+using ol::adapters::cppworker::CppWorkerRegistrationConfig;
 using ol::adapters::cppworker::CppWorkerState;
 
 constexpr const char* kDefaultHost = "127.0.0.1";
@@ -40,6 +43,102 @@ constexpr std::uint32_t kDefaultMaxTokens = 32;
 std::string env_string(const char* name) {
     const char* value = std::getenv(name);
     return value == nullptr ? std::string{} : std::string(value);
+}
+
+bool env_truthy(const char* name) {
+    std::string value = env_string(name);
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return false;
+    const auto last = value.find_last_not_of(" \t\r\n");
+    value = value.substr(first, last - first + 1);
+    return value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
+bool parse_u64(const std::string& text, std::uint64_t& out);
+
+std::chrono::milliseconds parse_duration_ms(const std::string& raw,
+                                            std::chrono::milliseconds fallback) {
+    std::string text = raw;
+    text.erase(std::remove_if(text.begin(), text.end(), [](unsigned char c) {
+        return std::isspace(c);
+    }), text.end());
+    if (text.empty()) return fallback;
+    std::size_t used = 0;
+    double value = 0.0;
+    try {
+        value = std::stod(text, &used);
+    } catch (...) {
+        return fallback;
+    }
+    if (used == 0 || value < 0.0) return fallback;
+    const std::string unit = text.substr(used);
+    double multiplier = 1000.0;  // Go default unit is seconds only for "s"
+    if (unit == "ms") {
+        multiplier = 1.0;
+    } else if (unit == "s" || unit.empty()) {
+        multiplier = 1000.0;
+    } else if (unit == "m") {
+        multiplier = 60000.0;
+    } else if (unit == "h") {
+        multiplier = 3600000.0;
+    } else {
+        return fallback;
+    }
+    const double ms = value * multiplier;
+    if (ms <= 0.0 || ms > 2.0e12) return fallback;
+    return std::chrono::milliseconds(static_cast<long long>(ms));
+}
+
+void apply_registration_env(CppWorkerConfig& config,
+                            std::uint16_t listen_port) {
+    if (env_truthy("CPPWORKER_REGISTER_DISABLE")) return;
+    const std::string url = env_string("CPPWORKER_BALANCER_URL");
+    if (url.empty()) return;
+    std::string host;
+    try {
+        host = boost::asio::ip::host_name();
+    } catch (...) {
+        host = "localhost";
+    }
+    if (host.empty()) host = "localhost";
+    CppWorkerRegistrationConfig& reg = config.registration;
+    reg.enabled = true;
+    reg.balancer_url = url;
+    reg.api_token = env_string("CPPWORKER_BALANCER_TOKEN");
+    if (reg.api_token.empty()) reg.api_token = env_string("LB_API_TOKEN");
+    reg.cppworker_api_token = config.api_token;
+    reg.backend_id = env_string("CPPWORKER_REGISTER_NAME");
+    if (reg.backend_id.empty()) reg.backend_id = "cppworker-" + host;
+    reg.advertise_host = env_string("CPPWORKER_ADVERTISE_HOST");
+    if (reg.advertise_host.empty()) reg.advertise_host = host;
+    reg.advertise_port = listen_port;
+    const std::string port_text = env_string("CPPWORKER_ADVERTISE_PORT");
+    if (!port_text.empty()) {
+        std::uint64_t parsed = 0;
+        if (parse_u64(port_text, parsed) && parsed > 0 && parsed <= 65535) {
+            reg.advertise_port = static_cast<std::uint16_t>(parsed);
+        }
+    }
+    const std::string gpu_mode = env_string("CPPWORKER_REGISTER_GPU_MODE");
+    if (!gpu_mode.empty()) reg.gpu_mode = gpu_mode;
+    reg.retry_interval = parse_duration_ms(
+        env_string("CPPWORKER_REGISTER_RETRY_INTERVAL"),
+        reg.retry_interval);
+    const std::string heartbeat = env_string("CPPWORKER_REGISTER_HEARTBEAT");
+    if (!heartbeat.empty()) {
+        reg.heartbeat_interval = parse_duration_ms(
+            heartbeat, std::chrono::milliseconds(60000));
+    }
+    const std::string max_retries = env_string("CPPWORKER_REGISTER_MAX_RETRIES");
+    if (!max_retries.empty()) {
+        std::uint64_t parsed = 0;
+        if (parse_u64(max_retries, parsed)) {
+            reg.max_attempts = static_cast<std::size_t>(parsed);
+        }
+    }
 }
 
 bool parse_u64(const std::string& text, std::uint64_t& out) {
@@ -115,6 +214,10 @@ void print_usage(std::ostream& out) {
            "  --queue-limit <n>         waiting generation queue (default 0 = one active, no waiters)\n"
            "  --identity-file <path>    build identity JSON (env IDENTITY_FILE; default /app/identity.json if present)\n"
            "  --env-file <path>         runtime reload env file (env CPPWORKER_ENV_FILE)\n"
+           "  self-registration env: CPPWORKER_BALANCER_URL, CPPWORKER_BALANCER_TOKEN,\n"
+           "    CPPWORKER_REGISTER_NAME, CPPWORKER_ADVERTISE_HOST/PORT,\n"
+           "    CPPWORKER_REGISTER_RETRY_INTERVAL/HEARTBEAT/MAX_RETRIES/GPU_MODE,\n"
+           "    CPPWORKER_REGISTER_DISABLE\n"
            "\n"
            "Other:\n"
            "  --help                    show this help and exit\n"
@@ -383,6 +486,7 @@ int main(int argc, char** argv) {
     config.engine.rpc_enabled = options.rpc_enabled;
     config.engine.rpc_servers = options.rpc_servers;
     config.env_file = options.env_file;
+    apply_registration_env(config, options.port);
 
     std::string identity_path = options.identity_file;
     if (identity_path.empty()) {

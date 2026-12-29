@@ -1,5 +1,6 @@
 - Latest Vulkan build after tools content streaming passed full native-only parity smoke on 13.34: PASSED; remote artifacts cleaned.
 - Tools streaming content passed native-vs-Go `gpu-r1252` parity (tools+reasoning) and MSVC CUDA/Vulkan CTest 8/8 each.
+- Native `main` now maps balancer registration env (`CPPWORKER_BALANCER_URL`, token, register name, advertise host/port, retry/heartbeat/max retries/gpu mode, disable) into the common registration session; live fake-balancer POST payload verified.
 - Added `CPPWORKER_TOOLS_STREAM_CONTENT` / config-update `toolsStreamContent` (default on): tools streaming forwards content deltas with tool-call marker holdback on Ollama/OpenAI; `false` restores buffered content. Live Qwen3 `tool_choice=none` stream: deltas `hello`, final content empty.
 - Added `CPPWORKER_CHAT_PARSE` / config-update `chatParseEnabled`: `0` disables the structured llama.cpp chat parse and uses native text/reasoning/fallback tool parsing.
 ## [Unreleased — R1252: close R628 structure guard, 2026-12-28]

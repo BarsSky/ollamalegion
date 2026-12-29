@@ -553,6 +553,24 @@ To avoid changing traffic against the balancer by default, cppworker keeps
 `heartbeat_interval` at `0`. Setting it explicitly enables that common GET
 heartbeat.
 
+### Native self-registration environment
+
+The native composition root now maps the Go worker registration variables into
+`CppWorkerRegistrationConfig`:
+
+- `CPPWORKER_BALANCER_URL` (non-empty enables registration);
+- `CPPWORKER_BALANCER_TOKEN` (fallback `LB_API_TOKEN`);
+- `CPPWORKER_REGISTER_NAME` (default `cppworker-<hostname>`);
+- `CPPWORKER_ADVERTISE_HOST` (default hostname);
+- `CPPWORKER_ADVERTISE_PORT` (default listener port);
+- `CPPWORKER_REGISTER_RETRY_INTERVAL`, `CPPWORKER_REGISTER_HEARTBEAT`,
+  `CPPWORKER_REGISTER_MAX_RETRIES`, `CPPWORKER_REGISTER_GPU_MODE`;
+- `CPPWORKER_REGISTER_DISABLE`.
+
+The outbound `cppWorkerApiToken` is the native inbound API token. Registration
+payload fields and DELETE-on-stop remain owned by the common registration
+session.
+
 ## Config and state
 
 `include/ol/adapters/cppworker/cppworker_adapter.hpp`:

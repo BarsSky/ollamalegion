@@ -246,6 +246,11 @@ unload при активном запросе штатно возвращает 
 - Ошибка/отмена загрузки не обновляла снимок `gpuDevices`; частично
   освобождённая VRAM учитывалась следующей memfit-оценкой как занятая.
   R1254: refresh в failure path.
+- Запись модели удалялась из реестра до `FreeModel`: `/api/models` показывал
+  «модели нет», пока VRAM ещё занята. R1254: запись остаётся до конца
+  освобождения, получает `StateUnloading`, новые запросы отклоняются
+  (`getModelInstance`), `/api/models` и `ModelState` честно показывают
+  `unloading`. Shutdown не делает повторный `FreeModel` для unloading-записи.
 - Отдельно: `cppworker /api/gpu` — снимок `b.gpuDevices` (обновляется на
   load/unload), а локальный NVML видит память всех процессов. Если локальный
   NVML недоступен, агент использует снимок; это не ошибка unload, но может
@@ -262,6 +267,9 @@ unload при активном запросе штатно возвращает 
 - [x] Отменённый context не запускает `tick`; тест
   `TestR1254_BatchedTickHonorsCanceledContext`.
 - [x] Refresh `gpuDevices` после неуспешной загрузки.
-- [x] Полные `cmd/cppworker` и `internal/cppbackend` — pass.
+- [x] `StateUnloading` и запись в реестре до `FreeModel`; тест
+  `TestR1254_UnloadingStateVisible`.
+- [x] Полные `cmd/cppworker` и `internal/cppbackend` — pass (повтор после
+  StateUnloading).
 - [ ] Сборка r1254 (75;86;120) и обновление пакета переноса — после проверки.
 

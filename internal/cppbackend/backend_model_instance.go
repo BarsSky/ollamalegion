@@ -63,6 +63,12 @@ type modelInstance struct {
 	// tick loop и закрывает все активные sessions с ошибкой.
 	batchedSchedulerCancel context.CancelFunc
 
+	// R1254: модель остаётся в реестре до фактического FreeModel, чтобы
+	// /api/models не показывал её исчезнувшей при ещё занятой VRAM. Флаг
+	// выставлен под b.mu; getModelInstance/ListModels/ModelState обязаны
+	// считать такую модель недоступной (state=unloading).
+	unloading atomic.Bool
+
 	// Round 17 (2026-07-31): reasoningEnabled — resolved в LoadModelWithOpts
 	// из opts.EnableReasoning ?? cfg.DefaultEnableReasoning. Используется
 	// парсером (SplitReasoningContent / ReasoningStreamState) чтобы split'ить

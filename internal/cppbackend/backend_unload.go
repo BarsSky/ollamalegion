@@ -80,7 +80,10 @@ func (b *Backend) unloadModel(name string, expect *modelInstance) error {
 			"model", name, "reason", "instance_replaced")
 		return nil
 	}
-	delete(b.models, name)
+	// R1254: не удаляем запись до FreeModel. Флаг сразу делает её
+	// недоступной для новых запросов и честно показывает state=unloading;
+	// иначе /api/models отвечает «модели нет», пока VRAM ещё занята.
+	inst.unloading.Store(true)
 	b.mu.Unlock()
 
 	// R114: снимаем наблюдение за узлами раскладки — модель уходит из памяти,
@@ -164,6 +167,14 @@ func (b *Backend) unloadModel(name string, expect *modelInstance) error {
 	// клиент (Cline, лимит 300 с) не дожидался первого токена.
 	b.refreshGPUDeviceVRAM()
 
+	// R1254: теперь запись можно убрать. Проверяем идентичность — пока шла
+	// выгрузка, запись не должна была подмениться другим инстансом.
+	b.mu.Lock()
+	if cur, ok := b.models[name]; ok && cur == inst {
+		delete(b.models, name)
+	}
+	b.mu.Unlock()
+
 	logger.Get().Infow("model unloaded", "name", name)
 	return nil
 }
@@ -179,6 +190,9 @@ func (b *Backend) GetModel(name string) (*ModelInfo, error) {
 	}
 
 	info := inst.info
+	if inst.unloading.Load() {
+		info.State = StateUnloading
+	}
 	info.ActiveQueries = b.getActiveQueries(inst)
 	info.LastUsedAt = b.getLastUsedAt(inst)
 	fillModelInfoSlotClassesR1101(inst, &info)
@@ -207,6 +221,9 @@ func (b *Backend) GetModelByPath(path string) (existingName string, info *ModelI
 	for name, inst := range b.models {
 		if inst.info.Path == path {
 			infoCopy := inst.info
+			if inst.unloading.Load() {
+				infoCopy.State = StateUnloading
+			}
 			infoCopy.ActiveQueries = b.getActiveQueries(inst)
 			infoCopy.LastUsedAt = b.getLastUsedAt(inst)
 			fillModelInfoSlotClassesR1101(inst, &infoCopy)
@@ -304,6 +321,9 @@ func (b *Backend) ListModels() []ModelInfo {
 	result := make([]ModelInfo, 0, len(b.models))
 	for _, inst := range b.models {
 		info := inst.info
+		if inst.unloading.Load() {
+			info.State = StateUnloading
+		}
 		fillModelInfoSlotClassesR1101(inst, &info)
 		fillModelInfoDemandR1114(inst, &info)
 		fillModelInfoBatchedSessionsR1218(inst, &info)

@@ -63,6 +63,29 @@ func TestR1254_UnloadSerializedWithLoad(t *testing.T) {
 	}
 }
 
+// TestR1254_UnloadingStateVisible — пока FreeModel ждёт batched decode,
+// модель обязана оставаться в реестре как unloading: новые запросы её не
+// видят как loaded, а /api/models не показывает «модели нет при занятой VRAM».
+func TestR1254_UnloadingStateVisible(t *testing.T) {
+	inst := &modelInstance{info: ModelInfo{Name: "m", State: StateLoaded}}
+	inst.unloading.Store(true)
+	b := &Backend{models: map[string]*modelInstance{"m": inst}}
+
+	if st, ok := b.ModelState("m"); !ok || st != StateUnloading {
+		t.Fatalf("ModelState = %q, %v; want unloading, true", st, ok)
+	}
+	list := b.ListModels()
+	if len(list) != 1 || list[0].State != StateUnloading {
+		t.Fatalf("ListModels = %+v; want one unloading model", list)
+	}
+	if _, err := b.getModelInstance("m"); err == nil {
+		t.Fatal("getModelInstance вернул unloading-модель; запрос может попасть в снимаемый handle")
+	}
+	if got, err := b.GetModel("m"); err != nil || got.State != StateUnloading {
+		t.Fatalf("GetModel = %+v, %v; want unloading", got, err)
+	}
+}
+
 // TestR1254_BatchedTickHonorsCanceledContext — force-unload отменяет context
 // scheduler'а. До R1254 tick() не проверял его в начале, поэтому после
 // force-detach мог войти в decode со снятым handle. Проверяем, что отменённый

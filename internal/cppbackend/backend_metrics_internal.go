@@ -16,6 +16,9 @@ func (b *Backend) getModelInstance(name string) (*modelInstance, error) {
 	if !exists {
 		return nil, fmt.Errorf("model %s not found", name)
 	}
+	if inst.unloading.Load() {
+		return nil, fmt.Errorf("model %s is unloading", name)
+	}
 
 	inst.mu.Lock()
 	if inst.handle == nil || unsafe.Pointer(inst.handle) == nil {

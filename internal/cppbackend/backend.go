@@ -17,10 +17,11 @@ import (
 type LoadState string
 
 const (
-	StateUnloaded LoadState = "unloaded"
-	StateLoading  LoadState = "loading"
-	StateLoaded   LoadState = "loaded"
-	StateError    LoadState = "error"
+	StateUnloaded  LoadState = "unloaded"
+	StateLoading   LoadState = "loading"
+	StateUnloading LoadState = "unloading"
+	StateLoaded    LoadState = "loaded"
+	StateError     LoadState = "error"
 )
 
 // ErrModelAlreadyLoadedAs — sentinel для dedup загрузки по file path.

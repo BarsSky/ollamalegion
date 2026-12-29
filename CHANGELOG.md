@@ -24,6 +24,9 @@
   context cancellation/force-detach.
 - Failed/aborted loads refresh the GPU VRAM snapshot so the next memfit does
   not count already-released memory as occupied.
+- During unload the model stays in the registry with `state=unloading` until
+  `FreeModel` completes; new requests are rejected and `/api/models` no longer
+  reports the model gone while its VRAM is still occupied.
 - Archive evidence: the forced unload on 2026-12-29 held VRAM for ~70 s while
   an active batched decode finished; the snapshot was truthful and memory
   returned to the pre-load value. Non-forced unload with active requests still

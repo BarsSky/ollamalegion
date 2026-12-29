@@ -44,6 +44,9 @@ func (b *Backend) ModelState(name string) (LoadState, bool) {
 	if !exists || inst == nil {
 		return StateUnloaded, false
 	}
+	if inst.unloading.Load() {
+		return StateUnloading, true
+	}
 	return inst.info.State, true
 }
 

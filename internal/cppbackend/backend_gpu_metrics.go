@@ -153,6 +153,11 @@ func (b *Backend) Close() {
 		"modelsToUnload", len(b.models))
 
 	for name, inst := range b.models {
+		if inst.unloading.Load() {
+			// R1254: выгрузкой уже владеет другая горутина; не делаем
+			// повторный FreeModel при shutdown.
+			continue
+		}
 		inst.mu.Lock()
 		// R714 (D2): тот же порядок, что в unloadModel — освобождение словаря
 		// под tokenMu на запись (см. modelInstance.tokenMu).

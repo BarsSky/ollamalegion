@@ -15,6 +15,8 @@
 namespace {
 
 using ol::adapters::cppworker::LlamaBatchedDecodeResult;
+using ol::adapters::cppworker::LlamaBatchedGenerationRequest;
+using ol::adapters::cppworker::LlamaBatchedGenerationResult;
 using ol::adapters::cppworker::LlamaBatchedSequence;
 using ol::adapters::cppworker::LlamaChatMessage;
 using ol::adapters::cppworker::LlamaChatPromptResult;
@@ -595,6 +597,41 @@ void test_batched_decode(const std::string& model_path) {
               next.error);
 }
 
+void test_batched_generation(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.n_seq_max = 2;
+    config.n_batch = 64;
+    config.n_ubatch = 16;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "batched-generation fixture failed to load: " +
+                                 error);
+    std::vector<std::int32_t> first_tokens;
+    std::vector<std::int32_t> second_tokens;
+    check(engine.tokenize("a", first_tokens, error),
+          "batched-generation tokenize a: " + error);
+    check(engine.tokenize("b", second_tokens, error),
+          "batched-generation tokenize b: " + error);
+    std::vector<LlamaBatchedGenerationRequest> requests(2);
+    requests[0].tokens = first_tokens;
+    requests[0].max_tokens = 3;
+    requests[1].tokens = second_tokens;
+    requests[1].max_tokens = 3;
+    const LlamaBatchedGenerationResult result =
+        engine.generate_batch(requests);
+    check(result.ok, "batched generation must succeed: " + result.error);
+    check(result.tokens.size() == 2,
+          "batched generation must return one token list per request");
+    check(result.tokens[0].size() == 3 && result.tokens[1].size() == 3,
+          "batched generation must respect max_tokens per request");
+    for (const auto& generated : result.tokens) {
+        for (const std::int32_t token : generated) {
+            check(token == 0,
+                  "zero-logit tiny model must greedily select token 0");
+        }
+    }
+}
+
 void test_load_cancelled(const std::string& model_path) {
     LlamaEngineConfig config = test_config(model_path);
     config.load_cancel = std::make_shared<std::atomic<bool>>(true);
@@ -633,6 +670,7 @@ int main(int argc, char** argv) {
     test_prefix_cache_reuse(model_path);
     test_shared_model_contexts(model_path);
     test_batched_decode(model_path);
+    test_batched_generation(model_path);
     test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";

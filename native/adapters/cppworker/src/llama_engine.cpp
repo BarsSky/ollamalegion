@@ -1520,6 +1520,116 @@ LlamaBatchedDecodeResult LlamaEngine::decode_batch(
     return result;
 }
 
+LlamaBatchedGenerationResult LlamaEngine::generate_batch(
+    const std::vector<LlamaBatchedGenerationRequest>& requests) {
+    LlamaBatchedGenerationResult result;
+    if (!is_loaded()) {
+        result.error = "engine is not loaded";
+        return result;
+    }
+    if (requests.empty()) {
+        result.error = "batched generation requires at least one request";
+        return result;
+    }
+    if (requests.size() > metadata_.n_seq_max) {
+        result.error = "batched generation exceeds n_seq_max";
+        return result;
+    }
+    for (std::size_t index = 0; index < requests.size(); ++index) {
+        clear_sequence(static_cast<std::int32_t>(index));
+    }
+    std::int32_t total_prompt_tokens = 0;
+    std::vector<LlamaBatchedSequence> prefill;
+    prefill.reserve(requests.size());
+    for (std::size_t index = 0; index < requests.size(); ++index) {
+        const auto& request = requests[index];
+        if (request.tokens.empty()) {
+            result.error = "batched generation request has no prompt tokens";
+            return result;
+        }
+        if (request.tokens.size() >
+            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+            result.error = "batched generation prompt is too long";
+            return result;
+        }
+        total_prompt_tokens += static_cast<std::int32_t>(request.tokens.size());
+        if (total_prompt_tokens >
+            static_cast<std::int32_t>(llama_n_batch(context_))) {
+            result.error = "batched prefill exceeds n_batch";
+            return result;
+        }
+        if (request.tokens.size() + request.max_tokens > metadata_.n_ctx) {
+            result.error = "batched generation exceeds n_ctx";
+            return result;
+        }
+        LlamaBatchedSequence sequence;
+        sequence.seq_id = static_cast<std::int32_t>(index);
+        sequence.tokens = request.tokens;
+        sequence.start_pos = 0;
+        prefill.push_back(std::move(sequence));
+    }
+    LlamaBatchedDecodeResult prefill_result = decode_batch(prefill);
+    if (!prefill_result.ok) {
+        result.error = prefill_result.error;
+        return result;
+    }
+    result.tokens.assign(requests.size(), {});
+    std::vector<std::vector<float>> logits = std::move(prefill_result.logits);
+    std::vector<bool> active(requests.size(), true);
+    std::vector<std::uint32_t> generated(requests.size(), 0);
+    for (std::size_t index = 0; index < requests.size(); ++index) {
+        if (requests[index].max_tokens == 0) active[index] = false;
+    }
+    while (true) {
+        std::vector<LlamaBatchedSequence> next_sequences;
+        std::vector<std::size_t> next_indices;
+        for (std::size_t index = 0; index < requests.size(); ++index) {
+            if (!active[index]) continue;
+            if (logits[index].size() != metadata_.n_vocab ||
+                logits[index].empty()) {
+                result.error = "batched generation missing logits row";
+                return result;
+            }
+            std::int32_t best_token = 0;
+            float best_logit = logits[index][0];
+            for (std::uint32_t vocab = 1; vocab < metadata_.n_vocab; ++vocab) {
+                if (logits[index][vocab] > best_logit) {
+                    best_logit = logits[index][vocab];
+                    best_token = static_cast<std::int32_t>(vocab);
+                }
+            }
+            if (llama_vocab_is_eog(vocab_, best_token)) {
+                active[index] = false;
+                continue;
+            }
+            result.tokens[index].push_back(best_token);
+            ++generated[index];
+            if (generated[index] >= requests[index].max_tokens) {
+                active[index] = false;
+                continue;
+            }
+            LlamaBatchedSequence sequence;
+            sequence.seq_id = static_cast<std::int32_t>(index);
+            sequence.tokens = {best_token};
+            sequence.start_pos = static_cast<std::int32_t>(
+                requests[index].tokens.size() + generated[index] - 1);
+            next_sequences.push_back(std::move(sequence));
+            next_indices.push_back(index);
+        }
+        if (next_sequences.empty()) break;
+        LlamaBatchedDecodeResult next = decode_batch(next_sequences);
+        if (!next.ok) {
+            result.error = next.error;
+            return result;
+        }
+        for (std::size_t row = 0; row < next_indices.size(); ++row) {
+            logits[next_indices[row]] = std::move(next.logits[row]);
+        }
+    }
+    result.ok = true;
+    return result;
+}
+
 LlamaGenerationResult LlamaEngine::generate(
     std::string_view prompt,
     const LlamaGenerationOptions& options) {

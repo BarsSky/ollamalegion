@@ -1533,6 +1533,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   logits), with a two-sequence isolation regression test. This is the
   functional equivalent of the C-bridge batched decode contract but is not
   wired to the scheduler yet; C-bridge layer and per-seq MTP rollback remain.
+- Stage C2 progress (round 518): `LlamaEngine::generate_batch` added — batched
+  greedy prefill/decode over N sequences via `decode_batch`, with a
+  two-request regression test (max_tokens per request, token isolation).
+  Sampling/tools/reasoning/MTP and scheduler wiring remain outside this
+  primitive; C-bridge layer and per-seq MTP rollback remain open.
 - Still pending: C-bridge batched decode/scheduler wiring, per-seq
   verify/rollback, full memfit, production canary.
 

@@ -238,6 +238,18 @@ struct LlamaBatchedDecodeResult {
     std::vector<std::vector<float>> logits;
 };
 
+struct LlamaBatchedGenerationRequest {
+    std::vector<std::int32_t> tokens;
+    std::uint32_t max_tokens = 1;
+};
+
+struct LlamaBatchedGenerationResult {
+    bool ok = false;
+    std::string error;
+    // Generated tokens per request (greedy argmax, EOG stops that sequence).
+    std::vector<std::vector<std::int32_t>> tokens;
+};
+
 struct LlamaGenerationResult {
     bool ok = false;
     std::string error;
@@ -344,6 +356,13 @@ public:
     // Removes the KV state for one sequence id. Returns false when the
     // engine is not loaded or seq_id is out of range.
     bool clear_sequence(std::int32_t seq_id);
+
+    // Batched greedy generation primitive: prefills all sequences, then
+    // decodes one token per active sequence per step via decode_batch().
+    // Intended as the engine foundation for the future batched scheduler;
+    // sampling options/reasoning/tools remain in EngineService.
+    LlamaBatchedGenerationResult generate_batch(
+        const std::vector<LlamaBatchedGenerationRequest>& requests);
 
     // Streaming variant: on_token is called synchronously for every generated
     // non-EOG piece while the complete result (including result.text and token

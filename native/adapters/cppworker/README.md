@@ -43,7 +43,8 @@ implicit host/GPU/model defaults. The default build exposes health/version and
   C-bridge batched decode. The pre-load draft reserve is scaled to 256 MiB
   per slot context. `LlamaEngine` now also has a native batched decode
   primitive (`decode_batch`/`clear_sequence`) with a two-sequence isolation
-  test; it is not yet wired to the scheduler.
+  test, plus `generate_batch` batched greedy generation (two requests,
+  per-request max_tokens); neither is yet wired to the scheduler.
 - R1254/R1255 native unloading state: `/health` and `/api/models` expose
   `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
   with `retryAfterMs` while unload is active; serialization already comes from the

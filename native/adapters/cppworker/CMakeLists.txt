@@ -335,6 +335,8 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
             tests/test_cppworker_engine_routes.cpp)
         target_link_libraries(ol_cppworker_llama_routes_tests
             PRIVATE ol_cppworker_adapter)
+        target_include_directories(ol_cppworker_llama_routes_tests
+            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_compile_features(ol_cppworker_llama_routes_tests PRIVATE cxx_std_17)
         add_dependencies(ol_cppworker_llama_routes_tests
             ol_cppworker_tiny_llama_gguf)

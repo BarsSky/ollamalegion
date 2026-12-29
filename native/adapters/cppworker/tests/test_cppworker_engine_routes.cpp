@@ -1,4 +1,5 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
+#include "native_kv_plan_test.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -2711,6 +2712,45 @@ void test_generate_context(const std::string& model_path,
 
 }  // namespace
 
+void test_kv_plan_geometry_probes() {
+    ol::adapters::cppworker::NativeKvPlanTestProbe loop;
+    loop.architecture = "inkling2_loop";
+    loop.n_layers = 24;
+    loop.n_heads = 8;
+    loop.n_kv_heads = 2;
+    loop.key_length = 64;
+    loop.value_length = 64;
+    loop.loop_count = 4;
+    loop.loop_core_start = 4;
+    loop.loop_core_end = 20;
+    const json loop_plan = ol::adapters::cppworker::native_kv_plan_test_probe(
+        loop, 128, "f16");
+    check(loop_plan.at("source") == "plan" &&
+              loop_plan.at("exact") == true &&
+              loop_plan.at("slots") == 72 &&
+              loop_plan.at("kvLayers") == 72 &&
+              loop_plan.at("loopVisits") == 72 &&
+              loop_plan.at("bytesPerToken").get<double>() == 36864.0,
+          "loop KV plan must count loop visitation slots");
+
+    ol::adapters::cppworker::NativeKvPlanTestProbe swa;
+    swa.architecture = "gemma4";
+    swa.n_layers = 2;
+    swa.n_heads = 8;
+    swa.n_kv_heads = 4;
+    swa.key_length = 8;
+    swa.value_length = 8;
+    swa.sliding_window = 128;
+    swa.swa_pattern = "10";
+    const json swa_plan = ol::adapters::cppworker::native_kv_plan_test_probe(
+        swa, 256, "f16");
+    check(swa_plan.at("swaLayers") == 1 &&
+              swa_plan.at("globalLayers") == 1 &&
+              swa_plan.at("source") == "plan" &&
+              swa_plan.at("totalBytes").get<double>() == 49152.0,
+          "SWA probe must mix global and window-capped layers");
+}
+
 void test_swa_kv_plan(const std::string& swa_path,
                       const std::string& eos_path) {
     CppWorkerConfig config = engine_config(swa_path, eos_path);
@@ -2768,6 +2808,7 @@ int main(int argc, char** argv) {
     test_imported_model_can_load(model_path, eos_path);
     test_model_refresh_scan(model_path, eos_path);
     test_generate_context(model_path, eos_path);
+    test_kv_plan_geometry_probes();
     test_swa_kv_plan(swa_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;

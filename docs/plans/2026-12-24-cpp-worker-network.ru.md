@@ -1570,7 +1570,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   exact=true, totalBytes=25,690,112 at ctx=256. RPC layout with the current
   host's D-drive Qwen3-4B and donor 192.168.13.34:50052 loaded 200 and
   `/api/chat` returned OK; temporary processes/files were removed.
-- Still pending: C-bridge batched decode/scheduler wiring, loop/RAM memfit,
+- Stage D progress (round 525): loop metadata (`num_loops`, `loop.core_start`
+  / `loop.start`, `loop.core_end` / `loop.end`) drives visitation-slot KV
+  expansion; pure KV geometry test seam covers loop and mixed SWA/global
+  cases. RAM-side memfit remains open.
+- Still pending: C-bridge batched decode/scheduler wiring, RAM memfit,
   production canary.
 
 ## 0.4. Итоговый статус native на 2026-12-29 (round 512)

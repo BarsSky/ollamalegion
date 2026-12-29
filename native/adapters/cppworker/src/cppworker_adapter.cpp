@@ -1,4 +1,5 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
+#include "native_kv_plan_test.hpp"
 #include "ol/worker_runtime/http_client.hpp"
 #include "operator_load_advisor.hpp"
 
@@ -4401,6 +4402,9 @@ struct GgufCapabilities {
     std::uint64_t swa_period = 0;
     std::uint64_t swa_key_length = 0;
     std::uint64_t swa_value_length = 0;
+    std::uint64_t loop_count = 0;
+    std::uint64_t loop_core_start = 0;
+    std::uint64_t loop_core_end = 0;
     std::uint64_t n_embd = 0;
     std::uint64_t n_heads = 0;
     std::uint64_t n_kv_heads = 0;
@@ -4467,12 +4471,26 @@ json flat_kv_plan_json(const GgufCapabilities& caps,
         }
     }
     if (kv_layers == 0) return nullptr;
+    const bool loop_arch = arch.size() > 5 &&
+                           arch.compare(arch.size() - 5, 5, "_loop") == 0;
+    std::uint64_t loop_visits = caps.n_layers;
+    bool loop_expanded = false;
+    if (loop_arch && caps.loop_count >= 2 && caps.loop_core_start >= 1 &&
+        caps.loop_core_end > caps.loop_core_start &&
+        caps.loop_core_end <= caps.n_layers) {
+        loop_visits =
+            caps.n_layers + (caps.loop_count - 1) *
+                                (caps.loop_core_end - caps.loop_core_start);
+        kv_layers = loop_visits;
+        loop_expanded = true;
+        exact = true;
+    }
     std::uint64_t swa_layers = 0;
     std::uint64_t global_layers = kv_layers;
     std::uint64_t swa_key_dim = 0;
     std::uint64_t swa_value_dim = 0;
     double swa_per_token = 0.0;
-    if (!hybrid_arch && caps.sliding_window > 0) {
+    if (!hybrid_arch && !loop_expanded && caps.sliding_window > 0) {
         std::string pattern = caps.swa_pattern;
         if (pattern.empty() && caps.swa_period > 0) {
             for (std::uint64_t layer = 0; layer < kv_layers; ++layer) {
@@ -4537,8 +4555,12 @@ json flat_kv_plan_json(const GgufCapabilities& caps,
         {"source", exact ? "plan" : "flat"},
         {"exact", exact},
         {"layers", caps.n_layers},
-        {"slots", caps.n_layers},
+        {"slots", loop_visits},
         {"kvLayers", kv_layers},
+        {"loopVisits", loop_visits},
+        {"loopCount", caps.loop_count},
+        {"loopCoreStart", caps.loop_core_start},
+        {"loopCoreEnd", caps.loop_core_end},
         {"recurrentLayers", recurrent_layers},
         {"globalLayers", global_layers},
         {"swaLayers", swa_layers},
@@ -4698,6 +4720,18 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
             gguf_read_uint(context,
                            prefix + "attention.sliding_window_pattern",
                            capabilities.swa_period);
+        }
+        gguf_read_uint(context, prefix + "num_loops",
+                       capabilities.loop_count);
+        if (!gguf_read_uint(context, prefix + "loop.core_start",
+                            capabilities.loop_core_start)) {
+            gguf_read_uint(context, prefix + "loop.start",
+                           capabilities.loop_core_start);
+        }
+        if (!gguf_read_uint(context, prefix + "loop.core_end",
+                            capabilities.loop_core_end)) {
+            gguf_read_uint(context, prefix + "loop.end",
+                           capabilities.loop_core_end);
         }
         if (const std::int64_t recurrent_key =
                 gguf_find_key(context,
@@ -4971,6 +5005,36 @@ json gguf_load_capabilities_json(const GgufCapabilities& caps) {
 #endif
 
 } // namespace
+
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+nlohmann::json native_kv_plan_test_probe(const NativeKvPlanTestProbe& probe,
+                                         std::uint32_t context,
+                                         const std::string& kv_type) {
+    GgufCapabilities caps;
+    caps.has_capabilities = probe.n_layers > 0;
+    caps.architecture = probe.architecture;
+    caps.n_layers = probe.n_layers;
+    caps.nextn_predict_layers = probe.nextn_predict_layers;
+    caps.full_attention_interval = probe.full_attention_interval;
+    caps.has_recurrent_layers = probe.has_recurrent_layers;
+    caps.explicit_kv_layers = probe.explicit_kv_layers;
+    caps.indexer_key_length = probe.indexer_key_length;
+    caps.n_embd = probe.n_embd;
+    caps.n_heads = probe.n_heads;
+    caps.n_kv_heads = probe.n_kv_heads;
+    caps.key_length = probe.key_length;
+    caps.value_length = probe.value_length;
+    caps.sliding_window = probe.sliding_window;
+    caps.swa_pattern = probe.swa_pattern;
+    caps.swa_period = probe.swa_period;
+    caps.swa_key_length = probe.swa_key_length;
+    caps.swa_value_length = probe.swa_value_length;
+    caps.loop_count = probe.loop_count;
+    caps.loop_core_start = probe.loop_core_start;
+    caps.loop_core_end = probe.loop_core_end;
+    return flat_kv_plan_json(caps, context, kv_type);
+}
+#endif
 
 FallbackToolCallParseResult parse_fallback_tool_calls(std::string text) {
     FallbackToolCallParseResult result;

@@ -25,7 +25,7 @@ enum class EngineServiceStatus {
 struct EngineServiceHealth {
     bool available = false;
     bool loaded = false;
-    // "unavailable", "unloaded" or "loaded".
+    // "unavailable", "unloaded", "loaded" or "unloading".
     std::string state = "unavailable";
     // llama.cpp version when the service is available; empty otherwise.
     std::string version;
@@ -38,6 +38,7 @@ struct EngineModelInfo {
     std::string name;
     std::string path;
     bool loaded = false;
+    bool unloading = false;
     bool is_default = false;
     bool has_size = false;
     std::uint64_t size_bytes = 0;
@@ -86,6 +87,7 @@ struct EngineShowResult {
     std::string error;
     std::string name;
     bool loaded = false;
+    bool unloading = false;
     bool is_default = false;
     bool has_size = false;
     std::uint64_t size_bytes = 0;
@@ -333,6 +335,7 @@ public:
     EngineService& operator=(EngineService&&) = delete;
 
     EngineServiceHealth health() const;
+    bool is_unloading() const;
     EngineModelListResult list_models() const;
     std::vector<EngineAliasInfo> aliases() const;
     // Rescan sidecar aliases and append newly discovered ones. Returns the

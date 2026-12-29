@@ -29,25 +29,35 @@ implicit host/GPU/model defaults. The default build exposes health/version and
 ## Verified native snapshot (2026-12-29)
 
 - MSVC builds: CPU/CUDA/Vulkan each **8/8** CTest; MinGW **4/4**.
-- Native-vs-Go contract smoke against temporary `cppworker:gpu-r1252` with Qwen3-4B and
+- Native-vs-Go contract smoke against `cppworker:gpu-r1256` with Qwen3-4B and
   `--with-tools` (tools+reasoning, non-stream and streaming): **PASSED**.
-- Native GPU smoke on node 13.34: CPU and Vulkan builds ran against the node's existing
-  Qwen3 model (`Vulkan0` RTX 5060); full native-only smoke (tools+reasoning/streaming):
-  **PASSED**. Temporary files were removed.
-- RPC client layout: current-host D-drive Qwen3 + donor `192.168.13.34:50052`;
-  `RPC0/RPC1` recorded in the layout; CPU and CUDA/Vulkan generations ran. Build/proto
-  gate, capacity `rpc_excluded`, remote VRAM/RAM from the donor manifest, role
-  reporting and link-speed benchmark are implemented.
+- R1253 native nested tool-argument coercion (`tool_args_coercion.hpp`, anyOf/oneOf,
+  integer/number/boolean, schema properties/items) has unit coverage; live
+  `read_files.start_line` returned integer `3`.
+- R1254/R1255 native unloading state: `/health` and `/api/models` expose
+  `unloading`; load/load-with-params/reload/unload return 409 `model_unloading`
+  with `retryAfterMs` while unload is active; serialization already comes from the
+  scheduler admin gate plus engine operation mutex.
+- Native GPU smoke on node 13.34 after R1253/R1254/R1255: CPU and Vulkan builds ran
+  against the node's existing Qwen3 model (`Vulkan0` RTX 5060); full native-only
+  smoke (tools+reasoning/streaming): **PASSED**. Temporary files were removed.
+- RPC client layout after R1253–R1255: current-host D-drive Qwen3 + donor
+  `192.168.13.34:50052` (llama.cpp `ggml-rpc-server` Vulkan donor); `/api/models/load`
+  200 and chat 200 (`OK`, eval 1). The native build now also emits
+  `rpc-tools/ggml-rpc-server.exe`; the worker still reports client role until the
+  local child supervisor is wired.
 - Single-slot `slotPlan`, MTP auto-default/guard, HF download/pull/cleanup and the
   runtime config update/reload subset (MTP/MoE/RPC gates, `maxNCtx`/`maxNPredict`,
   `toolsThinking`, reasoning budget/message, HF endpoint, operatorLoad shadow
   gate, env-file reload; 79 method/path routes) are implemented.
+- R1256 batched-prefill chunk cap is not applicable yet: native still has no
+  batched/multi-slot scheduler; it must be carried into that scheduler when added.
 
 Still open before the Go worker can be retired: multi-slot scheduler/classes and
 parallel MTP/per-seq rollback, a native local `rpc-server` child/log, full memfit,
 P-9 buffered/auto-stream and full R1124/R1126 parser parity, and the final canary.
 
-## Latest Go-worker parity baseline (2026-12-27)
+## Latest Go-worker parity baseline (2026-12-29: gpu-r1256)
 
 The Go worker remains the reference and fallback. The latest parity review is
 [`docs/plans/2026-12-24-cpp-worker-network.ru.md` §0.1](../../../docs/plans/2026-12-24-cpp-worker-network.ru.md);

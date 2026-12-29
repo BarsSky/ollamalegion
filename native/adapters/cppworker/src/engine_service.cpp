@@ -669,6 +669,8 @@ struct EngineService::Impl {
     mutable std::mutex state_mutex;
     mutable std::mutex rpc_config_mutex;
     bool loaded = false;
+    bool unloading = false;
+    std::string unloading_name;
     bool loaded_has_chat_template = false;
     std::string loaded_name;
     std::uint64_t loaded_at_unix = 0;
@@ -971,11 +973,19 @@ EngineServiceHealth EngineService::health() const {
     result.version = impl_->version;
     std::lock_guard<std::mutex> lock(impl_->state_mutex);
     result.loaded = impl_->loaded;
-    result.state = impl_->loaded ? "loaded" : "unloaded";
+    result.state = impl_->unloading
+                       ? "unloading"
+                       : (impl_->loaded ? "loaded" : "unloaded");
     if (impl_->loaded) {
-        result.loaded_model = impl_->loaded_name;
+        result.loaded_model =
+            impl_->unloading ? impl_->unloading_name : impl_->loaded_name;
     }
     return result;
+}
+
+bool EngineService::is_unloading() const {
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    return impl_->unloading;
 }
 
 EngineModelListResult EngineService::list_models() const {
@@ -988,10 +998,14 @@ EngineModelListResult EngineService::list_models() const {
 
     std::string loaded_name;
     std::uint64_t loaded_at_unix = 0;
+    bool unloading = false;
+    std::string unloading_name;
     std::vector<CppWorkerModelSpec> models;
     {
         std::lock_guard<std::mutex> lock(impl_->state_mutex);
         models = impl_->models;
+        unloading = impl_->unloading;
+        unloading_name = impl_->unloading_name;
         if (impl_->loaded) {
             loaded_name = impl_->loaded_name;
             loaded_at_unix = impl_->loaded_at_unix;
@@ -1004,6 +1018,7 @@ EngineModelListResult EngineService::list_models() const {
         info.name = model.name;
         info.path = model.path;
         info.loaded = model.name == loaded_name;
+        info.unloading = unloading && model.name == unloading_name;
         info.is_default = model.name == impl_->default_model;
         if (info.loaded) info.loaded_at_unix = loaded_at_unix;
         std::uint64_t size_bytes = 0;
@@ -1101,6 +1116,7 @@ EngineShowResult EngineService::show(const std::string& requested_name) const {
     std::lock_guard<std::mutex> lock(impl_->state_mutex);
     if (impl_->loaded && impl_->loaded_name == name) {
         result.loaded = true;
+        result.unloading = impl_->unloading && impl_->unloading_name == name;
         result.has_metadata = true;
         result.metadata = impl_->loaded_metadata;
     }
@@ -1551,6 +1567,16 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
         }
     }
 
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        impl_->unloading = true;
+        impl_->unloading_name = name;
+    }
+    ScopeGuard unloading_guard{[&]() {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        impl_->unloading = false;
+        impl_->unloading_name.clear();
+    }};
     {
         std::lock_guard<std::mutex> tokenize_lock(impl_->tokenize_mutex);
         impl_->engine.reset();

@@ -3,6 +3,7 @@
 
 #include "special_token_filter.hpp"
 #include "tool_call_parser.hpp"
+#include "tool_args_coercion.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -1350,6 +1351,38 @@ void test_identity_file_loader() {
     std::filesystem::remove(path, ignored);
 }
 
+void test_nested_tool_argument_coercion() {
+    const std::string schema =
+        R"({"type":"object","properties":{"files":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"start_line":{"anyOf":[{"type":"integer"},{"type":"null"}]},"enabled":{"type":"boolean"}}}}}})";
+    const std::string raw =
+        R"({"files":[{"path":"x","start_line":"3","enabled":"true"}]})";
+    const nlohmann::json coerced = nlohmann::json::parse(
+        ol::adapters::cppworker::coerce_nested_tool_arguments_r1253(raw,
+                                                                     schema));
+    check(coerced.at("files").at(0).at("start_line") == 3,
+          "R1253 numeric string below top level must become an integer");
+    check(coerced.at("files").at(0).at("enabled") == true,
+          "R1253 boolean string below top level must become boolean");
+    check(coerced.at("files").at(0).at("path") == "x",
+          "R1253 string field must stay untouched");
+
+    const std::string ambiguous_schema =
+        R"({"type":"object","properties":{"value":{"anyOf":[{"type":"string"},{"type":"integer"}]}}})";
+    const nlohmann::json ambiguous = nlohmann::json::parse(
+        ol::adapters::cppworker::coerce_nested_tool_arguments_r1253(
+            R"({"value":"1"})", ambiguous_schema));
+    check(ambiguous.at("value").is_string() &&
+              ambiguous.at("value") == "1",
+          "R1253 anyOf string+integer must preserve an already-valid string");
+
+    const nlohmann::json invalid = nlohmann::json::parse(
+        ol::adapters::cppworker::coerce_nested_tool_arguments_r1253(
+            R"({"value":"abc"})", ambiguous_schema));
+    check(invalid.at("value").is_string() &&
+              invalid.at("value") == "abc",
+          "R1253 non-numeric value must remain for the explicit validator");
+}
+
 int main() {
     test_config_state_and_direct_routes();
     test_config_reload();
@@ -1358,6 +1391,7 @@ int main() {
     test_fallback_tool_calls();
     test_model_import();
     test_identity_file_loader();
+    test_nested_tool_argument_coercion();
     std::cout << "PASS: cppworker health aliases, version identity and public routes\n";
     return 0;
 }

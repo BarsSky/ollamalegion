@@ -150,6 +150,17 @@ if(OL_CPPWORKER_ENABLE_LLAMA)
         )
     endif()
 
+    # R1250/R1115 foundation: build the llama.cpp RPC donor binary next to the
+    # native worker so a local rpc-server child/donor can be tested without a
+    # separate image. The worker still owns its RPC client role until the
+    # process supervisor is wired.
+    if(EXISTS "${OL_CPPWORKER_LLAMA_SOURCE_DIR}/tools/rpc/CMakeLists.txt" AND TARGET ggml)
+        add_subdirectory(
+            "${OL_CPPWORKER_LLAMA_SOURCE_DIR}/tools/rpc"
+            "${CMAKE_CURRENT_BINARY_DIR}/rpc-tools"
+        )
+    endif()
+
     if(MINGW AND TARGET ggml-cpu)
         # This MinGW-w64 header set advertises _WIN32_WINNT=0x0A00 but does
         # not provide THREAD_POWER_THROTTLING_STATE. Target the older guard in

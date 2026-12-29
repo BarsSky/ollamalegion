@@ -6,6 +6,7 @@
 #include "hf_client.hpp"
 #include "hf_download.hpp"
 #include "tool_call_parser.hpp"
+#include "tool_args_coercion.hpp"
 #include "generation_scheduler.hpp"
 #include "reasoning_parser.hpp"
 
@@ -595,6 +596,22 @@ Response json_response(http::status status, const json& body) {
 
 Response error_response(http::status status, const std::string& message) {
     return json_response(status, json{{"error", message}});
+}
+
+std::string native_model_state(bool loaded, bool unloading) {
+    if (unloading) return "unloading";
+    return loaded ? "loaded" : "unloaded";
+}
+
+Response model_unloading_conflict_response(const std::string& name) {
+    return json_response(
+        http::status::conflict,
+        json{{"error", "model is currently unloading"},
+             {"code", "model_unloading"},
+             {"name", name},
+             {"retryAfterMs", 2000},
+             {"hint",
+              "wait until the model disappears from /api/models, then retry the operation"}});
 }
 
 // R1218: native operator-load failures carry the stable code expected by the
@@ -1769,6 +1786,32 @@ void apply_fallback_tool_calls(EngineGenerateResult& result) {
     }
     if (!result.tool_calls.empty()) {
         result.done_reason = "tool_calls";
+    }
+}
+
+void apply_nested_tool_argument_coercion(
+    EngineGenerateResult& result, const std::vector<EngineChatTool>& tools) {
+    if (result.tool_calls.empty() || tools.empty()) return;
+    for (EngineToolCall& call : result.tool_calls) {
+        std::string name = call.name;
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        const EngineChatTool* matched = nullptr;
+        for (const EngineChatTool& tool : tools) {
+            std::string candidate = tool.name;
+            std::transform(candidate.begin(), candidate.end(), candidate.begin(),
+                           [](unsigned char c) {
+                               return static_cast<char>(std::tolower(c));
+                           });
+            if (candidate == name) {
+                matched = &tool;
+                break;
+            }
+        }
+        if (matched == nullptr || matched->parameters.empty()) continue;
+        call.arguments =
+            coerce_nested_tool_arguments_r1253(call.arguments, matched->parameters);
     }
 }
 
@@ -3542,6 +3585,7 @@ void stream_chat_tools_response(EngineService& engine_service,
             emit_content(content_guard.feed(tail));
         }
         apply_fallback_tool_calls(result);
+        apply_nested_tool_argument_coercion(result, request.tools);
         result.text = strip_leading_chat_markers(std::move(result.text));
         const std::string guard_model = result.model.empty() ? model : result.model;
         const bool loop_tripped = apply_tool_loop_guard(result, request, guard_model);
@@ -3818,6 +3862,7 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
             emit_content(content_guard.feed(tail));
         }
         apply_fallback_tool_calls(result);
+        apply_nested_tool_argument_coercion(result, request.tools);
         result.text = strip_leading_chat_markers(std::move(result.text));
         const std::string guard_model = result.model.empty() ? model : result.model;
         const bool loop_tripped = apply_tool_loop_guard(result, request, guard_model);
@@ -5302,7 +5347,7 @@ Response CppWorkerAdapter::handle_tags(const Request&) const {
             {"name", entry.name},
             {"model", entry.name},
             {"loaded", entry.loaded},
-            {"state", entry.loaded ? "loaded" : "unloaded"},
+            {"state", native_model_state(entry.loaded, entry.unloading)},
             {"default", entry.is_default},
         };
         if (entry.has_size) {
@@ -5430,7 +5475,7 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
         {"model", result.name},
         {"configured", true},
         {"loaded", result.loaded},
-        {"state", result.loaded ? "loaded" : "unloaded"},
+        {"state", native_model_state(result.loaded, result.unloading)},
         {"default", result.is_default},
     };
     if (result.has_size) {
@@ -5606,7 +5651,7 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
             }
             json item = {
                 {"name", entry.name},
-                {"state", entry.loaded ? "loaded" : "unloaded"},
+                {"state", native_model_state(entry.loaded, entry.unloading)},
                 {"size_vram", 0},
                 {"vram_usage", 0},
                 {"active_queries", active_queries},
@@ -8252,7 +8297,7 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
     json item = {
         {"name", found->name},
         {"model", found->name},
-        {"state", "loaded"},
+        {"state", native_model_state(found->loaded, found->unloading)},
         {"loaded", true},
         {"default", found->is_default},
         {"max_slots", 1},
@@ -8441,7 +8486,7 @@ Response CppWorkerAdapter::handle_model_effective(
                 loaded_ctx = show.metadata.n_ctx;
             }
             out["loaded"] = json{
-                {"state", "loaded"},
+                {"state", native_model_state(entry.loaded, entry.unloading)},
                 {"ctx", loaded_ctx},
                 {"gpu_layers",
                  loaded.n_gpu_layers.value_or(default_gpu_layers)},
@@ -8517,7 +8562,7 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
         json item = {
             {"name", entry.name},
             {"model", entry.name},
-            {"state", "loaded"},
+            {"state", native_model_state(entry.loaded, entry.unloading)},
             {"loaded", true},
             {"default", entry.is_default},
             {"max_slots", 1},
@@ -10013,7 +10058,7 @@ Response CppWorkerAdapter::handle_flags(const Request&) const {
         for (const auto& entry : list.models) {
             json item = {
                 {"name", entry.name},
-                {"state", entry.loaded ? "loaded" : "unloaded"},
+                {"state", native_model_state(entry.loaded, entry.unloading)},
                 {"context_size", 0},
                 {"gpu_layers", config_.engine.n_gpu_layers},
                 {"parallel", config_.engine.n_seq_max},
@@ -10286,7 +10331,7 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
                 models.push_back(json{
                     {"name", entry.name},
                     {"model", entry.name},
-                    {"state", "loaded"},
+                    {"state", native_model_state(entry.loaded, entry.unloading)},
                 });
             }
         }
@@ -10758,6 +10803,9 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         return error_response(http::status::service_unavailable,
                               "generation worker is unavailable");
     }
+    if (engine_service_->is_unloading()) {
+        return model_unloading_conflict_response(name);
+    }
     switch (generation_scheduler_->try_begin_admin()) {
         case GenerationAdminStatus::acquired:
             break;
@@ -11172,6 +11220,9 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         return error_response(http::status::service_unavailable,
                               "generation worker is unavailable");
     }
+    if (engine_service_->is_unloading()) {
+        return model_unloading_conflict_response(name);
+    }
     std::size_t force_cancelled = 0;
     if (force) {
         force_cancelled = generation_scheduler_->cancel_scope("", name);
@@ -11386,6 +11437,9 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         return error_response(http::status::service_unavailable,
                               "generation worker is unavailable");
     }
+    if (engine_service_->is_unloading()) {
+        return model_unloading_conflict_response(name);
+    }
     switch (generation_scheduler_->try_begin_admin()) {
         case GenerationAdminStatus::acquired:
             break;
@@ -11510,6 +11564,9 @@ Response CppWorkerAdapter::handle_unload_model(const Request& request) {
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
                               "generation worker is unavailable");
+    }
+    if (engine_service_->is_unloading()) {
+        return model_unloading_conflict_response(name);
     }
     if (force) {
         generation_scheduler_->cancel_scope("", name);
@@ -12696,6 +12753,7 @@ Response CppWorkerAdapter::make_openai_chat_response(
     const std::uint32_t prompt_tokens = result.prompt_token_count;
     const std::uint32_t completion_tokens = result.generated_token_count;
     if (!request.tools.empty()) apply_fallback_tool_calls(result);
+    apply_nested_tool_argument_coercion(result, request.tools);
     result.text = strip_leading_chat_markers(std::move(result.text));
     result = retry_reasoning_without_thinking(*engine_service_, request,
                                                std::move(result));
@@ -12749,6 +12807,7 @@ Response CppWorkerAdapter::make_chat_response(
             std::chrono::steady_clock::now() - started)
             .count();
     if (!request.tools.empty()) apply_fallback_tool_calls(result);
+    apply_nested_tool_argument_coercion(result, request.tools);
     result.text = strip_leading_chat_markers(std::move(result.text));
     result = retry_reasoning_without_thinking(*engine_service_, request,
                                                std::move(result));

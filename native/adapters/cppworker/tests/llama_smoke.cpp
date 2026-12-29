@@ -88,6 +88,7 @@ int main() {
     const char* version = llama_version();
     const char* system_info = llama_print_system_info();
     const bool gpu_offload = llama_supports_gpu_offload();
+    const bool rpc_offload = llama_supports_rpc();
 
     const std::size_t device_count = ggml_backend_dev_count();
     std::size_t gpu_device_count = 0;
@@ -127,20 +128,25 @@ int main() {
     std::cout << "expected_gpu_offload="
               << (expected_gpu_offload ? "true" : "false") << '\n';
     std::cout << "gpu_offload_supported=" << (gpu_offload ? "true" : "false")
+              << " rpc_supported=" << (rpc_offload ? "true" : "false")
               << '\n';
     std::cout << "backend_device_count=" << device_count
               << " gpu_device_count=" << gpu_device_count << '\n';
 
+    // CPU-only builds still link the RPC backend (the native worker is an RPC
+    // client and now also builds the donor binary). llama_supports_gpu_offload()
+    // deliberately reports true when RPC is available even with no local GPU
+    // device, so accept that combination while keeping the GPU-device check for
+    // CUDA/Vulkan builds.
     const bool visibility_ok =
         expected_gpu_offload
             ? (gpu_offload && gpu_device_count > 0 &&
                ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU) != nullptr)
-            : (!gpu_offload && gpu_device_count == 0);
+            : (gpu_device_count == 0 && (!gpu_offload || rpc_offload));
     const bool ok = version != nullptr && version[0] != '\0' &&
                     system_info != nullptr && system_info[0] != '\0' &&
                     context_params.n_ctx > 0 && context_params.n_batch > 0 &&
-                    device_count > 0 &&
-                    gpu_offload == expected_gpu_offload && visibility_ok;
+                    device_count > 0 && visibility_ok;
 
     llama_backend_free();
 

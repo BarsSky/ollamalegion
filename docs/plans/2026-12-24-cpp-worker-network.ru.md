@@ -36,6 +36,11 @@ parity smoke против `gpu-r1252` повторно прошёл; native CUDA
 После soft-prompt/reasoning/identity изменений полные MSVC CUDA и Vulkan CTest
 наборы прогнаны заново: 8/8 each. После context-continuation/KV-prefix изменений
 CUDA/Vulkan CTest снова 8/8 и parity smoke против `gpu-r1252` PASSED.
+**2026-12-29 (после паузы):** проверены R1253–R1256; актуальный baseline —
+`gpu-r1256`; native-vs-Go parity PASSED. Native R1253 nested tool-arg coercion,
+R1254/R1255 unloading state/409 and `ggml-rpc-server` build target добавлены;
+13.34 CPU/Vulkan smoke и RPC layout (D-drive Qwen3 + 13.34 Vulkan donor) PASSED.
+См. §0.3.
 
 **Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
 общие job-примитивы для всех воркеров вынесены в
@@ -196,6 +201,26 @@ Go/Docker baseline — **`gpu-r1252`** (commit `d1b50f91`); native parity smoke
   stamp (loader + adapter test); native diagnostics bundle now exists.
 - [ ] R1221–R1235: operation history/applyId/progress parity там, где native
   отдаёт model lifecycle; balancer-owned поля не дублировать в engine.
+
+## 0.3. Re-baseline R1253–R1256 (2026-12-29)
+
+Проверены изменения Go-воркера/балансера, внесённые во время паузы (коммиты
+`bf73da37`, `ae4035be`, `d2e57347`, `c86a1e51`, `7af19fe6`, образы `r1256`):
+
+| Изменение | Влияние на native | Действие |
+|---|---|---|
+| R1253 nested tool schema coercion | native parser boundary не валидировал/приводил вложенные `anyOf`-поля | добавлен `tool_args_coercion.hpp`; coercion во всех tool-result путях (stream/non-stream, Ollama/OpenAI), unit-тесты и live tool call с целым `start_line: 3` |
+| R1253 monitor/truncation/WebUI | не native-поверхность (balancer/WebUI) | native `requested_n_ctx` в truncation-уведомления не добавляет; balancer ownership сохраняется |
+| R1254 save MoE/MTP without reload | native config/update меняет только runtime env gates и не перезагружает модель | отдельного reload-действия не требуется |
+| R1254 unload serialization/VRAM accounting | native уже сериализует load/unload через scheduler admin gate + engine operation mutex; состояние unload не было видно | добавлено `EngineService::unloading`; `/health`/`/api/models`/`/api/show` отдают `unloading`; после engine reset состояние снимается |
+| R1255 409 during unloading | native возвращал общий `admin busy`/мог блокироваться | load/load-with-params/reload/unload проверяют `is_unloading()` и возвращают 409 `{error:"model is currently unloading",code:"model_unloading",retryAfterMs:2000,hint:...}` |
+| R1256 batched prefill chunk cap | native batched scheduler отсутствует | не применяется до реализации multi-slot/batched; зафиксировано как обязательный вход в будущий scheduler |
+| Новый baseline `gpu-r1256` | parity smoke против `gpu-r1256` (with tools) PASSED; RPC donor target `ggml-rpc-server` добавлен в native build | `ggml-rpc-server` Vulkan собран; 13.34 donor + D-drive model RPC layout: load 200, chat 200 |
+
+Проверки: CPU/CUDA/Vulkan CTest **8/8**, MinGW **4/4**, native-vs-`gpu-r1256`
+parity **PASSED**; 13.34 CPU/Vulkan native-only smoke **PASSED**; RPC layout
+(donor `ggml-rpc-server` Vulkan on 13.34 + Qwen3 on local D): load/chat 200.
+13.34 donor process and temp files cleaned after the test.
 
 ## 1. Цель
 
